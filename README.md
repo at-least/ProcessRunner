@@ -1,3 +1,50 @@
 # ProcessRunner
 
-Starts a program from Swift, waits for it with a bound, and ends it with everything it started.
+Starts a program from Swift, waits for it no longer than it is given, and ends it with everything it started. For macOS
+15 and Linux, with no dependency.
+
+```swift
+import ProcessRunner
+
+do {
+  // ended past a minute, with every process it started
+  let (end, text) = try attempt(["git", "status", "--short"], stoppingAfter: 60)
+  print(end == .exited(0) ? text : "git ended with \(end): \(text)")
+
+  let version = try answer(["git", "--version"])
+  print(version)
+} catch {
+  print("refused: \(error)")
+}
+```
+
+Add it to `Package.swift`, with the newest of its [tags](https://github.com/at-least/ProcessRunner/tags):
+
+```swift
+.package(url: "https://github.com/at-least/ProcessRunner.git", exact: "<version>")
+```
+
+## What it is for
+
+A tool or a test that runs other programs has to end them too. Foundation's `Process` ends the one program it started,
+and leaves what that one started running: a test run past its time, a server a script put in the background, the process
+`swift test` keeps its tests in. Here a program is ended, past its time or once nothing holds it, with every process of
+its group and of the groups it started: asked first, and killed 10 seconds later.
+
+- `run` runs a program whose output is yours, and throws unless it ends with exit status 0.
+- `answer` gives what a program printed, its errors apart, and throws with its last errors unless it ends with exit
+  status 0.
+- `attempt` gives how a program ended and all it printed, whatever the end.
+- `Running` is a program under way: its files are named at its start, and `wait` gives its end, or gives it back when it
+  still runs after a time.
+
+Each takes its words as a list, so no shell reads them, and finds the program on the `PATH`. A program that cannot be
+started is refused by `Refused`, whose description says why and what to do.
+
+## Signals
+
+The first program started takes SIGINT, SIGTERM, SIGHUP and SIGPIPE for your whole process, as the programs lead groups
+of their own, which a key of the terminal does not reach. The first signal is passed on to them, and the wait under way
+ends them and throws, so your process can clean up and end by itself: `interruptingSignal` is that signal, and
+`refuseIfInterrupted()` throws between programs. A second signal ends your process at once, with its programs killed. To
+say something of a signal as it comes, give `setSignalReport` a `SignalReport` before the first program.

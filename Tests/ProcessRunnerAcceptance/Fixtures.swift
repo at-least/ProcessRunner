@@ -1,0 +1,42 @@
+import Foundation
+import ProcessRunner
+
+func inFolder<Made>(_ work: (String) throws -> Made) throws -> Made {
+  let folder = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  return try work(folder.path)
+}
+
+/// The process whose number a program wrote to a file.
+func processNamed(in file: String) throws -> pid_t {
+  let text = try String(contentsOfFile: file, encoding: .utf8)
+  guard let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+    throw Refused("\(file) names no process: \(text)")
+  }
+  return pid
+}
+
+/// One killed and not yet waited for is a zombie: none that runs.
+func isRunning(_ pid: pid_t) throws -> Bool {
+  let state = try attempt(["ps", "-o", "stat=", "-p", "\(pid)"]).text
+  return !state.isEmpty && !state.hasPrefix("Z")
+}
+
+func waitForFile(_ path: String) {
+  while !FileManager.default.fileExists(atPath: path) { usleep(10_000) }
+}
+
+func besideTheTests(_ program: String) throws -> String {
+  var folder = Bundle(for: Marker.self).bundleURL
+  while folder.path != "/" {
+    let path = folder.appending(path: program).path
+    if FileManager.default.isExecutableFile(atPath: path) { return path }
+    folder.deleteLastPathComponent()
+  }
+  throw Refused("\(program) is in no folder that holds the tests: swift test builds it")
+}
+
+/// A class of this test image, by which Foundation finds its bundle.
+private final class Marker {}
