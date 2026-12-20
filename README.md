@@ -48,3 +48,7 @@ of their own, which a key of the terminal does not reach. The first signal is pa
 ends them and throws, so your process can clean up and end by itself: `interruptingSignal` is that signal, and
 `refuseIfInterrupted()` throws between programs. A second signal ends your process at once, with its programs killed. To
 say something of a signal as it comes, give `setSignalReport` a `SignalReport` before the first program.
+
+## License
+
+MIT (`LICENSE`).
