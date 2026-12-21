@@ -95,8 +95,9 @@ func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: S
 }
 
 /// What this process ignores itself, though before its first program, is its own: a program starts with it at its
-/// default. SIGPIPE is one of the signals the first start takes, SIGQUIT is not.
-@Test(arguments: [("PIPE", SIGPIPE), ("QUIT", SIGQUIT)])
+/// default. SIGPIPE is one of the signals the first start takes, SIGUSR1 is not; neither one's default leaves a core
+/// file in the folder the tests run in, as SIGQUIT's does where the limit of a core is not 0.
+@Test(arguments: [("PIPE", SIGPIPE), ("USR1", SIGUSR1)])
 func aSignalTheProcessIgnoredItselfStartsAtItsDefaultInAProgram(name: String, signal: Int32) throws
 {
   let (end, text) = try attempt([
