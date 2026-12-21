@@ -1,4 +1,5 @@
 public import Foundation
+import SignalsAtTheStart
 import Synchronization
 
 /// Written by the signal handler and read between programs: the first signal, set once for good, and how many came.
@@ -94,12 +95,26 @@ func tell(of program: EndedProgram) {
 }
 
 /// Takes SIGINT, SIGTERM, SIGHUP and SIGPIPE for this process from now on; the first start of a program does it too.
+/// One of the four that was ignored when this process began, as under nohup (SIGHUP) or as a program a shell starts in
+/// the background (SIGINT), is not taken and stays ignored. Each program starts with every signal ignored then still
+/// ignored, and every other at its default, though this process ignores it.
 ///
 /// The first signal is passed on to the programs that run, and each wait under way ends its program and throws. It ends
 /// this process no more than that: work between programs asks `refuseIfInterrupted()`, and a program started after the
 /// signal, by a cleanup, runs to its end. A second signal kills the programs and ends this process at once, with its
 /// cleanup undone, but for a SIGPIPE, which is passed on alone: each line written after the reader is gone raises one.
 public func handleSignals() { _ = handlersInstalled }
+
+/// The signals a program starts at their default: all but those ignored when this process began, which a program
+/// starts with ignored too, as one a shell starts does.
+let signalsNotIgnoredWhenThisProcessBegan: sigset_t = {
+  var set = sigset_t()
+  unsafe sigfillset(&set)
+  for signal in 1..<signalNumbersEnd() where signalWasIgnoredWhenTheProcessBegan(signal) == 1 {
+    unsafe sigdelset(&set, signal)
+  }
+  return set
+}()
 
 private let handlersInstalled: Void = {
   // each made here, as making one in the handler would allocate or wait for the thread that makes it
@@ -143,7 +158,8 @@ private let handlersInstalled: Void = {
   action.sa_flags = Int32(SA_SIGINFO)
   // one at a time on a thread, as both tell of theirs
   action.sa_mask = signalsHandled()
-  for signal in signalsThatEnd {
+  var taken = signalsNotIgnoredWhenThisProcessBegan
+  for signal in signalsThatEnd where unsafe sigismember(&taken, signal) == 1 {
     unsafe sigaction(signal, &action, nil)
   }
 }()

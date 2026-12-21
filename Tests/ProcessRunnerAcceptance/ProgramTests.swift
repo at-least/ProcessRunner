@@ -59,7 +59,7 @@ private func end(of waited: consuming Waited) -> End? {
   }
 }
 
-@Test func aProgramStartsWithNoSignalBlockedOrIgnored() throws {
+@Test func aProgramStartsWithNoSignalBlockedNorOneThisProcessIgnored() throws {
   // blocked on this thread alone, which starts the program
   var interrupt = sigset_t()
   var before = sigset_t()

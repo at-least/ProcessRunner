@@ -16,8 +16,11 @@ let package = Package(
   products: [.library(name: "ProcessRunner", targets: ["ProcessRunner"])],
   targets: [
     .target(
-      name: "ProcessRunner", swiftSettings: strict + [.treatWarning("ExplicitSendable", as: .error)]
+      name: "ProcessRunner", dependencies: ["SignalsAtTheStart"],
+      swiftSettings: strict + [.treatWarning("ExplicitSendable", as: .error)]
     ),
+    // the signals ignored when the process began, read before main, which no Swift code of a library can be
+    .target(name: "SignalsAtTheStart"),
     // README.md's example, which a test compares with it
     .executableTarget(
       name: "example", dependencies: ["ProcessRunner"], path: "Tests/Example",

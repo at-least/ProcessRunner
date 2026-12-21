@@ -41,9 +41,10 @@ public struct Running: ~Copyable, Sendable {
   /// Starts the program `words` name, its first looked for on the PATH of `environment`, else of this process. It has
   /// this process's environment with `environment` over it and the variables `left` names out of it, and `input`,
   /// `output` and `errors` as its standard files: the two it writes may be one file, and where none is named it has
-  /// this process's own. It leads a process group of its own, with no signal blocked or ignored and no other file of
-  /// this process open, and on Linux what it runs is the first the kernel kills for memory. Once it is to be ended it
-  /// has `grace` seconds before it is killed.
+  /// this process's own. It leads a process group of its own, with no signal blocked, none ignored but those ignored
+  /// when this process began, as `handleSignals()` says, and no other file of this process open, and on Linux what
+  /// it runs is the first the kernel kills for memory. Once it is to be ended it has `grace` seconds before it is
+  /// killed.
   ///
   /// The first start in a process takes SIGINT, SIGTERM, SIGHUP and SIGPIPE from then on, as `handleSignals()` says.
   public init(
@@ -93,7 +94,8 @@ public struct Running: ~Copyable, Sendable {
         unsafe steps.append(posix_spawn_file_actions_addchdir_np(&actions, folder))
       #endif
     }
-    // no signal blocked and none ignored: the mask and the ignored signals of this process would pass to the program
+    // no signal blocked, and none ignored but those ignored when this process began: the mask and the signals this
+    // process ignores would pass to the program
     #if canImport(Darwin)
       var attributes: posix_spawnattr_t?
     #else
@@ -102,11 +104,10 @@ public struct Running: ~Copyable, Sendable {
     unsafe steps.append(posix_spawnattr_init(&attributes))
     defer { unsafe posix_spawnattr_destroy(&attributes) }
     var none = sigset_t()
-    var all = sigset_t()
+    var toDefault = signalsNotIgnoredWhenThisProcessBegan
     unsafe sigemptyset(&none)
-    unsafe sigfillset(&all)
     unsafe steps.append(posix_spawnattr_setsigmask(&attributes, &none))
-    unsafe steps.append(posix_spawnattr_setsigdefault(&attributes, &all))
+    unsafe steps.append(posix_spawnattr_setsigdefault(&attributes, &toDefault))
     var flags = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETPGROUP
     #if canImport(Darwin)
       flags |= POSIX_SPAWN_CLOEXEC_DEFAULT

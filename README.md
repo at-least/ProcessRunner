@@ -49,6 +49,10 @@ ends them and throws, so your process can clean up and end by itself: `interrupt
 `refuseIfInterrupted()` throws between programs. A second signal ends your process at once, with its programs killed. To
 say something of a signal as it comes, give `setSignalReport` a `SignalReport` before the first program.
 
+A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a
+shell SIGINT for a program it starts in the background): of the four it is not taken, and each program starts with it
+ignored too. Every other signal starts at its default in a program, though your process ignores it.
+
 ## License
 
 MIT (`LICENSE`).

@@ -82,6 +82,16 @@ func work() throws {
     // each line written after the reader is gone raises one
     raise(SIGPIPE)
     try refuseIfInterrupted()
+  case "ignored-from-the-start":
+    // this process began with the signal the third word names ignored: the program sends it to this process, then to
+    // itself, and says so after
+    let signal = words.dropFirst(2).first ?? ""
+    try run(["sh", "-c", #"kill -$2 $PPID; kill -$2 $$; echo survived > "$1""#, "sh", file, signal])
+  case "ignored-by-itself":
+    // before the first start, which takes signals: the second word names the signal
+    _ = signal(file == "PIPE" ? SIGPIPE : SIGQUIT, SIG_IGN)
+    let (end, _) = try attempt(["sh", "-c", #"kill -$1 $$; echo survived"#, "sh", file])
+    print("the program ended with \(end)")
   default: throw Refused("no such place: \(place)")
   }
   print("the work went on")

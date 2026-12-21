@@ -76,3 +76,32 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(
     lines == ["came first", "passed on first", "refused: ended by signal 15", "cleaned up"])
 }
+
+/// As nohup starts a program with SIGHUP ignored, and a shell one it starts in the background with SIGINT: the process
+/// takes none of it, and its programs start with it ignored too.
+@Test(arguments: ["HUP", "INT", "TERM", "PIPE"])
+func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: String) throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    // SIGHUP by nohup itself, the others as a shell leaves them
+    let ignoring =
+      signal == "HUP" ? ["nohup"] : ["sh", "-c", "trap '' \(signal); exec \"$@\"", "sh"]
+    let (end, text) = try attempt(
+      ignoring + [try besideTheTests("signalled-program"), "ignored-from-the-start", file, signal])
+    #expect(end == .exited(0), "\(text)")
+    #expect(text == "the work went on\ncleaned up")
+    #expect((try? String(contentsOfFile: file, encoding: .utf8)) == "survived\n")
+  }
+}
+
+/// What this process ignores itself, though before its first program, is its own: a program starts with it at its
+/// default. SIGPIPE is one of the signals the first start takes, SIGQUIT is not.
+@Test(arguments: [("PIPE", SIGPIPE), ("QUIT", SIGQUIT)])
+func aSignalTheProcessIgnoredItselfStartsAtItsDefaultInAProgram(name: String, signal: Int32) throws
+{
+  let (end, text) = try attempt([
+    try besideTheTests("signalled-program"), "ignored-by-itself", name,
+  ])
+  #expect(end == .exited(0), "\(text)")
+  #expect(text == "the program ended with signal \(signal)\nthe work went on\ncleaned up")
+}

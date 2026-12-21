@@ -1,0 +1,14 @@
+#ifndef SIGNALS_AT_THE_START_H
+#define SIGNALS_AT_THE_START_H
+
+// No type of the system's headers: a public declaration of ProcessRunner that names one (siginfo_t) would take it from
+// this module, which ProcessRunner imports as internal.
+
+/// 1 where the signal was ignored when this process began, as nohup ignores SIGHUP and a shell SIGINT and SIGQUIT for a
+/// program it starts in the background, else 0: read before main, so a signal the process ignored itself is not one.
+int signalWasIgnoredWhenTheProcessBegan(int signal);
+
+/// The first number past the system's signals, NSIG.
+int signalNumbersEnd(void);
+
+#endif
