@@ -18,6 +18,12 @@ import Testing
       == ["/there/one/tool", "/two/tool", "/there/tool"])
 }
 
+/// A turn that is over does not end the wait.
+@Test func aWaitWithNoBoundOutlastsATurnOfItsOwn() throws {
+  let program = try Running(["sh", "-c", "sleep \(1.5 * Running.secondsOfATurn); exit 4"])
+  #expect(try program.waitWithNoBound() == .exited(4))
+}
+
 @Test func aWaitTheSystemRefusesIsNoEnd() {
   // this process's own pid is no child of it
   #expect(throws: Refused.self) { try Running.hasEnded(getpid()) }

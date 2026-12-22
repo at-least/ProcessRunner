@@ -1,5 +1,6 @@
 import Foundation
 import ProcessRunner
+import SignalsAtTheStart
 
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a file
 /// to write for, and cleans up after. Most are ended by a signal; the others ignore one or hold a stream of the C
@@ -64,11 +65,17 @@ func untilReady() {
 }
 
 /// Raises SIGINT once `isTime` says so, on a thread of its own, which alone takes it: the main thread, that starts and
-/// waits for the program, goes on while it is handled.
+/// waits for the program, goes on while it is handled. Refused where the signal would not be taken, as the caller waits
+/// for it with no bound.
 func interruptOnAThreadOfItsOwn(
   when isTime: @escaping @Sendable () -> Bool = { true },
   then after: @escaping @Sendable () -> Void = {}
-) {
+) throws {
+  guard signalWasIgnoredWhenTheProcessBegan(SIGINT) == 0 else {
+    throw Refused(
+      "SIGINT was ignored as this process began, as a shell without job control leaves it for what it starts by &, so "
+        + "the library does not take it: start the tests in the foreground")
+  }
   var interrupt = sigset_t()
   unsafe sigemptyset(&interrupt)
   unsafe sigaddset(&interrupt, SIGINT)
@@ -93,7 +100,7 @@ func interruptDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, o
     guard unsafe mkfifo(pipe, 0o600) == 0 else { throw Refused("cannot make \(pipe)") }
   }
   handleSignals()
-  interruptOnAThreadOfItsOwn(
+  try interruptOnAThreadOfItsOwn(
     when: { unsafe open(input, O_WRONLY | O_NONBLOCK) != -1 },
     then: { _ = unsafe open(output, O_RDONLY) })
   return (input, output)
@@ -108,10 +115,12 @@ func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
   files.rlim_cur = 4
   unsafe setrlimit(filesALimitIsOf, &files)
   var taken: [Int32] = []
-  while case let file = unsafe open("/dev/null", O_RDONLY), file != -1 { taken.append(file) }
+  while case let descriptor = unsafe open("/dev/null", O_RDONLY), descriptor != -1 {
+    taken.append(descriptor)
+  }
   // the cleanup's program opens files again
   defer {
-    for file in taken { close(file) }
+    for descriptor in taken { close(descriptor) }
     files.rlim_cur = before
     unsafe setrlimit(filesALimitIsOf, &files)
   }
@@ -123,9 +132,9 @@ func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
 func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
   handleSignals()
   try withNoFileLeftToOpen {
-    let isHandled = DispatchSemaphore(value: 0)
-    interruptOnAThreadOfItsOwn(then: { isHandled.signal() })
-    defer { isHandled.wait() }
+    let handlerReturned = DispatchSemaphore(value: 0)
+    try interruptOnAThreadOfItsOwn(then: { handlerReturned.signal() })
+    defer { handlerReturned.wait() }
     while !isInterrupted { usleep(1_000) }
     try work()
   }
@@ -260,7 +269,7 @@ func work() throws {
     _ = try Running(["no-such-program"], afterASignal: .isRefused).wait()
   case "refused-as-the-signal-comes":
     handleSignals()
-    interruptOnAThreadOfItsOwn()
+    try interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
     _ = try Running(writing, afterASignal: .isRefused).wait()
   case "refused-as-the-signal-comes-with-no-file-left-to-open":
@@ -271,12 +280,12 @@ func work() throws {
     try asASignalComesWithNoFileLeftToOpen { try refuseIfInterrupted() }
   case "ends-as-the-signal-comes":
     let program = try Running(["sleep", "0.1"])
-    interruptOnAThreadOfItsOwn()
+    try interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
     _ = try program.wait()
   case "cleanup-as-the-signal-comes":
     handleSignals()
-    interruptOnAThreadOfItsOwn()
+    try interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
     let end = try Running(["sleep", "1"]).wait()
     print("the cleanup's program ended with \(end)")

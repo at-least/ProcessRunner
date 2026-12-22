@@ -156,24 +156,17 @@ func aStartThatIsRefusedAfterASignalThrowsAndStartsNothing(place: String) throws
 }
 
 #if os(Linux)
-  /// The signal is another thread's, which has not read the processes yet: a start that throws before it has would not
-  /// say that they could not be read.
-  @Test func aStartThatIsRefusedAsOneIsBeingPassedOnSaysThatWhatTheProgramsStartedMayRunOn() throws
+  /// The signal is another thread's, which has not read the processes yet: a start, or work that starts no program and
+  /// asks, that throws before it has would not say that they could not be read.
+  @Test(arguments: [
+    "refused-as-the-signal-comes-with-no-file-left-to-open",
+    "asks-as-the-signal-comes-with-no-file-left-to-open",
+  ])
+  func aRefusalAsASignalIsBeingPassedOnSaysThatWhatTheProgramsStartedMayRunOn(place: String) throws
   {
-    let (end, lines, file) = try signalled(
-      in: "refused-as-the-signal-comes-with-no-file-left-to-open")
+    let (end, lines, file) = try signalled(in: place)
     #expect(end == .exited(128 + SIGINT))
     #expect(file == nil)
-    #expect(
-      lines.contains {
-        $0.hasPrefix("refused: ended by signal 2; ") && $0.contains("may still run")
-      }, "\(lines)")
-  }
-
-  /// As the start above, of work that starts no program and asks.
-  @Test func workThatAsksAsASignalIsBeingPassedOnIsToldThatWhatTheProgramsStartedMayRunOn() throws {
-    let (end, lines, _) = try signalled(in: "asks-as-the-signal-comes-with-no-file-left-to-open")
-    #expect(end == .exited(128 + SIGINT))
     #expect(
       lines.contains {
         $0.hasPrefix("refused: ended by signal 2; ") && $0.contains("may still run")

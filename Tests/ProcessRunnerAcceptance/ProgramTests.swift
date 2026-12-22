@@ -113,9 +113,20 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
   #expect(try Running(["sh", "-c", script]).waitWithNoBound() == wanted)
 }
 
-/// It waits in turns, `secondsOfATurn` each, and one that is over is not the program's end.
-@Test func aWaitWithNoBoundOutlastsATurnOfItsOwn() throws {
-  #expect(try Running(["sh", "-c", "sleep 1.5; exit 4"]).waitWithNoBound() == .exited(4))
+/// A caller that does not want to wait asks so whether the program has ended by now.
+@Test func aWaitOfNoTimeGivesBackAProgramThatStillRuns() throws {
+  try inFolder { folder in
+    let file = "\(folder)/may-end"
+    let script =
+      #"i=0; while [ ! -e "$1" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i + 1)); done; exit 4"#
+    switch try Running(["sh", "-c", script, "sh", file]).wait(upTo: 0) {
+    case .ended(let end):
+      Issue.record("wait(upTo: 0) waited for the end of a program that runs for 10 s: \(end)")
+    case .running(let still):
+      try Data().write(to: URL(fileURLWithPath: file))
+      #expect(end(of: try still.wait(upTo: 10)) == .exited(4))
+    }
+  }
 }
 
 @Test func aProgramGivenUpUnwaitedFreesItsPlace() throws {

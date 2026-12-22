@@ -29,9 +29,12 @@ let package = Package(
       name: "example", dependencies: ["ProcessRunner"], path: "Tests/Example",
       swiftSettings: strict),
     // a process of its own for what no test may do in the one all tests share: be sent a signal, which would end every
-    // test under way, ignore one, or hold a stream of the C library
+    // test under way, ignore one, or hold a stream of the C library.
+    // It asks SignalsAtTheStart whether SIGINT was ignored as it began, and refuses to wait for one the library then
+    // does not take.
     .executableTarget(
-      name: "signalled-program", dependencies: ["ProcessRunner"], path: "Tests/SignalledProgram",
+      name: "signalled-program", dependencies: ["ProcessRunner", "SignalsAtTheStart"],
+      path: "Tests/SignalledProgram",
       swiftSettings: strict),
     .testTarget(
       name: "ProcessRunnerAcceptance",

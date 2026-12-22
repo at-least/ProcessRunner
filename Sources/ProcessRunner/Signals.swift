@@ -36,10 +36,11 @@ public enum AfterASignal: Sendable {
   case isRefused
 }
 
-/// Throws once a signal has asked this process to end: for work that starts no program. Where another thread is still
-/// passing the signal on to the programs, it holds until that is done, and then throws. A start given
-/// `afterASignal: .isRefused` throws so by itself, with no call of this before it, and so does the wait for a program
-/// that was started before the signal.
+/// Throws once a signal has asked this process to end: for work that starts no program. Where another thread is still in
+/// the handler of that signal, it holds until `SignalReport`'s `came` has returned and the signal was passed on to the
+/// programs, and then throws. Called by that `came` itself it never returns. A start given `afterASignal: .isRefused`
+/// throws so by itself, with no call of this before it, and so does the wait for a program that was started before the
+/// signal.
 public func refuseIfInterrupted() throws(Refused) {
   if aSignalWasPassedOn() { throw refusalOfTheSignal() }
 }

@@ -220,6 +220,10 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
+  /// How long `waitWithNoBound()` waits before it begins its wait again: it means nothing to the caller, as the next
+  /// turn begins where one is over.
+  static let secondsOfATurn = 1.0
+
   /// Waits for its end however long it runs: for a server that is to run until a signal ends this process, and for a
   /// program whose words this process was given, where a bound is for the one who gave them to set. It is never stopped
   /// for its time, so `.stopped` is never its end. Throws as `wait(stoppingAfter:)` does.
@@ -227,12 +231,9 @@ public struct Running: ~Copyable, Sendable {
   /// Give the start of such a one `afterASignal: .isRefused`: started after the signal without it, the program is the
   /// cleanup's, and nothing but its own end or a second signal ends this wait.
   public consuming func waitWithNoBound() throws -> End {
-    // means nothing to the caller, as the next turn begins where one is over: below the 1.5 seconds of the program of
-    // aWaitWithNoBoundOutlastsATurnOfItsOwn, which tests nothing where a turn is longer
-    let secondsOfATurn = 1.0
     var program = self
     while true {
-      switch try program.wait(upTo: secondsOfATurn) {
+      switch try program.wait(upTo: Self.secondsOfATurn) {
       case .ended(let end): return end
       case .running(let still): program = still
       }
@@ -246,8 +247,9 @@ public struct Running: ~Copyable, Sendable {
     if !startedAfterTheSignal, aSignalWasPassedOn() { throw refusalOfTheSignal() }
   }
 
-  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. Throws as
-  /// `wait(stoppingAfter:)` does.
+  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. With 0 seconds it asks
+  /// whether the program has ended by now, and gives it back where it has not: that is how a caller learns the end of a
+  /// program it does not want to wait for. Throws as `wait(stoppingAfter:)` does.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let startedAfterTheSignal = self.startedAfterTheSignal
