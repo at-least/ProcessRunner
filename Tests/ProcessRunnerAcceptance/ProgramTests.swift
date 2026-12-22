@@ -90,6 +90,16 @@ private func end(of waited: consuming Waited) -> End? {
   }
 }
 
+@Test(arguments: [("exit 4", End.exited(4)), ("kill -KILL $$", .signaled(SIGKILL))])
+func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wanted: End) throws {
+  #expect(try Running(["sh", "-c", script]).waitWithNoBound() == wanted)
+}
+
+/// It waits in turns, `secondsOfATurn` each, and one that is over is not the program's end.
+@Test func aWaitWithNoBoundOutlastsATurnOfItsOwn() throws {
+  #expect(try Running(["sh", "-c", "sleep 1.5; exit 4"]).waitWithNoBound() == .exited(4))
+}
+
 @Test func aProgramGivenUpUnwaitedFreesItsPlace() throws {
   // each still runs when it is given up
   for _ in 0..<300 {

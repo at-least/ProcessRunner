@@ -2,8 +2,9 @@ import Foundation
 import ProcessTable
 import Synchronization
 
-/// The seconds a program runs before it is taken as hung, unless its caller gives its own: one that waits for a lock
-/// another process holds (SwiftPM's build folder), or for a thread blocked for good, would hold its caller without end.
+/// The seconds a program runs before it is taken as hung, unless its caller gives its own bound or, by
+/// `Running.waitWithNoBound()`, none: one that waits for a lock another process holds (SwiftPM's build folder), or for a
+/// thread blocked for good, would hold its caller without end.
 public let programBound = 3600
 
 /// What a wait of a time found.
@@ -12,10 +13,10 @@ public enum Waited: ~Copyable, Sendable {
   case running(Running)
 }
 
-/// A program under way. It is waited for by `wait`, which consumes it. One let go of is ended first, with every process
-/// it started, and the thread waits for that: its group is asked to end by SIGTERM, but where a signal was passed on to
-/// it already, and killed once its seconds are over, then each group of what it started is asked and killed the same
-/// way. At the most, where each ignores SIGTERM, that takes some four times those seconds.
+/// A program under way. It is waited for by `wait` or `waitWithNoBound`, which consume it. One let go of is ended
+/// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, but where
+/// a signal was passed on to it already, and killed once its seconds are over, then each group of what it started is
+/// asked and killed the same way. At the most, where each ignores SIGTERM, that takes some four times those seconds.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
   /// Such a one runs to its end: the signal is not passed on to it, and ends no wait for it.
@@ -211,6 +212,25 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
+  /// Waits for its end however long it runs: for a server that is to run until a signal ends this process, and for a
+  /// program whose words this process was given, where a bound is for the one who gave them to set. It is never stopped
+  /// for its time, so `.stopped` is never its end. Throws as `wait(stoppingAfter:)` does.
+  ///
+  /// Give the start of such a one `afterASignal: .isRefused`: started after the signal without it, the program is the
+  /// cleanup's, and nothing but its own end or a second signal ends this wait.
+  public consuming func waitWithNoBound() throws -> End {
+    // means nothing to the caller, as the next turn begins where one is over: below the 1.5 seconds of the program of
+    // aWaitWithNoBoundOutlastsATurnOfItsOwn, which tests nothing where a turn is longer
+    let secondsOfATurn = 1.0
+    var program = self
+    while true {
+      switch try program.wait(upTo: secondsOfATurn) {
+      case .ended(let end): return end
+      case .running(let still): program = still
+      }
+    }
+  }
+
   /// Ends it as one let go of is. Throws where a signal came by then, which it was ended for as well.
   private consuming func endNow() throws {
     let startedAfterTheSignal = self.startedAfterTheSignal
@@ -218,8 +238,8 @@ public struct Running: ~Copyable, Sendable {
     if !startedAfterTheSignal, aSignalWasPassedOn() { throw refusalOfTheSignal() }
   }
 
-  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. Throws as the other wait
-  /// does.
+  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. Throws as
+  /// `wait(stoppingAfter:)` does.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let startedAfterTheSignal = self.startedAfterTheSignal

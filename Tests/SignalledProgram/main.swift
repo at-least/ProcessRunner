@@ -138,6 +138,11 @@ func work() throws {
     untilReady()
     raise(SIGINT)
     _ = try program.wait()
+  case "before-a-wait-with-no-bound":
+    let program = try Running(["sh", "-c", trapping, "sh", file])
+    untilReady()
+    raise(SIGINT)
+    _ = try program.waitWithNoBound()
   case "ignored":
     let program = try Running(
       ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 60"#, "sh", file], endingWithin: 1)

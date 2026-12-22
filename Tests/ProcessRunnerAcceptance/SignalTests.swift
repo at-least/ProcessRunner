@@ -14,7 +14,7 @@ private func signalled(in place: String) throws -> (end: End, lines: [String], f
 }
 
 /// The program is sent the signal and waited for, then the process cleans up and ends by itself.
-@Test(arguments: ["in-a-wait", "before-a-wait"])
+@Test(arguments: ["in-a-wait", "before-a-wait", "before-a-wait-with-no-bound"])
 func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) throws {
   let (end, lines, file) = try signalled(in: place)
   #expect(end == .exited(128 + SIGINT))

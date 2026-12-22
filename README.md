@@ -1,7 +1,7 @@
 # ProcessRunner
 
-Starts a program from Swift, waits for it no longer than it is given, and ends it with everything it started. For macOS
-15 and Linux, with no dependency.
+Starts a program from Swift, waits for it up to a bound, or with none where you ask for that, and ends it with
+everything it started. For macOS 15 and Linux, with no dependency.
 
 ```swift
 import ProcessRunner
@@ -36,8 +36,12 @@ its group and of the groups it started: asked first, and killed 10 seconds later
   status 0.
 - `attempt` gives how a program ended and all it printed, whatever the end.
 - `Running` is a program under way: its files are named at its start, and `wait` gives its end, or gives it back when it
-  still runs after a time. `processes()` names the processes it runs as, to look at one that hangs before it is ended,
-  and `endAfterWhatItStarted()` ends one that passes on another's output so that it writes all of it.
+  still runs after a time. `waitWithNoBound()` gives its end however long it runs: for a server that is to run until a
+  signal ends your process, and for a program whose words your own caller gave, where a bound is that caller's to set.
+  Start such a one with `afterASignal: .isRefused`, as one started after a signal without it counts as your cleanup's,
+  and the wait goes on until it ends by itself. `processes()` names the processes it runs as, to look at one that hangs
+  before it is ended, and `endAfterWhatItStarted()` ends one that passes on another's output so that it writes all of
+  it.
 
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH`. A program that cannot be
 started is refused by `Refused`, whose description says why and what to do.
