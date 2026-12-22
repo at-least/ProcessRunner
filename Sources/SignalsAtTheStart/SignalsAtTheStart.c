@@ -2,6 +2,7 @@
 
 #include <signal.h>
 #include <stddef.h>
+#include <stdio.h>
 
 static int ignoredAtTheStart[NSIG];
 
@@ -19,3 +20,8 @@ int signalWasIgnoredWhenTheProcessBegan(int signal) {
 }
 
 int signalNumbersEnd(void) { return NSIG; }
+
+void flushStandardOutputAndErrors(void) {
+  fflush(stdout);
+  fflush(stderr);
+}

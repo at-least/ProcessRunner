@@ -11,4 +11,8 @@ int signalWasIgnoredWhenTheProcessBegan(int signal);
 /// The first number past the system's signals, NSIG.
 int signalNumbersEnd(void);
 
+/// Writes out what this process's standard output and its standard errors hold, and touches no other stream. Here, as
+/// Swift 6 refuses the C library's variables of the two.
+void flushStandardOutputAndErrors(void);
+
 #endif

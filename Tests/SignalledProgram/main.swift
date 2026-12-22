@@ -1,8 +1,9 @@
 import Foundation
 import ProcessRunner
 
-/// What a process that a signal ends does, by the first word: each starts a program, which the second word names a file
-/// to write for, and cleans up after.
+/// What a process of its own does for a test, by the first word: each starts a program, which the second word names a file
+/// to write for, and cleans up after. Most are ended by a signal; the others ignore one or hold a stream of the C
+/// library, each of which is the whole process's, as no test may in the process all tests share.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
 let file = words.dropFirst().first ?? "/dev/null"
@@ -324,6 +325,37 @@ func work() throws {
     _ = signal(file == "PIPE" ? SIGPIPE : SIGUSR1, SIG_IGN)
     let (end, _) = try attempt(["sh", "-c", #"kill -$1 $$; echo survived"#, "sh", file])
     print("the program ended with \(end)")
+  case "another-thread-holds-a-stream":
+    guard let opened = unsafe fopen("/dev/null", "r") else {
+      throw Refused("cannot open /dev/null: \(errno)")
+    }
+    nonisolated(unsafe) let stream: UnsafeMutablePointer<FILE> = unsafe opened
+    let lockTaken = DispatchSemaphore(value: 0)
+    let programEnded = DispatchSemaphore(value: 0)
+    // as a thread that sits in a read of the stream holds its lock
+    Thread {
+      unsafe flockfile(stream)
+      lockTaken.signal()
+      programEnded.wait()
+      unsafe funlockfile(stream)
+    }.start()
+    lockTaken.wait()
+    // let go of before this process ends, which may flush every stream
+    defer { programEnded.signal() }
+    try run(["true"])
+  case "its-errors-are-held-in-their-stream":
+    // looked up by name, as Swift 6 refuses the C library's variable: __stderrp on macOS, stderr on Linux
+    let library = unsafe dlopen(nil, RTLD_NOW)
+    guard let variable = unsafe dlsym(library, "__stderrp") ?? dlsym(library, "stderr") else {
+      throw Refused("the C library names no stream of the errors")
+    }
+    let errors = unsafe variable.load(as: UnsafeMutablePointer<FILE>.self)
+    // the system's own holds nothing back
+    guard unsafe setvbuf(errors, nil, _IOFBF, 4096) == 0 else {
+      throw Refused("cannot have the errors held in their stream")
+    }
+    unsafe fputs("this process's error\n", errors)
+    try run(["sh", "-c", "echo the program\\'s error >&2"])
   default: throw Refused("no such place: \(place)")
   }
   print("the work went on")

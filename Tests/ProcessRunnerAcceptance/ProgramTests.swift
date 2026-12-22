@@ -81,6 +81,24 @@ private func end(of waited: consuming Waited) -> End? {
   #expect(try attempt(["test", "-e", "/dev/fd/\(held)"]).end == .exited(1))
 }
 
+/// One that sits in a read of a stream holds its lock, for as long as the read takes: a start that flushed every stream
+/// of the process would wait until then, with nothing said.
+@Test func aStartDoesNotWaitForAStreamThatAnotherThreadHolds() throws {
+  let (end, text) = try attempt(
+    [try besideTheTests("signalled-program"), "another-thread-holds-a-stream"], stoppingAfter: 10)
+  #expect(end == .exited(0))
+  #expect(text == "the work went on\ncleaned up")
+}
+
+@Test func whatThisProcessWroteToItsErrorsStaysBeforeWhatTheProgramWritesThere() throws {
+  let (end, text) = try attempt([
+    try besideTheTests("signalled-program"), "its-errors-are-held-in-their-stream",
+  ])
+  #expect(end == .exited(0))
+  #expect(
+    text == "this process's error\nthe program's error\nthe work went on\ncleaned up")
+}
+
 @Test func aWaitOfATimeThatEndsWithNoEndGivesBackTheProgramToWaitForAgain() throws {
   switch try Running(["sleep", "0.5"]).wait(upTo: 0.1) {
   case .ended(let end):

@@ -19,7 +19,8 @@ let package = Package(
       name: "ProcessRunner", dependencies: ["ProcessTable", "SignalsAtTheStart"],
       swiftSettings: strict + [.treatWarning("ExplicitSendable", as: .error)]
     ),
-    // the signals ignored when the process began, read before main, which no Swift code of a library can be
+    // what Swift code of a library cannot do: read the signals ignored when the process began, before main, and name
+    // the C library's standard streams
     .target(name: "SignalsAtTheStart"),
     // the processes that run, read in the signal handler too, where Swift's runtime may allocate or take a lock
     .target(name: "ProcessTable"),
@@ -27,7 +28,8 @@ let package = Package(
     .executableTarget(
       name: "example", dependencies: ["ProcessRunner"], path: "Tests/Example",
       swiftSettings: strict),
-    // a process the tests end by a signal: one sent to the tests' own would end every test under way
+    // a process of its own for what no test may do in the one all tests share: be sent a signal, which would end every
+    // test under way, ignore one, or hold a stream of the C library
     .executableTarget(
       name: "signalled-program", dependencies: ["ProcessRunner"], path: "Tests/SignalledProgram",
       swiftSettings: strict),

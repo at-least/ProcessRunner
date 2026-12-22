@@ -1,5 +1,6 @@
 import Foundation
 import ProcessTable
+import SignalsAtTheStart
 import Synchronization
 
 /// The seconds a program runs before it is taken as hung, unless its caller gives its own bound or, by
@@ -50,6 +51,10 @@ public struct Running: ~Copyable, Sendable {
   /// it runs is the first the kernel kills for memory. Once it is to be ended it is asked to, and is killed
   /// `grace` seconds later with its cleanup undone where that is not over: one that needs longer to delete what it made,
   /// or to end what it started, is given its seconds here, as in `endingWithin: 60`.
+  ///
+  /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
+  /// writes there. What it wrote by another C stream (`fopen`) is not: flush or close that one before the start of a
+  /// program that is to read its file.
   ///
   /// The first start in a process takes SIGINT, SIGTERM, SIGHUP and SIGPIPE from then on, as `handleSignals()` says.
   /// `afterASignal` says what the start does once one of them has asked this process to end. A start of no words, in no
@@ -154,8 +159,9 @@ public struct Running: ~Copyable, Sendable {
         unsafe free(pointer)
       }
     }
-    // what this process printed stays before what the program prints
-    fflush(nil)
+    // what this process printed stays before what the program prints. No other stream, as the program is given no other,
+    // and fflush(nil) waits for the lock of each: one that another thread reads would hold the start until its read ends
+    flushStandardOutputAndErrors()
     let startedAfterTheSignal = aSignalWasPassedOn()
     // looked for once: a signal that comes after this look is sent to the program by the handler, where the program is
     // in the handler's list by then, and by this start, below, where it is not
