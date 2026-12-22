@@ -90,9 +90,11 @@ public struct EndedProgram: Sendable {
   fileprivate let ended: @Sendable (EndedProgram) -> Void
 
   /// - Parameters:
-  ///   - came: before the signal is passed on to the programs, as passing it on may end the process that sent it, one of
-  ///     the programs or of what they started: what is to be read of the sender is read here. Every wait
-  ///     holds until it returns, and so does a start that looks for a signal meanwhile.
+  ///   - came: before the signal is passed on to the programs that ran as it came, as passing it on may end the process
+  ///     that sent it, one of the programs or of what they started: what is to be read of the sender is read here. A
+  ///     program whose start was under way on another thread as the signal came may be sent it while this still runs, as
+  ///     its start sends it the signal as soon as it is made. Every wait holds until this returns, and so does a start
+  ///     that comes to make its program meanwhile.
   ///   - passedOn: after the programs were sent it and, at a second signal, killed.
   ///   - ended: later, in no handler, for each program the signal ended.
   public init(

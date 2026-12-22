@@ -109,22 +109,10 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
   }
 #endif
 
-/// It is in no list yet as the handler passes the signal on.
-@Test func aSignalDuringTheStartOfAProgramReachesItToo() throws {
-  let began = ContinuousClock.now
-  let (end, lines, _) = try signalled(in: "during-a-start")
-  #expect(end == .exited(128 + SIGINT))
-  #expect(
-    lines.dropFirst(2) == [
-      "ended sleep 60, killed false, still runs false", "refused: ended by signal 2", "cleaned up",
-    ], "\(lines)")
-  // it is given 10 seconds after the signal
-  #expect(ContinuousClock.now - began < .seconds(5))
-}
-
-/// SIGTERM is ignored from the start, so the signal alone ends the program at once: one that was not sent it would be
-/// asked by SIGTERM as its wait lets go of it, and killed 10 seconds after.
-@Test(arguments: ["during-a-start", "during-a-start-refused-after-a-signal"])
+/// It is in no list yet as the handler passes the signal on. SIGTERM is ignored from the start, so the signal alone ends
+/// the program at once: one that was not sent it would be asked by SIGTERM as its wait lets go of it, and killed 10
+/// seconds after.
+@Test(arguments: ["during-a-start", "during-a-start-given-is-refused"])
 func aProgramIsSentTheSignalThatComesDuringItsStartWhateverItsStartDoesAfterOne(place: String)
   throws
 {
@@ -166,6 +154,22 @@ func aStartThatIsRefusedAfterASignalThrowsAndStartsNothing(place: String) throws
       "came first", "refused: ended by signal 2", "cleaned up",
     ], "\(lines)")
 }
+
+#if os(Linux)
+  /// The signal is another thread's, which has not read the processes yet: a start that throws before it has would not
+  /// say that they could not be read.
+  @Test func aStartThatIsRefusedAsOneIsBeingPassedOnSaysThatWhatTheProgramsStartedMayRunOn() throws
+  {
+    let (end, lines, file) = try signalled(
+      in: "refused-as-the-signal-comes-with-no-file-left-to-open")
+    #expect(end == .exited(128 + SIGINT))
+    #expect(file == nil)
+    #expect(
+      lines.contains {
+        $0.hasPrefix("refused: ended by signal 2; ") && $0.contains("may still run")
+      }, "\(lines)")
+  }
+#endif
 
 @Test func aStartOfNoSuchProgramAfterASignalSaysThatThereIsNone() throws {
   let (end, lines, _) = try signalled(in: "no-such-program-after-a-signal")

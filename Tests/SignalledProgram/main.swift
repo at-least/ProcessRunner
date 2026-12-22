@@ -19,6 +19,7 @@ private func write(_ text: StaticString) {
 /// Whether the handler takes its time, for the main thread to go on while the signal is not passed on yet.
 let isHandledSlowly = [
   "ends-as-the-signal-comes", "cleanup-as-the-signal-comes", "refused-as-the-signal-comes",
+  "refused-as-the-signal-comes-with-no-file-left-to-open",
 ].contains(place)
 
 if place != "with-no-report" {
@@ -96,6 +97,38 @@ func interruptDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, o
   return (input, output)
 }
 
+func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
+  var files = rlimit()
+  unsafe getrlimit(filesALimitIsOf, &files)
+  let before = files.rlim_cur
+  // the numbers a start names, its three files and the first it closes: under a limit below them it is refused as it is
+  // prepared, before it looks for a signal, so they are allowed and each is taken
+  files.rlim_cur = 4
+  unsafe setrlimit(filesALimitIsOf, &files)
+  var taken: [Int32] = []
+  while case let file = unsafe open("/dev/null", O_RDONLY), file != -1 { taken.append(file) }
+  // the cleanup's program opens files again
+  defer {
+    for file in taken { close(file) }
+    files.rlim_cur = before
+    unsafe setrlimit(filesALimitIsOf, &files)
+  }
+  try work()
+}
+
+/// The work begins while the signal is not passed on yet, where it is handled slowly, and no file is left to open until
+/// it is handled, however soon the work ends.
+func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
+  handleSignals()
+  try withNoFileLeftToOpen {
+    let isHandled = DispatchSemaphore(value: 0)
+    interruptOnAThreadOfItsOwn(then: { isHandled.signal() })
+    defer { isHandled.wait() }
+    while !isInterrupted { usleep(1_000) }
+    try work()
+  }
+}
+
 func work() throws {
   switch place {
   case "in-a-wait", "with-no-report":
@@ -165,14 +198,7 @@ func work() throws {
     _ = try program.wait()
   case "no-file-left-to-open":
     let program = try Running(["sleep", "60"])
-    var files = rlimit()
-    unsafe getrlimit(filesALimitIsOf, &files)
-    let before = files.rlim_cur
-    files.rlim_cur = 0
-    unsafe setrlimit(filesALimitIsOf, &files)
-    raise(SIGINT)
-    files.rlim_cur = before
-    unsafe setrlimit(filesALimitIsOf, &files)
+    withNoFileLeftToOpen { raise(SIGINT) }
     _ = try program.wait()
   case "let-go-after-the-signal":
     let program = try Running(["sh", "-c", cleaningUp, "sh", file])
@@ -202,7 +228,7 @@ func work() throws {
   case "during-a-start":
     let (input, output) = try interruptDuringTheStartOfAProgramOfTheseFiles()
     _ = try Running(["sleep", "60"], input: input, output: output).wait()
-  case "during-a-start-refused-after-a-signal":
+  case "during-a-start-given-is-refused":
     let (input, output) = try interruptDuringTheStartOfAProgramOfTheseFiles()
     _ = try Running(["sleep", "60"], input: input, output: output, afterASignal: .isRefused).wait()
   case "running-refused-after-a-signal":
@@ -230,6 +256,10 @@ func work() throws {
     interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
     _ = try Running(writing, afterASignal: .isRefused).wait()
+  case "refused-as-the-signal-comes-with-no-file-left-to-open":
+    try asASignalComesWithNoFileLeftToOpen {
+      _ = try Running(writing, afterASignal: .isRefused).wait()
+    }
   case "ends-as-the-signal-comes":
     let program = try Running(["sleep", "0.1"])
     interruptOnAThreadOfItsOwn()

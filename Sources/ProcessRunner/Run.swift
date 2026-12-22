@@ -2,7 +2,7 @@ import Foundation
 
 /// Runs a program to its end, its output this process's, as `Running` starts it and `wait` waits for it; another end
 /// than exit status 0 is refused. The first call takes four signals for this process: see `handleSignals()`.
-/// `afterASignal` is given to the start.
+/// `afterASignal` says what the start does after a signal: see `AfterASignal`.
 public func run(
   _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
   without left: [String] = [], stoppingAfter seconds: Int = programBound,
@@ -17,7 +17,8 @@ public func run(
 }
 
 /// How a program ended, and all it printed, its errors among its output, with no line end after the last. The first
-/// call takes four signals for this process: see `handleSignals()`. `afterASignal` is given to the start.
+/// call takes four signals for this process: see `handleSignals()`. `afterASignal` says what the start does
+/// after a signal: see `AfterASignal`.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
   without left: [String] = [], stoppingAfter seconds: Int = programBound,
@@ -35,7 +36,7 @@ public func attempt(
 
 /// What a program printed, its errors apart. Refused where it ended otherwise than with exit status 0, with the last of
 /// its errors, or of its output where it wrote no error. The first call takes four signals for this process: see
-/// `handleSignals()`. `afterASignal` is given to the start.
+/// `handleSignals()`. `afterASignal` says what the start does after a signal: see `AfterASignal`.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
   without left: [String] = [], stoppingAfter seconds: Int = programBound,
