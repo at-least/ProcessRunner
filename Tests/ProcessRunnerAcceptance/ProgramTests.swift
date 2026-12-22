@@ -395,13 +395,15 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
 }
 
 #if os(Linux)
-  /// The system gives a process's name as the bytes it is, which need be no UTF-8.
-  @Test func aProgramGivenUpIsEndedWithAProcessWhoseNameIsNoUTF8() throws {
+  /// The system gives a process's name as the bytes it is, between brackets: they need be no UTF-8, and a character (an
+  /// Arabic number sign) can be one with the bracket after it.
+  @Test(arguments: [#"\xff\xfe"#, #"\xd8\x80"#])
+  func aProgramGivenUpIsEndedWithAProcessOfAnyName(name: String) throws {
     try inFolder { folder in
       let pidFile = "\(folder)/pid"
       do {
         let child =
-          #"setpgrp(0, 0); $0 = "\xff\xfe"; open(F, ">$ARGV[0].part"); print F $$; close F; "#
+          #"setpgrp(0, 0); $0 = "\#(name)"; open(F, ">$ARGV[0].part"); print F $$; close F; "#
           + #"rename("$ARGV[0].part", $ARGV[0]); sleep 1 for 1..60"#
         let running = try Running(
           ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile], output: "/dev/null",
