@@ -179,13 +179,13 @@ func work() throws {
     untilReady()
     try raiseSIGINT()
     _ = try program.waitWithNoBound()
-  case "ignored":
+  case "ignored", "ignored-in-a-wait-of-no-time":
     let program = try Running(
       ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 60"#, "sh", file],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 1)
     untilReady()
     try raiseSIGINT()
-    _ = try program.wait()
+    if place == "ignored" { _ = try program.wait() } else { _ = try program.wait(upTo: 0) }
   case "group":
     try refuseWhereSIGINTIsNotTaken()
     // a process it leaves behind writes half a second after it

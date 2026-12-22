@@ -33,11 +33,14 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(lines == ["refused: ended by signal 2", "cleaned up"])
 }
 
-@Test func aProgramThatIgnoresTheSignalIsKilledAndToldSo() throws {
+/// Before the wait throws, one of no time too.
+@Test(arguments: ["ignored", "ignored-in-a-wait-of-no-time"])
+func aProgramThatIgnoresTheSignalIsKilledAndToldSo(place: String) throws {
   let began = ContinuousClock.now
-  let (end, lines, _) = try signalled(in: "ignored")
+  let (end, lines, _) = try signalled(in: place)
   #expect(end == .exited(128 + SIGINT))
   #expect(lines.contains { $0.hasSuffix("killed true, still runs false") }, "\(lines)")
+  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
   #expect(ContinuousClock.now - began < .seconds(30))
 }
 

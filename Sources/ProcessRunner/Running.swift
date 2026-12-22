@@ -261,7 +261,12 @@ public struct Running: ~Copyable, Sendable {
 
   /// Its end, or the program itself where it still runs after `seconds`, to wait for again. With 0 seconds it asks
   /// whether the program has ended by now, and gives it back where it has not: that is how a caller learns the end of a
-  /// program it does not want to wait for. Throws as `wait(stoppingAfter:)` does.
+  /// program it does not want to wait for. Throws as `wait(stoppingAfter:)` does, and with 0 seconds too it then does not
+  /// come back at once: once a signal came it holds until a program started before it, and what that started, has ended
+  /// or is killed, for the seconds that takes. A caller that may not hold its thread asks `refuseIfInterrupted()` first,
+  /// and where that throws lets go of such a program on another thread, as letting go of it holds as long. A signal may
+  /// still come between the question and the wait: one that may never hold makes this call on another thread. For a
+  /// program the cleanup started after the signal nothing of this holds, and it is waited for with no such question.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let startedAfterTheSignal = self.startedAfterTheSignal
