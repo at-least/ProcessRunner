@@ -435,6 +435,42 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
   }
 }
 
+/// As `swift test` holds what its tests printed until the process of the tests, in a group of its own, has ended. One
+/// that ignores the signal is killed, and one the other started, in a further group, is ended with it.
+@Test(arguments: ["DEFAULT", "IGNORE"])
+func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throws {
+  try inFolder { folder in
+    let pids = "\(folder)/pids"
+    let output = "\(folder)/output"
+    let child =
+      #"$SIG{TERM} = $ARGV[1]; setpgrp(0, 0); $| = 1; print "held\n"; $s = fork() // die; "#
+      + #"unless ($s) { setpgrp(0, 0); close STDOUT; sleep 1 for 1..60; exit } "#
+      + #"select(undef, undef, undef, 0.1) while getpgrp($s) != $s; open(F, ">$ARGV[0].part"); "#
+      + #"print F "$$ $s"; close F; rename("$ARGV[0].part", $ARGV[0]); sleep 1 for 1..60"#
+    let running = try Running(
+      ["sh", "-c", #"x=$(perl -e "$1" "$2" "$3"); echo "$x""#, "sh", child, pids, ofTheSignal],
+      output: output, endingWithin: 2)
+    waitForFile(pids)
+    let started = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
+      .compactMap { Int32($0) }
+    defer { for process in started { kill(process, SIGKILL) } }
+    try #require(started.count == 2)
+    #expect(try String(contentsOfFile: output, encoding: .utf8).isEmpty)
+    try running.endAfterWhatItStarted()
+    #expect(try String(contentsOfFile: output, encoding: .utf8) == "held\n")
+    #expect(try started.filter(isRunning) == [])
+  }
+}
+
+@Test func aProgramThatGoesOnAfterWhatItStartedHasEndedIsEndedToo() throws {
+  let began = ContinuousClock.now
+  let running = try Running(["sleep", "30"], endingWithin: 1)
+  let pid = try #require(running.processes().first)
+  try running.endAfterWhatItStarted()
+  #expect(try !isRunning(pid))
+  #expect(ContinuousClock.now - began < .seconds(5))
+}
+
 /// A filter it writes to has to end by itself, with all it holds written.
 @Test func aProgramKilledAloneLeavesItsGroupTheTimeToEnd() throws {
   try inFolder { folder in

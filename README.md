@@ -36,7 +36,8 @@ its group and of the groups it started: asked first, and killed 10 seconds later
   status 0.
 - `attempt` gives how a program ended and all it printed, whatever the end.
 - `Running` is a program under way: its files are named at its start, and `wait` gives its end, or gives it back when it
-  still runs after a time. `processes()` names the processes it runs as, to look at one that hangs before it is ended.
+  still runs after a time. `processes()` names the processes it runs as, to look at one that hangs before it is ended,
+  and `endAfterWhatItStarted()` ends one that passes on another's output so that it writes all of it.
 
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH`. A program that cannot be
 started is refused by `Refused`, whose description says why and what to do.

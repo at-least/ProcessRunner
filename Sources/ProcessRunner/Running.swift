@@ -243,6 +243,19 @@ public struct Running: ~Copyable, Sendable {
     [pid] + ProcessRunner.processes(startedBy: pid).map(\.pid)
   }
 
+  /// Ends what the program started in groups of their own, asked first and killed once its seconds are over, and gives
+  /// the program the same seconds to end by itself, before it is ended as one let go of is. One that passes on what
+  /// another prints then writes what it still holds of it, as `swift test` does with its tests' output, which is lost
+  /// where the program itself is asked to end first. Throws as `wait` does.
+  public consuming func endAfterWhatItStarted() throws {
+    let grace = self.grace
+    end(otherGroups(startedBy: pid), within: grace)
+    switch try wait(upTo: Double(grace)) {
+    case .ended: return
+    case .running(let still): _ = consume still
+    }
+  }
+
   /// Kills the program at once, and gives the rest of its group the seconds it has to end by itself before that is
   /// killed too: a filter it writes to meets the end of its input and writes what it holds. A process it started in a
   /// group of its own is asked to end then.
@@ -305,8 +318,9 @@ private func endGroup(of pid: pid_t, reaped: Bool, within seconds: Int) {
   }
 }
 
-/// Ends the groups a program started beside its own, once its own has ended: one that handles signals as this
-/// library does ends what it started itself, and a second signal would cut its cleanup short.
+/// Ends the groups a program started beside its own. Where its own is to be ended too, that is done first, but by
+/// `endAfterWhatItStarted`: one that handles signals as this library does ends what it started itself, and a second
+/// signal would cut its cleanup short.
 private func end(_ groups: Set<pid_t>, within seconds: Int) {
   for signal in [SIGTERM, SIGKILL] {
     var left = groups.filter { kill(-$0, 0) == 0 }
