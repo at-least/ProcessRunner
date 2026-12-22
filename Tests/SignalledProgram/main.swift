@@ -3,8 +3,9 @@ import ProcessRunner
 import SignalsAtTheStart
 
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a file
-/// to write for (`readmes-cleanup` a folder, `ignored-by-itself` a signal), and cleans up after. Package.swift says why
-/// it is a process of its own.
+/// to write for (`readmes-cleanup` a folder, `ignored-by-itself` a signal,
+/// `writes-into-files-and-ends-with-another-status-than-0` what the names of its two files begin with), and cleans up
+/// after. Package.swift says why it is a process of its own.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
 let file = words.dropFirst().first ?? "/dev/null"
@@ -53,6 +54,11 @@ let cleaningUp = """
 
 /// Its file is there once it ran.
 let writing = ["sh", "-c", #"echo ran > "$1""#, "sh", file]
+
+/// Its exit status is the word after these, or 0.
+let writingToBothOutputs = [
+  "sh", "-c", "echo the program\\'s output; echo the program\\'s error >&2; exit ${1:-0}", "sh",
+]
 
 #if canImport(Darwin)
   let filesALimitIsOf = RLIMIT_NOFILE
@@ -154,20 +160,24 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
 func work() throws {
   switch place {
   case "in-a-wait", "with-no-report":
-    try run(["sh", "-c", trapping, "sh", file, "asks"])
+    try run(
+      ["sh", "-c", trapping, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess)
   case "before-a-wait":
-    let program = try Running(["sh", "-c", trapping, "sh", file])
+    let program = try Running(
+      ["sh", "-c", trapping, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
     untilReady()
     try raiseSIGINT()
     _ = try program.wait()
   case "before-a-wait-with-no-bound":
-    let program = try Running(["sh", "-c", trapping, "sh", file])
+    let program = try Running(
+      ["sh", "-c", trapping, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
     untilReady()
     try raiseSIGINT()
     _ = try program.waitWithNoBound()
   case "ignored":
     let program = try Running(
-      ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 60"#, "sh", file], endingWithin: 1)
+      ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 60"#, "sh", file],
+      output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 1)
     untilReady()
     try raiseSIGINT()
     _ = try program.wait()
@@ -182,7 +192,7 @@ func work() throws {
       kill -INT $PPID
       wait
       """
-    try run(["sh", "-c", late, "sh", file])
+    try run(["sh", "-c", late, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
   case "other-group":
     // the program ignores the signal, so it still runs as the wait looks at what it started
     let script = """
@@ -195,7 +205,8 @@ func work() throws {
       """
     // its output goes nowhere, so that one left running holds no pipe of the tests open
     _ = try Running(
-      ["sh", "-c", script, "sh", file], output: "/dev/null", errors: "/dev/null", endingWithin: 1
+      ["sh", "-c", script, "sh", file], output: .file("/dev/null"), errors: .file("/dev/null"),
+      endingWithin: 1
     ).wait()
   case "other-group-of-one-that-ends-at-once":
     let script = """
@@ -206,7 +217,8 @@ func work() throws {
       wait
       """
     let program = try Running(
-      ["sh", "-c", script, "sh", file], output: "/dev/null", errors: "/dev/null", endingWithin: 1)
+      ["sh", "-c", script, "sh", file], output: .file("/dev/null"), errors: .file("/dev/null"),
+      endingWithin: 1)
     untilReady()
     let pid = id_t(program.processes()[0])
     try raiseSIGINT()
@@ -217,7 +229,7 @@ func work() throws {
     }
     _ = try program.wait()
   case "waited-for-elsewhere":
-    let program = try Running(["sleep", "60"])
+    let program = try Running(["sleep", "60"], output: .ofThisProcess, errors: .ofThisProcess)
     let pid = program.processes()[0]
     try raiseSIGINT()
     // as a process that waits for every child of its own does
@@ -226,11 +238,12 @@ func work() throws {
     }
     _ = try program.wait()
   case "no-file-left-to-open":
-    let program = try Running(["sleep", "60"])
+    let program = try Running(["sleep", "60"], output: .ofThisProcess, errors: .ofThisProcess)
     try withNoFileLeftToOpen { try raiseSIGINT() }
     _ = try program.wait()
   case "let-go-after-the-signal":
-    let program = try Running(["sh", "-c", cleaningUp, "sh", file])
+    let program = try Running(
+      ["sh", "-c", cleaningUp, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
     untilReady()
     try raiseSIGINT()
     try refuseIfInterrupted()
@@ -239,38 +252,45 @@ func work() throws {
     handleSignals()
     try raiseSIGINT()
     let program = try Running(
-      ["sh", "-c", cleaningUp, "sh", file], afterASignal: .startsAsCleanup)
+      ["sh", "-c", cleaningUp, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,
+      afterASignal: .startsAsCleanup)
     untilReady()
     _ = consume program
   case "as-one-let-go-of-ends":
-    let program = try Running(["sh", "-c", cleaningUp, "sh", file, "asks"])
+    let program = try Running(
+      ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess)
     untilReady()
     _ = consume program
     try refuseIfInterrupted()
   case "as-one-past-its-time-ends":
-    let program = try Running(["sh", "-c", cleaningUp, "sh", file, "asks"])
+    let program = try Running(
+      ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess)
     untilReady()
     _ = try program.wait(stoppingAfter: 0)
   case "as-one-ends-after-what-it-started":
-    let program = try Running(["sh", "-c", cleaningUp, "sh", file, "asks"], endingWithin: 1)
+    let program = try Running(
+      ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess,
+      endingWithin: 1)
     untilReady()
     try program.endAfterWhatItStarted()
   case "during-a-start":
     let (input, output) = try interruptDuringTheStartOfAProgramOfTheseFiles()
-    _ = try Running(["sleep", "60"], input: input, output: output).wait()
+    _ = try Running(["sleep", "60"], input: input, output: .file(output), errors: .ofThisProcess)
+      .wait()
   case "during-a-start-of-the-cleanup":
     let (input, output) = try interruptDuringTheStartOfAProgramOfTheseFiles()
     _ = try Running(
-      ["sleep", "60"], input: input, output: output, afterASignal: .startsAsCleanup
+      ["sleep", "60"], input: input, output: .file(output), errors: .ofThisProcess,
+      afterASignal: .startsAsCleanup
     ).wait()
   case "running-refused-after-a-signal":
     handleSignals()
     raise(SIGTERM)
-    _ = try Running(writing).wait()
+    _ = try Running(writing, output: .ofThisProcess, errors: .ofThisProcess).wait()
   case "run-refused-after-a-signal":
     handleSignals()
     raise(SIGTERM)
-    try run(writing)
+    try run(writing, output: .ofThisProcess, errors: .ofThisProcess)
   case "attempt-refused-after-a-signal":
     handleSignals()
     raise(SIGTERM)
@@ -282,11 +302,13 @@ func work() throws {
   case "running-in-the-cleanup":
     handleSignals()
     raise(SIGTERM)
-    _ = try Running(writing, afterASignal: .startsAsCleanup).wait()
+    _ = try Running(
+      writing, output: .ofThisProcess, errors: .ofThisProcess, afterASignal: .startsAsCleanup
+    ).wait()
   case "run-in-the-cleanup":
     handleSignals()
     raise(SIGTERM)
-    try run(writing, afterASignal: .startsAsCleanup)
+    try run(writing, output: .ofThisProcess, errors: .ofThisProcess, afterASignal: .startsAsCleanup)
   case "attempt-in-the-cleanup":
     handleSignals()
     raise(SIGTERM)
@@ -298,30 +320,30 @@ func work() throws {
   case "many-words-refused-after-a-signal":
     handleSignals()
     raise(SIGTERM)
-    try run(["echo"] + (1...13).map(String.init))
+    try run(["echo"] + (1...13).map(String.init), output: .ofThisProcess, errors: .ofThisProcess)
   case "readmes-cleanup":
     try removing(file) {
-      try run(["mkdir", file])
+      try run(["mkdir", file], output: .ofThisProcess, errors: .ofThisProcess)
       raise(SIGTERM)
-      try run(["touch", "\(file)/written"])
+      try run(["touch", "\(file)/written"], output: .ofThisProcess, errors: .ofThisProcess)
     }
   case "no-such-program-after-a-signal":
     handleSignals()
     raise(SIGTERM)
-    _ = try Running(["no-such-program"]).wait()
+    _ = try Running(["no-such-program"], output: .ofThisProcess, errors: .ofThisProcess).wait()
   case "refused-as-the-signal-comes":
     handleSignals()
     try interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
-    _ = try Running(writing).wait()
+    _ = try Running(writing, output: .ofThisProcess, errors: .ofThisProcess).wait()
   case "refused-as-the-signal-comes-with-no-file-left-to-open":
     try asASignalComesWithNoFileLeftToOpen {
-      _ = try Running(writing).wait()
+      _ = try Running(writing, output: .ofThisProcess, errors: .ofThisProcess).wait()
     }
   case "asks-as-the-signal-comes-with-no-file-left-to-open":
     try asASignalComesWithNoFileLeftToOpen { try refuseIfInterrupted() }
   case "ends-as-the-signal-comes":
-    let program = try Running(["sleep", "0.1"])
+    let program = try Running(["sleep", "0.1"], output: .ofThisProcess, errors: .ofThisProcess)
     try interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
     _ = try program.wait()
@@ -329,14 +351,16 @@ func work() throws {
     handleSignals()
     try interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
-    let end = try Running(["sleep", "1"], afterASignal: .startsAsCleanup).wait()
+    let end = try Running(
+      ["sleep", "1"], output: .ofThisProcess, errors: .ofThisProcess, afterASignal: .startsAsCleanup
+    ).wait()
     print("the cleanup's program ended with \(end)")
   case "cleanup-leaves-a-program":
     handleSignals()
     raise(SIGTERM)
     let end = try Running(
-      ["sh", "-c", #"sleep 60 & echo $! > "$1""#, "sh", file], output: "/dev/null",
-      errors: "/dev/null", afterASignal: .startsAsCleanup
+      ["sh", "-c", #"sleep 60 & echo $! > "$1""#, "sh", file], output: .file("/dev/null"),
+      errors: .file("/dev/null"), afterASignal: .startsAsCleanup
     ).wait()
     print("the cleanup's program ended with \(end)")
   case "twice":
@@ -348,9 +372,9 @@ func work() throws {
       kill -INT $PPID
       sleep 60
       """
-    try run(["sh", "-c", script, "sh", file])
+    try run(["sh", "-c", script, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
   case "between-programs":
-    try run(["true"])
+    try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     raise(SIGTERM)
     try refuseIfInterrupted()
   case "reader-gone":
@@ -363,14 +387,18 @@ func work() throws {
   case "reader-gone-in-the-cleanup":
     handleSignals()
     raise(SIGTERM)
-    let program = try Running(["sleep", "0.3"], afterASignal: .startsAsCleanup)
+    let program = try Running(
+      ["sleep", "0.3"], output: .ofThisProcess, errors: .ofThisProcess,
+      afterASignal: .startsAsCleanup)
     raise(SIGPIPE)
     print("the cleanup's program ended with \(try program.wait())")
   case "ignored-from-the-start":
     // this process began with the signal the third word names ignored: the program sends it to this process, then to
     // itself, and says so after
     let signal = words.dropFirst(2).first ?? ""
-    try run(["sh", "-c", #"kill -$2 $PPID; kill -$2 $$; echo survived > "$1""#, "sh", file, signal])
+    try run(
+      ["sh", "-c", #"kill -$2 $PPID; kill -$2 $$; echo survived > "$1""#, "sh", file, signal],
+      output: .ofThisProcess, errors: .ofThisProcess)
   case "ignored-by-itself":
     // before the first start, which takes signals: the second word names the signal
     _ = signal(file == "PIPE" ? SIGPIPE : SIGUSR1, SIG_IGN)
@@ -393,7 +421,7 @@ func work() throws {
     lockTaken.wait()
     // let go of before this process ends, which may flush every stream
     defer { programEnded.signal() }
-    try run(["true"])
+    try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
   case "its-errors-are-buffered":
     // looked up by name: __stderrp on macOS, stderr on Linux
     let library = unsafe dlopen(nil, RTLD_NOW)
@@ -406,7 +434,15 @@ func work() throws {
       throw Refused("cannot give the stream of the errors a buffer")
     }
     unsafe fputs("this process's error\n", errors)
-    try run(["sh", "-c", "echo the program\\'s error >&2"])
+    try run(
+      ["sh", "-c", "echo the program\\'s error >&2"], output: .ofThisProcess, errors: .ofThisProcess
+    )
+  case "writes-into-the-outputs-of-this-process":
+    try run(writingToBothOutputs, output: .ofThisProcess, errors: .ofThisProcess)
+  case "writes-into-files-and-ends-with-another-status-than-0":
+    try run(
+      writingToBothOutputs + ["3"], output: .file("\(file).output"), errors: .file("\(file).errors")
+    )
   default: throw Refused("no such place: \(place)")
   }
   print("the work went on")
@@ -418,5 +454,7 @@ do {
   print("refused: \(error)")
 }
 // the cleanup of every place, which most reach after a signal
-try? run(["echo", "cleaned up"], afterASignal: .startsAsCleanup)
+try? run(
+  ["echo", "cleaned up"], output: .ofThisProcess, errors: .ofThisProcess,
+  afterASignal: .startsAsCleanup)
 exit(interruptingSignal.map { 128 + $0 } ?? 0)

@@ -9,11 +9,12 @@ import Testing
     path: "process-runner-tests-\(UUID().uuidString)")
   defer { try? FileManager.default.removeItem(at: file) }
   // the shell runs the traps of the signals it was sent lowest first, so SIGWINCH ends it with each SIGURG written
-  let running = try Running([
-    "sh", "-c",
-    #"trap 'echo sent >> "$1"' URG; trap 'exit 0' WINCH; : > "$1"; while :; do sleep 0.05; done"#,
-    "sh", file.path,
-  ])
+  let running = try Running(
+    [
+      "sh", "-c",
+      #"trap 'echo sent >> "$1"' URG; trap 'exit 0' WINCH; : > "$1"; while :; do sleep 0.05; done"#,
+      "sh", file.path,
+    ], output: .ofThisProcess, errors: .ofThisProcess)
   func written() -> String? { try? String(contentsOf: file, encoding: .utf8) }
   while written() == nil { usleep(10_000) }
   let pid = try #require(running.processes().first)

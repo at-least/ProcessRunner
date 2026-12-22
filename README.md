@@ -31,17 +31,20 @@ and leaves what that one started running: a test run past its time, a server a s
 `swift test` keeps its tests in. Here a program is ended, past its time or once nothing holds it, with every process of
 its group and of the groups it started: asked first, and killed 10 seconds later. A program that cleans up when it is
 asked to end, as one that deletes what it made, or ends what it started and waits for that, is killed in the midst of it
-where that takes longer: give it its seconds at its start, `Running(words, endingWithin: 60)`.
+where that takes longer: give it its seconds at its start, by `Running`'s `endingWithin: 60`.
 
-- `run` runs a program whose output is yours, and throws unless it ends with exit status 0.
+- `run` runs a program to its end, and throws unless that is exit status 0. Its call says where the program writes: with
+  `output: .ofThisProcess, errors: .ofThisProcess` the program itself writes into your process's own output and errors,
+  and your process neither sees nor changes what it writes; `.file(path)` given for either sends that one into a file.
 - `answer` gives what a program printed, its errors apart, and throws with its last errors unless it ends with exit
   status 0.
 - `attempt` gives how a program ended and all it printed, whatever the end.
-- `Running` is a program under way: its files are named at its start, and `wait` gives its end, or gives it back when it
-  still runs after a time. `waitWithNoBound()` gives its end however long it runs: for a server that is to run until a
-  signal ends your process, and for a program whose words your own caller gave, where a bound is that caller's to set.
-  `processes()` names the processes it runs as, to look at one that hangs before it is ended, and
-  `endAfterWhatItStarted()` ends one that passes on another's output so that it writes all of it.
+- `Running` is a program under way: its start names its outputs as `run` does, and the file it reads as its input where
+  it is to read one, and `wait` gives its end, or gives it back when it still runs after a time. `waitWithNoBound()`
+  gives its end however long it runs: for a server that is to run until a signal ends your process, and for a program
+  whose words your own caller gave, where a bound is that caller's to set. `processes()` names the processes it runs as,
+  to look at one that hangs before it is ended, and `endAfterWhatItStarted()` ends one that passes on another's output
+  so that it writes all of it.
 
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH`. A program that cannot be
 started is refused by `Refused`, whose description says why and what to do.
@@ -65,7 +68,9 @@ import ProcessRunner
 func removing(_ folder: String, after work: () throws -> Void) throws {
   defer {
     do {
-      try run(["rm", "-rf", folder], afterASignal: .startsAsCleanup)
+      try run(
+        ["rm", "-rf", folder], output: .ofThisProcess, errors: .ofThisProcess,
+        afterASignal: .startsAsCleanup)
     } catch {
       print("\(folder) is left: \(error)")
     }

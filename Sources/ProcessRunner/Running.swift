@@ -14,6 +14,15 @@ public enum Waited: ~Copyable, Sendable {
   case running(Running)
 }
 
+/// Where a program writes what it prints, or its errors.
+public enum OutputDestination: Equatable, Sendable {
+  /// This process's own standard output, or its own standard errors: the program writes there by itself, and this
+  /// process sees none of it.
+  case ofThisProcess
+  /// The file at the path, made where it is not there, emptied first. A program's output and its errors may be one file.
+  case file(String)
+}
+
 /// A program under way. It is waited for by `wait` or `waitWithNoBound`, which consume it. One let go of is ended
 /// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, but where
 /// a signal was passed on to it already, and killed once its seconds are over, then each group of what it started is
@@ -46,12 +55,11 @@ public struct Running: ~Copyable, Sendable {
 
   /// Starts the program `words` name, its first looked for on the PATH of `environment`, else of this process. It has
   /// this process's environment with `environment` over it and the variables `left` names out of it, and `input`,
-  /// `output` and `errors` as its standard files: the two it writes may be one file, and where none is named it has
-  /// this process's own. It leads a process group of its own, with no signal blocked, none ignored but those ignored
-  /// when this process began, as `handleSignals()` says, and no other file of this process open, and on Linux what
-  /// it runs is the first the kernel kills for memory. Once it is to be ended it is asked to, and is killed
-  /// `grace` seconds later with its cleanup undone where that is not over: one that needs longer to delete what it made,
-  /// or to end what it started, is given its seconds here, as in `endingWithin: 60`.
+  /// `output` and `errors` as its standard files. It leads a process group of its own, with no signal blocked, none
+  /// ignored but those ignored when this process began, as `handleSignals()` says, and no other file of this process
+  /// open, and on Linux what it runs is the first the kernel kills for memory. Once it is to be ended it is asked to,
+  /// and is killed `grace` seconds later with its cleanup undone where that is not over: one that needs longer to
+  /// delete what it made, or to end what it started, is given its seconds here, as in `endingWithin: 60`.
   ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
   /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the
@@ -62,8 +70,8 @@ public struct Running: ~Copyable, Sendable {
   /// cleanup's: see `AfterASignal`. A start of no words, in no such folder or of no such program says that first.
   public init(
     _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
-    without left: [String] = [], input: String = "/dev/null", output: String? = nil,
-    errors: String? = nil,
+    without left: [String] = [], input: String = "/dev/null",
+    output: OutputDestination, errors: OutputDestination,
     endingWithin grace: Int = Self.secondsToEnd,
     afterASignal: AfterASignal = .isRefused
   ) throws {
@@ -87,11 +95,12 @@ public struct Running: ~Copyable, Sendable {
     // emptied first, as what an earlier program left there would be read as this one's; appended to, so a program's
     // output and its errors can share a file
     let write = O_WRONLY | O_CREAT | O_TRUNC | O_APPEND
-    for (descriptor, file) in [(Int32(1), output), (2, errors)] {
-      if let file {
+    for (descriptor, destination) in [(Int32(1), output), (2, errors)] {
+      if case .file(let file) = destination {
         unsafe steps.append(
           posix_spawn_file_actions_addopen(&actions, descriptor, file, write, 0o644))
       } else {
+        // on Linux the program has this process's own with nothing asked
         #if canImport(Darwin)
           unsafe steps.append(posix_spawn_file_actions_addinherit_np(&actions, descriptor))
         #endif
@@ -189,7 +198,10 @@ public struct Running: ~Copyable, Sendable {
       guard status == 0 else {
         let place = folder.map { " in \($0)" } ?? ""
         // the files it is given are opened as it starts, and one that cannot be is reported as the program
-        let files = ([input] + [output, errors].compactMap { $0 }).filter { $0 != "/dev/null" }
+        let written = [output, errors].compactMap { destination -> String? in
+          if case .file(let path) = destination { path } else { nil }
+        }
+        let files = ([input] + written).filter { $0 != "/dev/null" }
         let opened = files.isEmpty ? "" : " or open \(Set(files).sorted().joined(separator: " "))"
         throw Refused(
           unsafe "cannot start \(Self.firstWords(of: words))\(place)\(opened): \(String(cString: strerror(status)))"

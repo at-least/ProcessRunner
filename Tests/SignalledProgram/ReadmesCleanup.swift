@@ -4,7 +4,9 @@ import ProcessRunner
 func removing(_ folder: String, after work: () throws -> Void) throws {
   defer {
     do {
-      try run(["rm", "-rf", folder], afterASignal: .startsAsCleanup)
+      try run(
+        ["rm", "-rf", folder], output: .ofThisProcess, errors: .ofThisProcess,
+        afterASignal: .startsAsCleanup)
     } catch {
       print("\(folder) is left: \(error)")
     }

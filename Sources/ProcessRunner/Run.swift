@@ -1,15 +1,17 @@
 import Foundation
 
-/// Runs a program to its end, its output this process's, as `Running` starts it and `wait` waits for it; another end
-/// than exit status 0 is refused. The first call takes four signals for this process: see `handleSignals()`. After one
-/// of them the start is refused, unless `afterASignal` says that it is the cleanup's: see `AfterASignal`.
+/// Runs a program to its end, as `Running` starts it and `wait` waits for it, with what it prints written where `output`
+/// and `errors` say; another end than exit status 0 is refused. The first call takes four signals for this process: see
+/// `handleSignals()`. After one of them the start is refused, unless `afterASignal` says that it is the cleanup's: see
+/// `AfterASignal`.
 public func run(
   _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
-  without left: [String] = [], stoppingAfter seconds: Int = programBound,
-  afterASignal: AfterASignal = .isRefused
+  without left: [String] = [], output: OutputDestination, errors: OutputDestination,
+  stoppingAfter seconds: Int = programBound, afterASignal: AfterASignal = .isRefused
 ) throws {
   let end = try Running(
-    words, in: folder, environment: environment, without: left, afterASignal: afterASignal
+    words, in: folder, environment: environment, without: left, output: output, errors: errors,
+    afterASignal: afterASignal
   ).wait(stoppingAfter: seconds)
   guard end == .exited(0) else {
     throw Refused("\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller)", end: end)
@@ -27,8 +29,8 @@ public func attempt(
   try inScratch { scratch in
     let output = "\(scratch)/output"
     let end = try Running(
-      words, in: folder, environment: environment, without: left, output: output, errors: output,
-      afterASignal: afterASignal
+      words, in: folder, environment: environment, without: left, output: .file(output),
+      errors: .file(output), afterASignal: afterASignal
     ).wait(stoppingAfter: seconds)
     return (end, try trimmedText(ofFile: output))
   }
@@ -46,8 +48,8 @@ public func answer(
   try inScratch { scratch in
     let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
     let end = try Running(
-      words, in: folder, environment: environment, without: left, output: output, errors: errors,
-      afterASignal: afterASignal
+      words, in: folder, environment: environment, without: left, output: .file(output),
+      errors: .file(errors), afterASignal: afterASignal
     ).wait(stoppingAfter: seconds)
     guard end == .exited(0) else {
       let written = try trimmedText(ofFile: errors)

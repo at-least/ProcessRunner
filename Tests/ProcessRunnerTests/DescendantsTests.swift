@@ -10,8 +10,7 @@ import Testing
   let running = try Running(
     [
       "sh", "-c", #"perl -e 'setpgrp(0, 0); exec("sh", "-c", "sleep 30 & sleep 30; true")' & wait"#,
-    ],
-    output: "/dev/null", errors: "/dev/null")
+    ], output: .file("/dev/null"), errors: .file("/dev/null"))
   var started = running.processes()
   while started.count < 4 {
     usleep(10_000)

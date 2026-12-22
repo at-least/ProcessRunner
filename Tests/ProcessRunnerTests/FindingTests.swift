@@ -20,7 +20,9 @@ import Testing
 
 /// A turn that is over does not end the wait.
 @Test func aWaitWithNoBoundOutlastsATurnOfItsOwn() throws {
-  let program = try Running(["sh", "-c", "sleep \(1.5 * Running.secondsOfATurn); exit 4"])
+  let program = try Running(
+    ["sh", "-c", "sleep \(1.5 * Running.secondsOfATurn); exit 4"], output: .ofThisProcess,
+    errors: .ofThisProcess)
   #expect(try program.waitWithNoBound() == .exited(4))
 }
 
