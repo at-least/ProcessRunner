@@ -17,3 +17,18 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   #expect(end == .exited(0))
   #expect(text.contains("git version "), "\(text)")
 }
+
+@Test func theReadmeSaysTheSecondsToEndAndTheSystemsOfTheCode() throws {
+  // a line may end between two words
+  let readme = try String(contentsOf: root.appending(path: "README.md"), encoding: .utf8)
+    .replacing("\n", with: " ")
+  let killed = "killed \(Running.secondsToEnd) seconds later"
+  #expect(readme.contains(killed), "README.md does not say Running.secondsToEnd: write \(killed)")
+  let manifest = try String(contentsOf: root.appending(path: "Package.swift"), encoding: .utf8)
+  let lowest = try #require(
+    manifest.firstMatch(of: /platforms: \[\.macOS\(\.v([0-9]+)\)\]/)?.output.1,
+    "Package.swift names its lowest macOS in another way: read it here in that way")
+  #expect(
+    readme.contains("For macOS \(lowest) and Linux"),
+    "README.md does not say Package.swift's lowest macOS: write For macOS \(lowest) and Linux")
+}

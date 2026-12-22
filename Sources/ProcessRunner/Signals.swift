@@ -72,7 +72,7 @@ public struct EndedProgram: Sendable {
   fileprivate let ended: @Sendable (EndedProgram) -> Void
 
   /// - Parameters:
-  ///   - came: before the signal is passed on to the programs, which ends a sender that this process itself started. A
+  ///   - came: before the signal is passed on to the programs, which ends a sender that this process itself started.
   ///   - passedOn: after the programs were sent it and, at a second signal, killed.
   ///   - ended: later, in no handler, for each program the signal ended.
   public init(
