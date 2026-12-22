@@ -17,7 +17,7 @@ private func write(_ text: StaticString) {
 }
 
 /// Whether the handler takes its time, for the main thread to go on while the signal is not passed on yet.
-let isHandledSlowly = place.hasSuffix("-as-the-signal-comes")
+let isHandledSlowly = ["ends-as-the-signal-comes", "cleanup-as-the-signal-comes"].contains(place)
 
 if place != "with-no-report" {
   unsafe setSignalReport(
@@ -36,6 +36,13 @@ let trapping = """
   : > "$1.ready"
   [ "$2" = asks ] && kill -INT $PPID
   i=0; while [ $i -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+  """
+
+/// Takes a signal as a program that uses this library does: it cleans up at the first and ends at once at a second.
+let cleaningUp = """
+  trap 'trap - INT TERM; [ "$2" = asks ] && kill -INT $PPID; sleep 0.3; echo cleaned > "$1"; exit 0' INT TERM
+  : > "$1.ready"
+  while :; do sleep 0.05; done
   """
 
 func untilReady() {
@@ -102,6 +109,25 @@ func work() throws {
     _ = try Running(
       ["sh", "-c", script, "sh", file], output: "/dev/null", errors: "/dev/null", endingWithin: 1
     ).wait()
+  case "let-go-after-the-signal":
+    let program = try Running(["sh", "-c", cleaningUp, "sh", file])
+    untilReady()
+    raise(SIGINT)
+    try refuseIfInterrupted()
+    _ = try program.wait()
+  case "as-one-let-go-of-ends":
+    let program = try Running(["sh", "-c", cleaningUp, "sh", file, "asks"])
+    untilReady()
+    _ = consume program
+    try refuseIfInterrupted()
+  case "as-one-past-its-time-ends":
+    let program = try Running(["sh", "-c", cleaningUp, "sh", file, "asks"])
+    untilReady()
+    _ = try program.wait(stoppingAfter: 0)
+  case "as-one-ends-after-what-it-started":
+    let program = try Running(["sh", "-c", cleaningUp, "sh", file, "asks"], endingWithin: 1)
+    untilReady()
+    try program.endAfterWhatItStarted()
   case "during-a-start":
     // the system opens a program's files as it starts it, and a pipe with a name once its other end is opened too: the
     // start is under way once the input opens, and until the output is
@@ -154,6 +180,12 @@ func work() throws {
     // each line written after the reader is gone raises one
     raise(SIGPIPE)
     try refuseIfInterrupted()
+  case "reader-gone-in-the-cleanup":
+    handleSignals()
+    raise(SIGTERM)
+    let program = try Running(["sleep", "0.3"])
+    raise(SIGPIPE)
+    print("the cleanup's program ended with \(try program.wait())")
   case "ignored-from-the-start":
     // this process began with the signal the third word names ignored: the program sends it to this process, then to
     // itself, and says so after

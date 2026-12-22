@@ -41,6 +41,24 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(ContinuousClock.now - began < .seconds(30))
 }
 
+/// A program that uses this library ends at once at a second signal, its cleanup undone, so one let go of after the signal
+/// it was sent, or sent one as it is let go of, is asked no second time.
+@Test(arguments: ["let-go-after-the-signal", "as-one-let-go-of-ends"])
+func aProgramLetGoOfIsSentOneSignalToEnd(place: String) throws {
+  let (end, lines, file) = try signalled(in: place)
+  #expect(end == .exited(128 + SIGINT))
+  #expect(file == "cleaned\n")
+  #expect(lines.contains { $0.hasSuffix("killed false, still runs false") }, "\(lines)")
+}
+
+/// The end of the program is the signal's then, and no work goes on after it.
+@Test(arguments: ["as-one-past-its-time-ends", "as-one-ends-after-what-it-started"])
+func aSignalThatComesWhileAProgramIsBeingEndedEndsTheWaitToo(place: String) throws {
+  let (end, lines, _) = try signalled(in: place)
+  #expect(end == .exited(128 + SIGINT))
+  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+}
+
 /// So that a cleanup meets nothing still writing in what it removes.
 @Test func everyProcessOfTheProgramsGroupIsWaitedForBeforeTheCleanup() throws {
   let (end, lines, file) = try signalled(in: "group")
@@ -136,6 +154,12 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(end == .exited(128 + SIGTERM))
   #expect(
     lines == ["came first", "passed on first", "refused: ended by signal 15", "cleaned up"])
+}
+
+@Test func aReaderGoneAfterASignalEndsNoProgramOfTheCleanup() throws {
+  let (end, lines, _) = try signalled(in: "reader-gone-in-the-cleanup")
+  #expect(end == .exited(128 + SIGTERM))
+  #expect(lines.contains("the cleanup's program ended with exit status 0"), "\(lines)")
 }
 
 /// As nohup starts a program with SIGHUP ignored, and a shell one it starts in the background with SIGINT: the process

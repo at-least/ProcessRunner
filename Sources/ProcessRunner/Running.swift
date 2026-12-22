@@ -12,9 +12,9 @@ public enum Waited: ~Copyable, Sendable {
 }
 
 /// A program under way. It is waited for by `wait`, which consumes it. One let go of is ended first, with every process
-/// it started, and the thread waits for that: its group is asked to end by SIGTERM and killed once its seconds are
-/// over, then each group of what it started is asked and killed the same way. At the most, where each ignores SIGTERM,
-/// that takes some four times those seconds.
+/// it started, and the thread waits for that: its group is asked to end by SIGTERM, but where a signal was passed on to
+/// it already, and killed once its seconds are over, then each group of what it started is asked and killed the same
+/// way. At the most, where each ignores SIGTERM, that takes some four times those seconds.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
   /// Such a one runs to its end: the signal is not passed on to it, and ends no wait for it.
@@ -34,7 +34,7 @@ public struct Running: ~Copyable, Sendable {
 
   deinit {
     let others = otherGroups(startedBy: pid)
-    kill(-pid, SIGTERM)
+    signalOnce(SIGTERM, to: pid)
     endGroup(of: pid, reaped: false, within: grace)
     end(others, within: grace)
   }
@@ -180,7 +180,7 @@ public struct Running: ~Copyable, Sendable {
       known[started] = ProgramOfASlot(
         words: Self.firstWords(of: words), startedAfterTheSignal: startedAfterTheSignal)
       if !startedAfterTheSignal, let signal = interruptingSignal {
-        passOnTheFirstSignal(signal, toTheProgramIn: slot)
+        signalOnce(signal, theProgramIn: slot)
       }
       return started
     }
@@ -198,9 +198,16 @@ public struct Running: ~Copyable, Sendable {
     switch consume waited {
     case .ended(let end): return end
     case .running(let still):
-      _ = consume still
+      try still.endNow()
       return .stopped(after: seconds)
     }
+  }
+
+  /// Ends it as one let go of is. Throws where a signal came by then, which it was ended for as well.
+  private consuming func endNow() throws {
+    let startedAfterTheSignal = self.startedAfterTheSignal
+    _ = consume self
+    if !startedAfterTheSignal, aSignalWasPassedOn() { throw refusalOfTheSignal() }
   }
 
   /// Its end, or the program itself where it still runs after `seconds`, to wait for again. Throws as the other wait
@@ -215,10 +222,7 @@ public struct Running: ~Copyable, Sendable {
     while true {
       // a poll sees no EINTR: a signal is looked for
       if !startedAfterTheSignal, aSignalWasPassedOn() {
-        discard self
-        let others = otherGroups(startedBy: pid)
-        endGroup(of: pid, reaped: false, within: grace)
-        end(others, within: grace)
+        _ = consume self
         throw refusalOfTheSignal()
       }
       let end: End?
@@ -277,7 +281,7 @@ public struct Running: ~Copyable, Sendable {
       case .ended: return
       case .running(let still): program = still
       }
-      if ContinuousClock.now > limit { return }
+      if ContinuousClock.now > limit { return try program.endNow() }
       end(otherGroups(startedBy: pid, where: isEndedFirst), within: grace)
     }
   }
@@ -374,7 +378,7 @@ private let programSlots = 256
 
 /// The programs started and not yet waited for, 0 where none is: a block made once, as a signal handler may not
 /// allocate. The handler passes the signal on to each, as a signal sent to this process alone would leave them running.
-/// One that was sent the first signal is held as its number below 0. Every thread that takes or frees a slot holds
+/// One that was sent a signal to end is held as its number below 0. Every thread that takes or frees a slot holds
 /// `slotsTaken`, which the handler never takes.
 private nonisolated(unsafe) let programs: UnsafeMutablePointer<Atomic<pid_t>> = {
   let block = UnsafeMutablePointer<Atomic<pid_t>>.allocate(capacity: programSlots)
@@ -406,15 +410,21 @@ func signalPrograms(_ signal: Int32) {
   }
 }
 
-/// From a signal handler, as `signalPrograms`.
-func passOnTheFirstSignal(_ signal: Int32) {
-  for slot in 0..<programSlots { passOnTheFirstSignal(signal, toTheProgramIn: slot) }
+/// From a signal handler, as `signalPrograms`: the first signal.
+func signalProgramsOnce(_ signal: Int32) {
+  for slot in 0..<programSlots { signalOnce(signal, theProgramIn: slot) }
 }
 
-/// Sends it the signal unless it was sent it: the handler passes it on to the programs it finds, and a start that was
-/// under way on another thread to its own, and one that handles signals as this library does would end at once at a
-/// second, its cleanup undone.
-private func passOnTheFirstSignal(_ signal: Int32, toTheProgramIn slot: Int) {
+func signalOnce(_ signal: Int32, to pid: pid_t) {
+  for slot in 0..<programSlots where pidOfTheProgram(in: slot) == pid {
+    signalOnce(signal, theProgramIn: slot)
+  }
+}
+
+/// Sends it the signal unless it was sent one this way before: the handler, a start under way on another thread as the
+/// signal came and the end of one let go of may each ask it to end, and one that handles signals as this library does
+/// would end at once at a second, its cleanup undone.
+private func signalOnce(_ signal: Int32, theProgramIn slot: Int) {
   let pid = unsafe programs[slot].load(ordering: .sequentiallyConsistent)
   guard pid > 0 else { return }
   let (isMarked, _) = unsafe programs[slot].compareExchange(

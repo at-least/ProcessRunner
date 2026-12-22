@@ -49,8 +49,9 @@ of their own, which a key of the terminal does not reach. The first signal is pa
 ends them, then what they started in groups of their own, and throws, so your process can clean up and end by itself:
 `interruptingSignal` is that signal, and `refuseIfInterrupted()` throws between programs. A program that the signal ends
 at once, before the wait looks at what it started, leaves those groups running, as the system names no process by a
-parent that has ended. A second signal ends your process at once, with its programs killed; but a SIGPIPE after the first
-is passed on alone, as each line your cleanup writes once its reader is gone raises one. To say something of a signal as
+parent that has ended. A second signal ends your process at once, with its programs killed, but not what they started in groups
+of their own; a SIGPIPE after the first signal does nothing, as each line your cleanup writes once its reader is gone
+raises one. To say something of a signal as
 it comes, give `setSignalReport` a `SignalReport` before the first program.
 
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a

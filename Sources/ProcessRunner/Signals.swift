@@ -35,7 +35,7 @@ func refusalOfTheSignal() -> Refused {
 }
 
 /// SIGPIPE too, as a process whose reader is gone ends with its cleanup done.
-private let signalsThatEnd = [SIGINT, SIGTERM, SIGHUP, SIGPIPE]
+let signalsThatEnd = [SIGINT, SIGTERM, SIGHUP, SIGPIPE]
 
 func signalsHandled() -> sigset_t {
   var set = sigset_t()
@@ -72,7 +72,9 @@ public struct EndedProgram: Sendable {
   fileprivate let ended: @Sendable (EndedProgram) -> Void
 
   /// - Parameters:
-  ///   - came: before the signal is passed on to the programs, which ends a sender that this process itself started.
+  ///   - came: before the signal is passed on to the programs, as passing it on may end the process that sent it, one of
+  ///     the programs or of what they started: what is to be read of the sender is read here. Every wait holds until it
+  ///     returns.
   ///   - passedOn: after the programs were sent it and, at a second signal, killed.
   ///   - ended: later, in no handler, for each program the signal ended.
   public init(
@@ -111,7 +113,9 @@ func tell(of program: EndedProgram) {
 /// The first signal is passed on to the programs that run, and each wait under way ends its program and throws. It ends
 /// this process no more than that: work between programs asks `refuseIfInterrupted()`, and a program started after the
 /// signal, by a cleanup, runs to its end. A second signal kills the programs and ends this process at once, with its
-/// cleanup undone, but for a SIGPIPE, which is passed on alone: each line written after the reader is gone raises one.
+/// cleanup undone; what they started in groups of their own runs on, and so does a program that another thread is just
+/// starting, whose number is not known yet. A SIGPIPE after the first signal does nothing: each line a cleanup writes
+/// after the reader is gone raises one.
 public func handleSignals() { _ = handlersInstalled }
 
 /// The signals a program starts at their default: all but those ignored when this process began, which a program
@@ -139,15 +143,13 @@ private let handlersInstalled: Void = {
       defer { errno = errorBefore }
       let (isFirst, _) = interruption.compareExchange(
         expected: 0, desired: signal, ordering: .sequentiallyConsistent)
-      // each line the cleanup says after its reader is gone raises one more, which asks for nothing new
-      if !isFirst, signal == SIGPIPE {
-        signalPrograms(signal)
-        return
-      }
+      // each line the cleanup says after its reader is gone raises one more, which asks for nothing new, and would end
+      // the cleanup's own programs
+      if !isFirst, signal == SIGPIPE { return }
       let report = unsafe reportNow()
       unsafe report?.pointee.came(signal, isFirst, info)
       if isFirst {
-        passOnTheFirstSignal(signal)
+        signalProgramsOnce(signal)
         interruptionIsPassedOn.store(true, ordering: .sequentiallyConsistent)
         unsafe report?.pointee.passedOn(signal, true)
         return
@@ -164,7 +166,7 @@ private let handlersInstalled: Void = {
   #else
     unsafe action.__sigaction_handler.sa_sigaction = handler
   #endif
-  // without SA_RESTART: a wait under way ends with EINTR
+  // without SA_RESTART: the pause between a wait's two looks is cut short
   action.sa_flags = Int32(SA_SIGINFO)
   // one at a time on a thread, as both tell of theirs
   action.sa_mask = signalsHandled()
