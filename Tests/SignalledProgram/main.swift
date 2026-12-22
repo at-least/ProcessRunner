@@ -115,6 +115,12 @@ func work() throws {
     raise(SIGINT)
     try refuseIfInterrupted()
     _ = try program.wait()
+  case "let-go-in-the-cleanup":
+    handleSignals()
+    raise(SIGINT)
+    let program = try Running(["sh", "-c", cleaningUp, "sh", file])
+    untilReady()
+    _ = consume program
   case "as-one-let-go-of-ends":
     let program = try Running(["sh", "-c", cleaningUp, "sh", file, "asks"])
     untilReady()

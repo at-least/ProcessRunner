@@ -51,6 +51,12 @@ func aProgramLetGoOfIsSentOneSignalToEnd(place: String) throws {
   #expect(lines.contains { $0.hasSuffix("killed false, still runs false") }, "\(lines)")
 }
 
+/// It was sent no signal yet, so it is asked to end before it is killed.
+@Test func aProgramOfTheCleanupThatIsLetGoOfIsAskedToEnd() throws {
+  let (_, _, file) = try signalled(in: "let-go-in-the-cleanup")
+  #expect(file == "cleaned\n")
+}
+
 /// The end of the program is the signal's then, and no work goes on after it.
 @Test(arguments: ["as-one-past-its-time-ends", "as-one-ends-after-what-it-started"])
 func aSignalThatComesWhileAProgramIsBeingEndedEndsTheWaitToo(place: String) throws {
