@@ -8,6 +8,9 @@
 /// program it starts in the background, else 0: read before main, so a signal the process ignored itself is not one.
 int signalWasIgnoredWhenTheProcessBegan(int signal);
 
+/// 1 where the signal is ignored as this is called, whoever made it so, else 0.
+int signalIsIgnoredNow(int signal);
+
 /// The first number past the system's signals, NSIG.
 int signalNumbersEnd(void);
 

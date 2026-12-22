@@ -321,8 +321,9 @@ func aPlaceThatNeedsASignalIgnoredWhenItsProcessBeganSaysSoAndEnds(place: String
 }
 
 /// What this process ignores itself, though before its first program, is its own: a program starts with it at its
-/// default. SIGPIPE is one of the signals the first start takes, SIGUSR1 is not; neither one's default leaves a core
-/// file in the folder the tests run in, as SIGQUIT's does where the limit of a core is not 0.
+/// default. SIGPIPE is one of the four signals the library is about, and stays ignored in this process, SIGUSR1 is none
+/// of them; neither one's default leaves a core file in the folder the tests run in, as SIGQUIT's does where the limit
+/// of a core is not 0.
 @Test(arguments: [("PIPE", SIGPIPE), ("USR1", SIGUSR1)])
 func aSignalTheProcessIgnoredItselfStartsAtItsDefaultInAProgram(name: String, signal: Int32) throws
 {
@@ -331,4 +332,28 @@ func aSignalTheProcessIgnoredItselfStartsAtItsDefaultInAProgram(name: String, si
   ])
   #expect(end == .exited(0), "\(text)")
   #expect(text == "the program ended with signal \(signal)\nthe work went on\ncleaned up")
+}
+
+/// A process that ignores SIGPIPE reads the error of its write instead: one that comes ends neither its program nor its
+/// work.
+@Test(arguments: [
+  "reader-gone-where-its-signal-was-ignored-before-handleSignals",
+  "reader-gone-where-its-signal-was-ignored-before-the-first-start",
+])
+func aSIGPIPETheProcessIgnoredItselfEndsNoProgramAndNoWork(place: String) throws {
+  let (end, lines, _) = try signalled(in: place)
+  #expect(end == .exited(0))
+  #expect(
+    lines == [
+      "the program ended with exit status 0, interrupted false", "the work went on", "cleaned up",
+    ], "\(lines)")
+}
+
+@Test(arguments: [SIGINT, SIGTERM, SIGHUP])
+func aSignalOtherThanSIGPIPEIsTakenThoughTheProcessIgnoredItItself(signal: Int32) throws {
+  let (end, text) = try attempt([
+    try besideTheTests("signalled-program"), "raises-a-signal-it-ignored-itself", "\(signal)",
+  ])
+  #expect(end == .exited(128 + signal), "\(text)")
+  #expect(text.hasSuffix("refused: ended by signal \(signal)\ncleaned up"), "\(text)")
 }

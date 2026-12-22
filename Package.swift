@@ -19,7 +19,8 @@ let package = Package(
       name: "ProcessRunner", dependencies: ["ProcessTable", "SignalsAtTheStart"],
       swiftSettings: strict + [.treatWarning("ExplicitSendable", as: .error)]
     ),
-    // the signals ignored when the process began, read before main, and the flush of its standard output and errors
+    // the signals ignored when the process began, read before main, whether one is ignored now, and the flush of the
+    // process's standard output and errors
     .target(name: "SignalsAtTheStart"),
     // the processes that run, read in the signal handler too, where Swift's runtime may allocate or take a lock
     .target(name: "ProcessTable"),
@@ -31,8 +32,8 @@ let package = Package(
     // ignored before its first start, the lock of one of its C streams, its errors made to be held in their buffer, its
     // output and its errors sent to files, its limit of open files lowered.
     // It holds README.md's cleanup, ReadmesCleanup.swift, which a test compares with it and runs after a signal.
-    // It asks SignalsAtTheStart whether SIGINT was ignored as it began, and refuses to wait for one the library then
-    // does not take.
+    // It asks SignalsAtTheStart whether the signal a place needs was ignored as it began, and refuses to wait for one
+    // the library then does not take.
     .executableTarget(
       name: "signalled-program", dependencies: ["ProcessRunner", "SignalsAtTheStart"],
       path: "Tests/SignalledProgram",

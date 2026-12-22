@@ -139,8 +139,11 @@ func tell(of program: EndedProgram) {
 
 /// Takes SIGINT, SIGTERM, SIGHUP and SIGPIPE for this process from now on; the first start of a program does it too.
 /// One of the four that was ignored when this process began, as under nohup (SIGHUP) or as a program a shell starts in
-/// the background (SIGINT), is not taken and stays ignored. Each program starts with every signal ignored then still
-/// ignored, and every other at its default, though this process ignores it.
+/// the background (SIGINT), is not taken and stays ignored. Nor is a SIGPIPE that this process ignores itself as the
+/// signals are taken, which is once, at the first start or the first call of this: one that reads the error of a write to
+/// a reader that is gone ignores it so. The other three are taken then though it ignores them. Each program starts with
+/// every signal ignored when this process began still ignored, and every other at its default, though this process
+/// ignores it.
 ///
 /// The first signal is passed on to the programs that run, and each wait under way ends its program and throws. It ends
 /// this process no more than that: a start after the signal is refused, unless its `afterASignal` says that it is the
@@ -207,6 +210,10 @@ private let handlersInstalled: Void = {
   action.sa_mask = signalsHandled()
   var taken = signalsNotIgnoredWhenThisProcessBegan
   for signal in signalsThatEnd where unsafe sigismember(&taken, signal) == 1 {
+    // ignoring SIGPIPE is how a process says that it reads the error of the write instead. One that ignores another of
+    // the four does it most often to take the signal by another way, as a dispatch source; left alone, its programs,
+    // which lead groups of their own, would outlive it
+    if signal == SIGPIPE, signalIsIgnoredNow(SIGPIPE) == 1 { continue }
     unsafe sigaction(signal, &action, nil)
   }
 }()

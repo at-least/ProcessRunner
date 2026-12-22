@@ -3,9 +3,10 @@ import ProcessRunner
 import SignalsAtTheStart
 
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a file
-/// to write for (`readmes-cleanup` a folder, `ignored-by-itself` a signal,
-/// `writes-into-files-and-ends-with-another-status-than-0` what the names of its two files begin with), and cleans up
-/// after. `ignored-from-the-start` takes a signal as its third word. Package.swift says why it is a process of its own.
+/// to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for `ignored-by-itself`,
+/// its number for `raises-a-signal-it-ignored-itself`, and for `writes-into-files-and-ends-with-another-status-than-0`
+/// what the names of its two files begin with. `ignored-from-the-start` takes a signal as its third word.
+/// Package.swift says why it is a process of its own.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
 let file = words.dropFirst().first ?? "/dev/null"
@@ -72,11 +73,14 @@ func untilReady() {
 
 /// For each place that needs SIGINT, raised here or sent by the program it starts: where it is not taken, the place would
 /// wait for it, as `group` until the bound of its wait, or end with nothing said of a signal that never came.
-func refuseWhereSIGINTIsNotTaken() throws {
-  guard signalWasIgnoredWhenTheProcessBegan(SIGINT) == 0 else {
+func refuseWhereSIGINTIsNotTaken() throws { try refuseWhereIsNotTaken(SIGINT, named: "SIGINT") }
+
+func refuseWhereIsNotTaken(_ signal: Int32, named name: String) throws {
+  guard signalWasIgnoredWhenTheProcessBegan(signal) == 0 else {
     throw Refused(
-      "SIGINT was ignored as this process began, as a shell without job control leaves it for what it starts by &, so "
-        + "the library does not take it: start the tests in the foreground")
+      "\(name) was ignored as this process began, as nohup leaves SIGHUP and a shell without job control SIGINT for what "
+        + "it starts by &, so the library does not take it: start the tests in the foreground, and not by nohup"
+    )
   }
 }
 
@@ -397,6 +401,25 @@ func work() throws {
       afterASignal: .startsAsCleanup)
     raise(SIGPIPE)
     print("the cleanup's program ended with \(try program.wait())")
+  case "reader-gone-where-its-signal-was-ignored-before-handleSignals",
+    "reader-gone-where-its-signal-was-ignored-before-the-first-start":
+    // it would be left ignored whatever the library does with one this process ignores itself
+    try refuseWhereIsNotTaken(SIGPIPE, named: "SIGPIPE")
+    _ = signal(SIGPIPE, SIG_IGN)
+    if place.hasSuffix("handleSignals") { handleSignals() }
+    let program = try Running(["sleep", "0.3"], output: .ofThisProcess, errors: .ofThisProcess)
+    raise(SIGPIPE)
+    let end = try program.wait()
+    print("the program ended with \(end), interrupted \(isInterrupted)")
+  case "raises-a-signal-it-ignored-itself":
+    guard let number = Int32(file) else {
+      throw Refused("the word after \(place) is \(file): give a signal's number, as 15")
+    }
+    try refuseWhereIsNotTaken(number, named: "signal \(number)")
+    _ = signal(number, SIG_IGN)
+    let program = try Running(["sleep", "60"], output: .ofThisProcess, errors: .ofThisProcess)
+    raise(number)
+    _ = try program.wait(stoppingAfter: 5)
   case "ignored-from-the-start":
     // this process began with that signal ignored: the program sends it to this process, then to
     // itself, and says so after
@@ -405,7 +428,7 @@ func work() throws {
       ["sh", "-c", #"kill -$2 $PPID; kill -$2 $$; echo survived > "$1""#, "sh", file, signal],
       output: .ofThisProcess, errors: .ofThisProcess)
   case "ignored-by-itself":
-    // before the first start, which takes signals
+    // before the first start, which leaves SIGPIPE ignored in this process then
     _ = signal(file == "PIPE" ? SIGPIPE : SIGUSR1, SIG_IGN)
     let (end, _) = try attempt(["sh", "-c", #"kill -$1 $$; echo survived"#, "sh", file])
     print("the program ended with \(end)")
