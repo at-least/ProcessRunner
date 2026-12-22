@@ -49,11 +49,15 @@ public struct Running: ~Copyable, Sendable {
   /// killed.
   ///
   /// The first start in a process takes SIGINT, SIGTERM, SIGHUP and SIGPIPE from then on, as `handleSignals()` says.
+  /// `afterASignal` says what the start does once one of them has asked this process to end. A start of no words, in no
+  /// such folder or of no such program says that first; a file that cannot be opened, or that too many programs are
+  /// started and not waited for, is found only after the signal is looked for.
   public init(
     _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
     without left: [String] = [], input: String = "/dev/null", output: String? = nil,
     errors: String? = nil,
-    endingWithin grace: Int = Self.secondsToEnd
+    endingWithin grace: Int = Self.secondsToEnd,
+    afterASignal: AfterASignal = .startsAsCleanup
   ) throws {
     guard let first = words.first else {
       throw Refused("no program to start: the words given are empty")
@@ -151,6 +155,8 @@ public struct Running: ~Copyable, Sendable {
     // what this process printed stays before what the program prints
     fflush(nil)
     let startedAfterTheSignal = aSignalWasPassedOn()
+    // read once: a signal that comes from here on is sent to the program below, or by the handler
+    if startedAfterTheSignal, afterASignal == .isRefused { throw refusalOfTheSignal() }
     // held from this thread until the program is in the list the handler passes a signal on to; another thread may
     // take one meanwhile, whose handler looks at the list before the program is in it
     var before = sigset_t()
@@ -191,8 +197,9 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Waits for its end. One that runs past `seconds` is ended as one let go of is, and `.stopped` is its end. Throws
-  /// once a signal asks this process to end, when the program, sent that signal too, has ended or is killed, and then
-  /// each group of what it started, which is read before the signal is passed on, as that may end the program at once. A
+  /// once a signal asks this process to end, unless the program was started after it, as
+  /// `AfterASignal.startsAsCleanup` says: when the program, sent that signal too, has ended or is killed, and then each
+  /// group of what it started, which is read before the signal is passed on, as that may end the program at once. A
   /// process whose parent had ended by then is not found, nor one started between the two.
   public consuming func wait(stoppingAfter seconds: Int = programBound) throws -> End {
     let waited = try wait(upTo: Double(seconds))

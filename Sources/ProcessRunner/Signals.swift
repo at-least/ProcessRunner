@@ -25,7 +25,19 @@ func aSignalWasPassedOn() -> Bool {
   return false
 }
 
-/// For work between programs: a wait for a program refuses by itself once a signal came.
+/// What a start does where a signal has asked this process to end by the time it is about to make its program. A signal
+/// that comes later is sent to the program whichever is given, and the program's wait throws.
+public enum AfterASignal: Sendable {
+  /// The program is started, as the cleanup's: it is sent none of that signal, no wait for it throws for the signal,
+  /// and what it leaves running as it ends by itself is left.
+  case startsAsCleanup
+  /// The start throws the signal's refusal, as `refuseIfInterrupted()` does, and starts nothing.
+  case isRefused
+}
+
+/// Throws once a signal has asked this process to end: for work that starts no program. A start given
+/// `afterASignal: .isRefused` throws so by itself, with no call of this before it, and so does the wait for a program
+/// that was started before the signal.
 public func refuseIfInterrupted() throws(Refused) {
   if isInterrupted { throw refusalOfTheSignal() }
 }
@@ -79,8 +91,8 @@ public struct EndedProgram: Sendable {
 
   /// - Parameters:
   ///   - came: before the signal is passed on to the programs, as passing it on may end the process that sent it, one of
-  ///     the programs or of what they started: what is to be read of the sender is read here. Every wait holds until it
-  ///     returns.
+  ///     the programs or of what they started: what is to be read of the sender is read here. Every wait
+  ///     holds until it returns, and so does a start that looks for a signal meanwhile.
   ///   - passedOn: after the programs were sent it and, at a second signal, killed.
   ///   - ended: later, in no handler, for each program the signal ended.
   public init(
@@ -117,11 +129,11 @@ func tell(of program: EndedProgram) {
 /// ignored, and every other at its default, though this process ignores it.
 ///
 /// The first signal is passed on to the programs that run, and each wait under way ends its program and throws. It ends
-/// this process no more than that: work between programs asks `refuseIfInterrupted()`, and a program started after the
-/// signal, by a cleanup, runs to its end. A second signal kills the programs and ends this process at once, with its
-/// cleanup undone; what they started in groups of their own runs on, and so does a program that another thread is just
-/// starting, whose number is not known yet. A SIGPIPE after the first signal does nothing: each line a cleanup writes
-/// after the reader is gone raises one.
+/// this process no more than that: a start after the signal does what its `afterASignal` says, `.startsAsCleanup` where
+/// none is given, and work that starts no program asks `refuseIfInterrupted()`. A second signal kills the programs and
+/// ends this process at once, with its cleanup undone; what they started in groups of their own runs on, and so does a
+/// program that another thread is just starting, whose number is not known yet. A SIGPIPE after the first signal does
+/// nothing: each line a cleanup writes after the reader is gone raises one.
 public func handleSignals() { _ = handlersInstalled }
 
 /// The signals a program starts at their default: all but those ignored when this process began, which a program

@@ -122,6 +122,58 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
   #expect(ContinuousClock.now - began < .seconds(5))
 }
 
+/// SIGTERM is ignored from the start, so the signal alone ends the program at once: one that was not sent it would be
+/// asked by SIGTERM as its wait lets go of it, and killed 10 seconds after.
+@Test(arguments: ["during-a-start", "during-a-start-refused-after-a-signal"])
+func aProgramIsSentTheSignalThatComesDuringItsStartWhateverItsStartDoesAfterOne(place: String)
+  throws
+{
+  try inFolder { folder in
+    let (end, text) = try attempt([
+      "sh", "-c", "trap '' TERM; exec \"$@\"", "sh", try besideTheTests("signalled-program"),
+      place, "\(folder)/file",
+    ])
+    #expect(end == .exited(128 + SIGINT))
+    #expect(
+      text.split(separator: "\n").dropFirst(2) == [
+        "ended sleep 60, killed false, still runs false", "refused: ended by signal 2",
+        "cleaned up",
+      ], "\(text)")
+  }
+}
+
+/// The program would write the file; the cleanup's own, whose start says nothing, runs.
+@Test(arguments: [
+  "running-refused-after-a-signal", "run-refused-after-a-signal", "attempt-refused-after-a-signal",
+  "answer-refused-after-a-signal",
+])
+func aStartThatIsRefusedAfterASignalThrowsAndStartsNothing(place: String) throws {
+  let (end, lines, file) = try signalled(in: place)
+  #expect(end == .exited(128 + SIGTERM))
+  #expect(file == nil)
+  #expect(
+    lines == ["came first", "passed on first", "refused: ended by signal 15", "cleaned up"])
+}
+
+/// The signal is another thread's, which has not passed it on yet. That thread says that it has only after the start
+/// may go on, so the place of that line among the others is not looked at.
+@Test func aStartThatIsRefusedAfterASignalIsRefusedAsOneIsBeingPassedOn() throws {
+  let (end, lines, file) = try signalled(in: "refused-as-the-signal-comes")
+  #expect(end == .exited(128 + SIGINT))
+  #expect(file == nil)
+  #expect(
+    lines.filter { $0 != "passed on first" } == [
+      "came first", "refused: ended by signal 2", "cleaned up",
+    ], "\(lines)")
+}
+
+@Test func aStartOfNoSuchProgramAfterASignalSaysThatThereIsNone() throws {
+  let (end, lines, _) = try signalled(in: "no-such-program-after-a-signal")
+  #expect(end == .exited(128 + SIGTERM))
+  #expect(
+    lines.contains { $0.hasPrefix("refused: cannot start no-such-program: ") }, "\(lines)")
+}
+
 /// Its end is not taken for one the work goes on after.
 @Test func aProgramThatEndsAsASignalComesEndsItsWaitAsAnyTheSignalEnded() throws {
   let (end, lines, _) = try signalled(in: "ends-as-the-signal-comes")

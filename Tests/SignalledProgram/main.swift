@@ -17,7 +17,9 @@ private func write(_ text: StaticString) {
 }
 
 /// Whether the handler takes its time, for the main thread to go on while the signal is not passed on yet.
-let isHandledSlowly = ["ends-as-the-signal-comes", "cleanup-as-the-signal-comes"].contains(place)
+let isHandledSlowly = [
+  "ends-as-the-signal-comes", "cleanup-as-the-signal-comes", "refused-as-the-signal-comes",
+].contains(place)
 
 if place != "with-no-report" {
   unsafe setSignalReport(
@@ -44,6 +46,9 @@ let cleaningUp = """
   : > "$1.ready"
   while :; do sleep 0.05; done
   """
+
+/// Its file is there once it ran.
+let writing = ["sh", "-c", #"echo ran > "$1""#, "sh", file]
 
 #if canImport(Darwin)
   let filesALimitIsOf = RLIMIT_NOFILE
@@ -74,6 +79,21 @@ func interruptOnAThreadOfItsOwn(
     raise(SIGINT)
     after()
   }.start()
+}
+
+/// The files of a program whose start a signal comes during: the system opens a program's files as it starts it, and a
+/// pipe with a name once its other end is opened too, so the start is under way once the input opens, and until the
+/// output is.
+func interruptDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, output: String) {
+  let (input, output) = ("\(file).input", "\(file).output")
+  for pipe in [input, output] {
+    guard unsafe mkfifo(pipe, 0o600) == 0 else { throw Refused("cannot make \(pipe)") }
+  }
+  handleSignals()
+  interruptOnAThreadOfItsOwn(
+    when: { unsafe open(input, O_WRONLY | O_NONBLOCK) != -1 },
+    then: { _ = unsafe open(output, O_RDONLY) })
+  return (input, output)
 }
 
 func work() throws {
@@ -180,17 +200,36 @@ func work() throws {
     untilReady()
     try program.endAfterWhatItStarted()
   case "during-a-start":
-    // the system opens a program's files as it starts it, and a pipe with a name once its other end is opened too: the
-    // start is under way once the input opens, and until the output is
-    let (input, output) = ("\(file).input", "\(file).output")
-    for pipe in [input, output] {
-      guard unsafe mkfifo(pipe, 0o600) == 0 else { throw Refused("cannot make \(pipe)") }
-    }
-    handleSignals()
-    interruptOnAThreadOfItsOwn(
-      when: { unsafe open(input, O_WRONLY | O_NONBLOCK) != -1 },
-      then: { _ = unsafe open(output, O_RDONLY) })
+    let (input, output) = try interruptDuringTheStartOfAProgramOfTheseFiles()
     _ = try Running(["sleep", "60"], input: input, output: output).wait()
+  case "during-a-start-refused-after-a-signal":
+    let (input, output) = try interruptDuringTheStartOfAProgramOfTheseFiles()
+    _ = try Running(["sleep", "60"], input: input, output: output, afterASignal: .isRefused).wait()
+  case "running-refused-after-a-signal":
+    handleSignals()
+    raise(SIGTERM)
+    _ = try Running(writing, afterASignal: .isRefused).wait()
+  case "run-refused-after-a-signal":
+    handleSignals()
+    raise(SIGTERM)
+    try run(writing, afterASignal: .isRefused)
+  case "attempt-refused-after-a-signal":
+    handleSignals()
+    raise(SIGTERM)
+    _ = try attempt(writing, afterASignal: .isRefused)
+  case "answer-refused-after-a-signal":
+    handleSignals()
+    raise(SIGTERM)
+    _ = try answer(writing, afterASignal: .isRefused)
+  case "no-such-program-after-a-signal":
+    handleSignals()
+    raise(SIGTERM)
+    _ = try Running(["no-such-program"], afterASignal: .isRefused).wait()
+  case "refused-as-the-signal-comes":
+    handleSignals()
+    interruptOnAThreadOfItsOwn()
+    while !isInterrupted { usleep(1_000) }
+    _ = try Running(writing, afterASignal: .isRefused).wait()
   case "ends-as-the-signal-comes":
     let program = try Running(["sleep", "0.1"])
     interruptOnAThreadOfItsOwn()
