@@ -29,7 +29,9 @@ Add it to `Package.swift`, with the newest of its [tags](https://github.com/at-l
 A tool or a test that runs other programs has to end them too. Foundation's `Process` ends the one program it started,
 and leaves what that one started running: a test run past its time, a server a script put in the background, the process
 `swift test` keeps its tests in. Here a program is ended, past its time or once nothing holds it, with every process of
-its group and of the groups it started: asked first, and killed 10 seconds later.
+its group and of the groups it started: asked first, and killed 10 seconds later. A program that cleans up when it is
+asked to end, as one that deletes what it made, or ends what it started and waits for that, is killed in the midst of it
+where that takes longer: give it its seconds at its start, `Running(words, endingWithin: 60)`.
 
 - `run` runs a program whose output is yours, and throws unless it ends with exit status 0.
 - `answer` gives what a program printed, its errors apart, and throws with its last errors unless it ends with exit

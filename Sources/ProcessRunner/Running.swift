@@ -24,7 +24,8 @@ public struct Running: ~Copyable, Sendable {
   /// The seconds its group has to end by itself once asked to.
   private let grace: Int
 
-  /// The seconds a program has to end by itself, unless its start gives its own.
+  /// The seconds a program has to end by itself once it is asked to, unless its start gives its own by `endingWithin:`,
+  /// as it must for one whose cleanup takes longer.
   public static var secondsToEnd: Int { 10 }
 
   /// A program's first 12 words and how many more, as each refusal names it.
@@ -46,8 +47,9 @@ public struct Running: ~Copyable, Sendable {
   /// `output` and `errors` as its standard files: the two it writes may be one file, and where none is named it has
   /// this process's own. It leads a process group of its own, with no signal blocked, none ignored but those ignored
   /// when this process began, as `handleSignals()` says, and no other file of this process open, and on Linux what
-  /// it runs is the first the kernel kills for memory. Once it is to be ended it has `grace` seconds before it is
-  /// killed.
+  /// it runs is the first the kernel kills for memory. Once it is to be ended it is asked to, and is killed
+  /// `grace` seconds later with its cleanup undone where that is not over: one that needs longer to delete what it made,
+  /// or to end what it started, is given its seconds here, as in `endingWithin: 60`.
   ///
   /// The first start in a process takes SIGINT, SIGTERM, SIGHUP and SIGPIPE from then on, as `handleSignals()` says.
   /// `afterASignal` says what the start does once one of them has asked this process to end. A start of no words, in no
