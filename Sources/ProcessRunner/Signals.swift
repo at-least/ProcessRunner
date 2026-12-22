@@ -53,8 +53,8 @@ func refusalOfTheSignal(toStart words: [String]? = nil) -> Refused {
   let signal = interruption.load(ordering: .sequentiallyConsistent)
   let notStarted =
     words.map {
-      ": \(Running.firstWords(of: $0)) was not started, as after a signal only a start given "
-        + "afterASignal: .startsAsCleanup is made"
+      ": \(Running.firstWords(of: $0)) was not started, as no work is begun after a signal: where this start is the "
+        + "cleanup's, give it afterASignal: .startsAsCleanup"
     } ?? ""
   return Refused(
     "ended by signal \(signal)\(notStarted)"

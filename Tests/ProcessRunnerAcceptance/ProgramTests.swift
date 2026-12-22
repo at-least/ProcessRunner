@@ -405,6 +405,25 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   }
 }
 
+/// The start is another process's, which has a folder of its own: this one's is the package's.
+@Test func aFileNotNamedFromTheRootIsReadInTheFolderOfTheProcessThatStartsNotInTheProgramsOwn()
+  throws
+{
+  try inFolder { folder in
+    try Data("given\n".utf8).write(to: URL(fileURLWithPath: "\(folder)/input"))
+    let (end, text) = try attempt(
+      [
+        try besideTheTests("signalled-program"),
+        "names-files-in-its-own-folder-for-a-program-in-another",
+      ], in: folder)
+    #expect(end == .exited(0))
+    #expect(text == "the program ended with exit status 0\nthe work went on\ncleaned up")
+    #expect(try String(contentsOfFile: "\(folder)/output", encoding: .utf8) == "given\n")
+    #expect(try String(contentsOfFile: "\(folder)/errors", encoding: .utf8) == "error\n")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: "\(folder)/another") == ["own"])
+  }
+}
+
 @Test func anOutputFileThatCannotBeOpenedIsNamed() throws {
   #expect {
     _ = try Running(

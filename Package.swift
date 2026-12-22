@@ -30,7 +30,7 @@ let package = Package(
       swiftSettings: strict),
     // a process of its own for what would reach every test in the process they share: a signal sent to it, a signal
     // ignored before its first start, the lock of one of its C streams, its errors made to be held in their buffer, its
-    // output and its errors sent to files, its limit of open files lowered.
+    // output and its errors sent to files, its limit of open files lowered, a folder of its own that it runs in.
     // It holds README.md's cleanup, ReadmesCleanup.swift, which a test compares with it and runs after a signal.
     // It asks SignalsAtTheStart whether the signal a place needs was ignored as it began, and refuses to wait for one
     // the library then does not take.

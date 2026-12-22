@@ -56,16 +56,18 @@ of their own, which a key of the terminal does not reach. The first signal is pa
 ends them, then what they started in groups of their own, and throws, so your process can clean up and end by itself:
 `interruptingSignal` is that signal.
 
-After that signal a start throws and starts nothing, so your work ends at its next program, also where the signal came
-between two; work that starts no program asks `refuseIfInterrupted()`, which throws then too. A start of your cleanup's
-says that it is one, by `afterASignal: .startsAsCleanup`: made after the signal, its program runs to its end. One that
-already runs as the signal comes is sent it, and its wait throws, whatever its start was given. In a `defer`:
+After that signal `run`, `answer`, `attempt` and `Running` throw and start nothing, so your work ends at its next
+program, also where the signal came between two; work that starts no program asks `refuseIfInterrupted()`, which throws
+then too. What has to start all the same is your cleanup: what removes, ends or gives back what the work made. Give
+each such start `afterASignal: .startsAsCleanup`: made after the signal, its program runs to its end. Before a signal
+the word changes nothing: a program that already runs as the signal comes is sent it, and its wait throws, one of the
+cleanup's too. A start of the cleanup's in a `defer`:
 
 ```swift
 import ProcessRunner
 
 /// Does the work, then removes the folder the work wrote, also where a signal ended the work.
-func removing(_ folder: String, after work: () throws -> Void) throws {
+func doThenRemove(_ folder: String, _ work: () throws -> Void) throws {
   defer {
     do {
       try run(
@@ -79,9 +81,12 @@ func removing(_ folder: String, after work: () throws -> Void) throws {
 }
 ```
 
-You find your cleanup's starts in a `defer`, in a `catch`, in what runs after the work, and in the helpers those call.
-One left unmarked is skipped after a signal, and where it is written with `try?` nothing says so; its refusal names the
-program that was not started.
+Look for your cleanup's starts in each `defer`, `catch` and `deinit`, in the `ended` of a `SignalReport`, in what runs
+after the work, and in the helpers those call. Mark none that goes on with the work, as a second try in a `catch` does.
+A helper that your work calls too takes the word from its caller, by a parameter
+`afterASignal: AfterASignal = .isRefused` that it gives on to its start. A start of the cleanup's left unmarked is
+skipped after a signal: its refusal names the program that was not started, but where the start is written with `try?`
+nobody sees it.
 
 What the programs started is read in the milliseconds before the signal is passed on, so it is ended too where the
 signal ends its program at once; but not a process whose parent had ended by then, as the system no longer names it as

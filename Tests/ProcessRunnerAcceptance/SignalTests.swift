@@ -2,10 +2,13 @@ import Foundation
 import ProcessRunner
 import Testing
 
-private func signalled(in place: String) throws -> (end: End, lines: [String], file: String?) {
+private func signalled(in place: String, stoppingAfter seconds: Int = programBound) throws
+  -> (end: End, lines: [String], file: String?)
+{
   try inFolder { folder in
     let file = "\(folder)/file"
-    let (end, text) = try attempt([try besideTheTests("signalled-program"), place, file])
+    let (end, text) = try attempt(
+      [try besideTheTests("signalled-program"), place, file], stoppingAfter: seconds)
     return (
       end, text.split(separator: "\n").map(String.init),
       try? String(contentsOfFile: file, encoding: .utf8)
@@ -26,7 +29,7 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
-@Test func aProcessThatGivesNoReportHandlesASignalTheSameAndSaysNothing() throws {
+@Test func aProcessThatGivesNoReportHandlesASignalTheSameAndTheLibraryPrintsNothing() throws {
   let (end, lines, file) = try signalled(in: "with-no-report")
   #expect(end == .exited(128 + SIGINT))
   #expect(file == "forwarded\n")
@@ -139,7 +142,7 @@ func aProgramIsSentTheSignalThatComesDuringItsStartWhateverItsStartDoesAfterOne(
   "running-refused-after-a-signal", "run-refused-after-a-signal", "attempt-refused-after-a-signal",
   "answer-refused-after-a-signal",
 ])
-func aStartThatSaysNothingThrowsAfterASignalAndStartsNothing(place: String) throws {
+func aStartGivenNoAfterASignalThrowsAfterASignalAndStartsNothing(place: String) throws {
   let (end, lines, file) = try signalled(in: place)
   #expect(end == .exited(128 + SIGTERM))
   #expect(file == nil)
@@ -154,8 +157,8 @@ func aStartThatSaysNothingThrowsAfterASignalAndStartsNothing(place: String) thro
   let (_, lines, _) = try signalled(in: "many-words-refused-after-a-signal")
   #expect(
     lines.dropFirst(2) == [
-      "refused: ended by signal 15: echo 1 2 3 4 5 6 7 8 9 10 11 and 2 more words was not started, as after a "
-        + "signal only a start given afterASignal: .startsAsCleanup is made",
+      "refused: ended by signal 15: echo 1 2 3 4 5 6 7 8 9 10 11 and 2 more words was not started, as no "
+        + "work is begun after a signal: where this start is the cleanup's, give it afterASignal: .startsAsCleanup",
       "cleaned up",
     ], "\(lines)")
 }
@@ -174,7 +177,7 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
 
 /// The signal is another thread's, which has not passed it on yet. That thread says that it has only after the start
 /// may go on, so the place of that line among the others is not looked at.
-@Test func aStartThatSaysNothingIsRefusedAsASignalIsBeingPassedOn() throws {
+@Test func aStartGivenNoAfterASignalIsRefusedAsASignalIsBeingPassedOn() throws {
   let (end, lines, file) = try signalled(in: "refused-as-the-signal-comes")
   #expect(end == .exited(128 + SIGINT))
   #expect(file == nil)
@@ -191,7 +194,7 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
   @Test(arguments: [
     (
       "refused-as-the-signal-comes-with-no-file-left-to-open",
-      " is made"
+      ", give it afterASignal: .startsAsCleanup"
     ),
     ("asks-as-the-signal-comes-with-no-file-left-to-open", "refused: ended by signal 2"),
   ])
@@ -233,6 +236,29 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
       "came first", "passed on first", "the cleanup's program ended with exit status 0",
       "the work went on", "cleaned up",
     ])
+}
+
+/// It is called once a signal came alone, so work is not begun there either. It runs on the thread of the wait, which
+/// goes on after it.
+@Test(arguments: [
+  (
+    "starts-in-the-ended-of-its-report", "ended was refused: ended by signal 2: sh -c echo ran > ",
+    String?.none
+  ),
+  ("starts-in-the-ended-of-its-report-as-cleanup", "ended started its program", "ran\n"),
+])
+func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
+  place: String, said: String, written: String?
+) throws {
+  let began = ContinuousClock.now
+  let (end, lines, file) = try signalled(in: place, stoppingAfter: 30)
+  #expect(end == .exited(128 + SIGINT), "\(lines)")
+  #expect(file == written)
+  try #require(lines.count == 6, "\(lines)")
+  #expect(lines[2] == "ended sleep 60, killed false, still runs false")
+  #expect(lines[3].hasPrefix(said), "\(lines)")
+  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+  #expect(ContinuousClock.now - began < .seconds(5))
 }
 
 /// As any does before a signal: the process it leaves, a server the cleanup started, is neither waited for nor ended.

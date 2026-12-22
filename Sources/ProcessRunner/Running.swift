@@ -20,6 +20,8 @@ public enum OutputDestination: Equatable, Sendable {
   /// process sees none of it.
   case ofThisProcess
   /// The file at the path, made where it is not there, emptied first. A program's output and its errors may be one file.
+  /// A path that does not begin with "/" is read in this process's folder, that of `input:` too, and not in the one `in:`
+  /// names, where the program reads such paths itself.
   case file(String)
 }
 
@@ -169,8 +171,9 @@ public struct Running: ~Copyable, Sendable {
         unsafe free(pointer)
       }
     }
-    // what this process printed stays before what the program prints. No other stream, as the program is given no other,
-    // and fflush(nil) waits for the lock of each: one that another thread reads would hold the start until its read ends
+    // what this process printed stays before what the program prints. A stream of the caller's own is the caller's to
+    // flush, as the words on this start ask: fflush(nil) would wait for the lock of each stream there is, and one that
+    // another thread reads would hold the start until its read ends
     flushStandardOutputAndErrors()
     let startedAfterTheSignal = aSignalWasPassedOn()
     // looked for once: a signal that comes after this look is sent to the program by the handler, where the program is

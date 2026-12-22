@@ -6,6 +6,7 @@ import SignalsAtTheStart
 /// to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for `ignored-by-itself`,
 /// its number for `raises-a-signal-it-ignored-itself`, and for `writes-into-files-and-ends-with-another-status-than-0`
 /// what the names of its two files begin with. `ignored-from-the-start` takes a signal as its third word.
+/// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// Package.swift says why it is a process of its own.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
@@ -35,7 +36,10 @@ if place != "with-no-report" {
         if isHandledSlowly { usleep(500_000) }
       },
       passedOn: { _, isFirst in write(isFirst ? "passed on first\n" : "passed on again\n") },
-      ended: { print("ended \($0.words), killed \($0.isKilled), still runs \($0.stillRuns)") }))
+      ended: {
+        print("ended \($0.words), killed \($0.isKilled), still runs \($0.stillRuns)")
+        startInTheEndedOfTheReport()
+      }))
 }
 
 /// Its trap says that the signal reached it.
@@ -55,6 +59,23 @@ let cleaningUp = """
 
 /// Its file is there once it ran.
 let writing = ["sh", "-c", #"echo ran > "$1""#, "sh", file]
+
+/// For the two places that start a program there: on the thread of the wait that ended the first.
+func startInTheEndedOfTheReport() {
+  do {
+    switch place {
+    case "starts-in-the-ended-of-its-report":
+      try run(writing, output: .ofThisProcess, errors: .ofThisProcess)
+    case "starts-in-the-ended-of-its-report-as-cleanup":
+      try run(
+        writing, output: .ofThisProcess, errors: .ofThisProcess, afterASignal: .startsAsCleanup)
+    default: return
+    }
+    print("ended started its program")
+  } catch {
+    print("ended was refused: \(error)")
+  }
+}
 
 /// Its exit status is the word after these, or 0.
 let writingToBothOutputs = [
@@ -233,6 +254,10 @@ func work() throws {
       throw Refused("cannot wait for \(pid): \(errno)")
     }
     _ = try program.wait()
+  case "starts-in-the-ended-of-its-report", "starts-in-the-ended-of-its-report-as-cleanup":
+    let program = try Running(["sleep", "60"], output: .ofThisProcess, errors: .ofThisProcess)
+    try raiseSIGINT()
+    _ = try program.wait()
   case "waited-for-elsewhere":
     let program = try Running(["sleep", "60"], output: .ofThisProcess, errors: .ofThisProcess)
     let pid = program.processes()[0]
@@ -330,7 +355,7 @@ func work() throws {
     raise(SIGTERM)
     try run(["echo"] + (1...13).map(String.init), output: .ofThisProcess, errors: .ofThisProcess)
   case "readmes-cleanup":
-    try removing(file) {
+    try doThenRemove(file) {
       try run(["mkdir", file], output: .ofThisProcess, errors: .ofThisProcess)
       raise(SIGTERM)
       try run(["touch", "\(file)/written"], output: .ofThisProcess, errors: .ofThisProcess)
@@ -471,6 +496,13 @@ func work() throws {
     try run(
       writingToBothOutputs + ["3"], output: .file("\(file).output"), errors: .file("\(file).errors")
     )
+  case "names-files-in-its-own-folder-for-a-program-in-another":
+    try FileManager.default.createDirectory(
+      atPath: "another", withIntermediateDirectories: false)
+    let program = try Running(
+      ["sh", "-c", "cat; echo error >&2; echo own > own"], in: "another", input: "input",
+      output: .file("output"), errors: .file("errors"))
+    print("the program ended with \(try program.wait())")
   default: throw Refused("no such place: \(place)")
   }
   print("the work went on")
