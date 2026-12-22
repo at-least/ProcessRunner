@@ -301,6 +301,25 @@ func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: S
   }
 }
 
+/// Such a signal never comes, so a place of the test program that needs it ends and says why, and neither waits for it
+/// nor passes with none taken: raised on the thread that starts the programs, raised on another, sent by the program.
+@Test(arguments: [
+  "let-go-after-the-signal", "let-go-in-the-cleanup", "refused-as-the-signal-comes", "group",
+])
+func aPlaceThatNeedsASignalIgnoredWhenItsProcessBeganSaysSoAndEnds(place: String) throws {
+  try inFolder { folder in
+    let (end, text) = try attempt(
+      [
+        "sh", "-c", "trap '' INT; exec \"$@\"", "sh", try besideTheTests("signalled-program"),
+        place, "\(folder)/file",
+      ], stoppingAfter: 30)
+    #expect(end == .exited(0), "\(text)")
+    // the program's shell may say before it that what it ran was ended
+    #expect(text.contains("refused: SIGINT was ignored as this process began, "), "\(text)")
+    #expect(text.hasSuffix("\ncleaned up"), "\(text)")
+  }
+}
+
 /// What this process ignores itself, though before its first program, is its own: a program starts with it at its
 /// default. SIGPIPE is one of the signals the first start takes, SIGUSR1 is not; neither one's default leaves a core
 /// file in the folder the tests run in, as SIGQUIT's does where the limit of a core is not 0.

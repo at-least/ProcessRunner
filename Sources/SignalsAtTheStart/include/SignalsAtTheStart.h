@@ -12,7 +12,7 @@ int signalWasIgnoredWhenTheProcessBegan(int signal);
 int signalNumbersEnd(void);
 
 /// Writes out what this process's standard output and its standard errors hold, and touches no other stream. Here, as
-/// Swift 6 refuses the C library's variables of the two.
+/// on Linux each of the two is a variable of the C library's that any thread may set, and Swift 6 refuses a use of it.
 void flushStandardOutputAndErrors(void);
 
 #endif

@@ -54,8 +54,8 @@ public struct Running: ~Copyable, Sendable {
   /// or to end what it started, is given its seconds here, as in `endingWithin: 60`.
   ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
-  /// writes there. What it wrote by another C stream (`fopen`) is not: flush or close that one before the start of a
-  /// program that is to read its file.
+  /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the
+  /// start of a program that reads that file, or that writes where the stream writes.
   ///
   /// The first start in a process takes SIGINT, SIGTERM, SIGHUP and SIGPIPE from then on, as `handleSignals()` says.
   /// Once one of them has asked this process to end the start is refused, unless `afterASignal` says that it is the

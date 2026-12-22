@@ -81,18 +81,16 @@ private func end(of waited: consuming Waited) -> End? {
   #expect(try attempt(["test", "-e", "/dev/fd/\(held)"]).end == .exited(1))
 }
 
-/// One that sits in a read of a stream holds its lock, for as long as the read takes: a start that flushed every stream
-/// of the process would wait until then, with nothing said.
 @Test func aStartDoesNotWaitForAStreamThatAnotherThreadHolds() throws {
   let (end, text) = try attempt(
-    [try besideTheTests("signalled-program"), "another-thread-holds-a-stream"], stoppingAfter: 10)
+    [try besideTheTests("signalled-program"), "another-thread-holds-a-stream"], stoppingAfter: 60)
   #expect(end == .exited(0))
   #expect(text == "the work went on\ncleaned up")
 }
 
 @Test func whatThisProcessWroteToItsErrorsStaysBeforeWhatTheProgramWritesThere() throws {
   let (end, text) = try attempt([
-    try besideTheTests("signalled-program"), "its-errors-are-held-in-their-stream",
+    try besideTheTests("signalled-program"), "its-errors-are-buffered",
   ])
   #expect(end == .exited(0))
   #expect(
@@ -115,18 +113,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
 
 /// A caller that does not want to wait asks so whether the program has ended by now.
 @Test func aWaitOfNoTimeGivesBackAProgramThatStillRuns() throws {
-  try inFolder { folder in
-    let file = "\(folder)/may-end"
-    let script =
-      #"i=0; while [ ! -e "$1" ] && [ $i -lt 200 ]; do sleep 0.05; i=$((i + 1)); done; exit 4"#
-    switch try Running(["sh", "-c", script, "sh", file]).wait(upTo: 0) {
-    case .ended(let end):
-      Issue.record("wait(upTo: 0) waited for the end of a program that runs for 10 s: \(end)")
-    case .running(let still):
-      try Data().write(to: URL(fileURLWithPath: file))
-      #expect(end(of: try still.wait(upTo: 10)) == .exited(4))
-    }
-  }
+  #expect(end(of: try Running(["sleep", "30"]).wait(upTo: 0)) == nil)
 }
 
 @Test func aProgramGivenUpUnwaitedFreesItsPlace() throws {

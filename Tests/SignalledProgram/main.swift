@@ -3,8 +3,8 @@ import ProcessRunner
 import SignalsAtTheStart
 
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a file
-/// to write for (`readmes-cleanup` a folder), and cleans up after. Most are ended by a signal; the others ignore one or
-/// hold a stream of the C library, each of which is the whole process's, as no test may in the process all tests share.
+/// to write for (`readmes-cleanup` a folder, `ignored-by-itself` a signal), and cleans up after. Package.swift says why
+/// it is a process of its own.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
 let file = words.dropFirst().first ?? "/dev/null"
@@ -64,18 +64,29 @@ func untilReady() {
   while !FileManager.default.fileExists(atPath: "\(file).ready") { usleep(10_000) }
 }
 
-/// Raises SIGINT once `isTime` says so, on a thread of its own, which alone takes it: the main thread, that starts and
-/// waits for the program, goes on while it is handled. Refused where the signal would not be taken, as the caller waits
-/// for it with no bound.
-func interruptOnAThreadOfItsOwn(
-  when isTime: @escaping @Sendable () -> Bool = { true },
-  then after: @escaping @Sendable () -> Void = {}
-) throws {
+/// For each place that goes on only once SIGINT was taken: where it is not, the place would wait for it, or end with
+/// nothing said of a signal that never came.
+func refuseWhereSIGINTIsNotTaken() throws {
   guard signalWasIgnoredWhenTheProcessBegan(SIGINT) == 0 else {
     throw Refused(
       "SIGINT was ignored as this process began, as a shell without job control leaves it for what it starts by &, so "
         + "the library does not take it: start the tests in the foreground")
   }
+}
+
+/// On the thread that calls it, which goes on once the signal is handled.
+func raiseSIGINT() throws {
+  try refuseWhereSIGINTIsNotTaken()
+  raise(SIGINT)
+}
+
+/// Raises SIGINT once `isTime` says so, on a thread of its own, which alone takes it: the main thread, that starts and
+/// waits for the program, goes on while it is handled.
+func interruptOnAThreadOfItsOwn(
+  when isTime: @escaping @Sendable () -> Bool = { true },
+  then after: @escaping @Sendable () -> Void = {}
+) throws {
+  try refuseWhereSIGINTIsNotTaken()
   var interrupt = sigset_t()
   unsafe sigemptyset(&interrupt)
   unsafe sigaddset(&interrupt, SIGINT)
@@ -147,20 +158,22 @@ func work() throws {
   case "before-a-wait":
     let program = try Running(["sh", "-c", trapping, "sh", file])
     untilReady()
-    raise(SIGINT)
+    try raiseSIGINT()
     _ = try program.wait()
   case "before-a-wait-with-no-bound":
     let program = try Running(["sh", "-c", trapping, "sh", file])
     untilReady()
-    raise(SIGINT)
+    try raiseSIGINT()
     _ = try program.waitWithNoBound()
   case "ignored":
     let program = try Running(
       ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 60"#, "sh", file], endingWithin: 1)
     untilReady()
-    raise(SIGINT)
+    try raiseSIGINT()
     _ = try program.wait()
   case "group":
+    // its program and the one that starts would wait for each other until the bound of the wait
+    try refuseWhereSIGINTIsNotTaken()
     // a process it leaves behind writes half a second after it
     let late = """
       sh -c ': > "$1.ready"; while kill -0 "$2" 2>/dev/null; do sleep 0.05; done; sleep 0.5; echo late > "$1"' \
@@ -196,7 +209,7 @@ func work() throws {
       ["sh", "-c", script, "sh", file], output: "/dev/null", errors: "/dev/null", endingWithin: 1)
     untilReady()
     let pid = id_t(program.processes()[0])
-    raise(SIGINT)
+    try raiseSIGINT()
     // the wait begins once the program has ended, which is not waited for yet
     var end = unsafe siginfo_t()
     guard unsafe waitid(P_PID, pid, &end, WEXITED | WNOWAIT) == 0 else {
@@ -206,7 +219,7 @@ func work() throws {
   case "waited-for-elsewhere":
     let program = try Running(["sleep", "60"])
     let pid = program.processes()[0]
-    raise(SIGINT)
+    try raiseSIGINT()
     // as a process that waits for every child of its own does
     guard waitpid(pid, nil, 0) == pid else {
       throw Refused("cannot wait for \(pid): \(errno)")
@@ -214,17 +227,17 @@ func work() throws {
     _ = try program.wait()
   case "no-file-left-to-open":
     let program = try Running(["sleep", "60"])
-    withNoFileLeftToOpen { raise(SIGINT) }
+    try withNoFileLeftToOpen { try raiseSIGINT() }
     _ = try program.wait()
   case "let-go-after-the-signal":
     let program = try Running(["sh", "-c", cleaningUp, "sh", file])
     untilReady()
-    raise(SIGINT)
+    try raiseSIGINT()
     try refuseIfInterrupted()
     _ = try program.wait()
   case "let-go-in-the-cleanup":
     handleSignals()
-    raise(SIGINT)
+    try raiseSIGINT()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file], afterASignal: .startsAsCleanup)
     untilReady()
@@ -381,16 +394,16 @@ func work() throws {
     // let go of before this process ends, which may flush every stream
     defer { programEnded.signal() }
     try run(["true"])
-  case "its-errors-are-held-in-their-stream":
-    // looked up by name, as Swift 6 refuses the C library's variable: __stderrp on macOS, stderr on Linux
+  case "its-errors-are-buffered":
+    // looked up by name: __stderrp on macOS, stderr on Linux
     let library = unsafe dlopen(nil, RTLD_NOW)
     guard let variable = unsafe dlsym(library, "__stderrp") ?? dlsym(library, "stderr") else {
       throw Refused("the C library names no stream of the errors")
     }
     let errors = unsafe variable.load(as: UnsafeMutablePointer<FILE>.self)
-    // the system's own holds nothing back
+    // standard errors have no buffer by default, so there would be nothing for the start to flush
     guard unsafe setvbuf(errors, nil, _IOFBF, 4096) == 0 else {
-      throw Refused("cannot have the errors held in their stream")
+      throw Refused("cannot give the stream of the errors a buffer")
     }
     unsafe fputs("this process's error\n", errors)
     try run(["sh", "-c", "echo the program\\'s error >&2"])
