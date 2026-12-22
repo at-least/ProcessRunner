@@ -8,6 +8,8 @@
   thread that holds the lock of an allocation.
 - `onegate test` is the gate, from `onegate.json`. A version is tagged once `onegate test --all` passed on Linux, in
   the container of `onegate.Dockerfile`, and on macOS.
+- A tag's message says what a user has to know of the change since the tag before: what a caller sees otherwise now, and
+  what it has to write.
 
 ## On macOS
 
