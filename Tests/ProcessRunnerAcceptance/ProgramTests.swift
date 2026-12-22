@@ -431,6 +431,14 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
   #expect(failed?.notOnThePath == nil)
 }
 
+@Test func aProgramStartedWithNoPathIsLookedForInTheSystemsFolders() throws {
+  try run(["true"], without: ["PATH"])
+  let refused = #expect(throws: Refused.self) {
+    try run(["no-such-program-of-the-tests"], without: ["PATH"])
+  }
+  #expect(refused?.notOnThePath?.path == "/usr/bin:/bin")
+}
+
 @Test func aProgramIsNotGivenTheVariablesLeftOut() throws {
   let words = ["sh", "-c", #"echo "${HOME:-none} ${A:-none}""#]
   #expect(try answer(words, environment: ["A": "1"], without: ["HOME", "A"]) == "none none")

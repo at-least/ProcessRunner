@@ -4,10 +4,9 @@ import Testing
 @testable import ProcessRunner
 
 @Test func aProgramsCandidatesFollowThePATHAndAFolderNotFromTheRootIsReadInTheFolderItStartsIn() {
-  #expect(candidates("tool/x", on: nil, in: nil, from: "/here") == ["/here/tool/x"])
+  #expect(candidates("tool/x", on: "/two", in: nil, from: "/here") == ["/here/tool/x"])
   #expect(candidates("./x", on: "/two", in: "sub", from: "/here") == ["/here/sub/./x"])
-  #expect(candidates("/a/x", on: nil, in: "sub", from: "/here") == ["/a/x"])
-  #expect(candidates("tool", on: nil, in: nil, from: "/here") == ["/usr/bin/tool", "/bin/tool"])
+  #expect(candidates("/a/x", on: "/two", in: "sub", from: "/here") == ["/a/x"])
   #expect(
     candidates("tool", on: "one:/two:", in: nil, from: "/here")
       == ["/here/one/tool", "/two/tool", "/here/tool"])

@@ -438,12 +438,11 @@ private func scoredToDieFirst<Started>(_ start: () throws -> Started) rethrows -
   return try start()
 }
 
-func candidates(_ program: String, on path: String?, in folder: String?, from here: String)
+func candidates(_ program: String, on path: String, in folder: String?, from here: String)
   -> [String]
 {
   let start = folder.map { $0.hasPrefix("/") ? $0 : "\(here)/\($0)" } ?? here
   if program.contains("/") { return [program.hasPrefix("/") ? program : "\(start)/\(program)"] }
-  let path = path ?? "/usr/bin:/bin"
   return path.split(separator: ":", omittingEmptySubsequences: false).map { entry in
     let place = entry.isEmpty ? start : entry.hasPrefix("/") ? String(entry) : "\(start)/\(entry)"
     return "\(place)/\(program)"
