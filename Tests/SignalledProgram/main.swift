@@ -20,6 +20,7 @@ private func write(_ text: StaticString) {
 let isHandledSlowly = [
   "ends-as-the-signal-comes", "cleanup-as-the-signal-comes", "refused-as-the-signal-comes",
   "refused-as-the-signal-comes-with-no-file-left-to-open",
+  "asks-as-the-signal-comes-with-no-file-left-to-open",
 ].contains(place)
 
 if place != "with-no-report" {
@@ -265,6 +266,8 @@ func work() throws {
     try asASignalComesWithNoFileLeftToOpen {
       _ = try Running(writing, afterASignal: .isRefused).wait()
     }
+  case "asks-as-the-signal-comes-with-no-file-left-to-open":
+    try asASignalComesWithNoFileLeftToOpen { try refuseIfInterrupted() }
   case "ends-as-the-signal-comes":
     let program = try Running(["sleep", "0.1"])
     interruptOnAThreadOfItsOwn()

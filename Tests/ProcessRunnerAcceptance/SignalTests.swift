@@ -169,6 +169,16 @@ func aStartThatIsRefusedAfterASignalThrowsAndStartsNothing(place: String) throws
         $0.hasPrefix("refused: ended by signal 2; ") && $0.contains("may still run")
       }, "\(lines)")
   }
+
+  /// As the start above, of work that starts no program and asks.
+  @Test func workThatAsksAsASignalIsBeingPassedOnIsToldThatWhatTheProgramsStartedMayRunOn() throws {
+    let (end, lines, _) = try signalled(in: "asks-as-the-signal-comes-with-no-file-left-to-open")
+    #expect(end == .exited(128 + SIGINT))
+    #expect(
+      lines.contains {
+        $0.hasPrefix("refused: ended by signal 2; ") && $0.contains("may still run")
+      }, "\(lines)")
+  }
 #endif
 
 @Test func aStartOfNoSuchProgramAfterASignalSaysThatThereIsNone() throws {

@@ -16,7 +16,8 @@ public var interruptingSignal: Int32? {
 }
 
 /// Whether a signal came, and was passed on to the programs that ran: one that another thread is passing on is waited
-/// for, as it would reach a program started now too.
+/// for, as it would reach a program started now too, and as the refusal says whether the processes could be read, which
+/// is known once it is passed on.
 func aSignalWasPassedOn() -> Bool {
   while isInterrupted {
     if interruptionIsPassedOn.load(ordering: .sequentiallyConsistent) { return true }
@@ -35,11 +36,12 @@ public enum AfterASignal: Sendable {
   case isRefused
 }
 
-/// Throws once a signal has asked this process to end: for work that starts no program. A start given
+/// Throws once a signal has asked this process to end: for work that starts no program. Where another thread is still
+/// passing the signal on to the programs, it holds until that is done, and then throws. A start given
 /// `afterASignal: .isRefused` throws so by itself, with no call of this before it, and so does the wait for a program
 /// that was started before the signal.
 public func refuseIfInterrupted() throws(Refused) {
-  if isInterrupted { throw refusalOfTheSignal() }
+  if aSignalWasPassedOn() { throw refusalOfTheSignal() }
 }
 
 func refusalOfTheSignal() -> Refused {
@@ -93,8 +95,8 @@ public struct EndedProgram: Sendable {
   ///   - came: before the signal is passed on to the programs that ran as it came, as passing it on may end the process
   ///     that sent it, one of the programs or of what they started: what is to be read of the sender is read here. A
   ///     program whose start was under way on another thread as the signal came may be sent it while this still runs, as
-  ///     its start sends it the signal as soon as it is made. Every wait holds until this returns, and so does a start
-  ///     that comes to make its program meanwhile.
+  ///     its start sends it the signal as soon as it is made. At the first signal every wait holds until this
+  ///     returns, and so do `refuseIfInterrupted()` and a start that comes to make its program meanwhile.
   ///   - passedOn: after the programs were sent it and, at a second signal, killed.
   ///   - ended: later, in no handler, for each program the signal ended.
   public init(
