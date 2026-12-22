@@ -16,10 +16,16 @@ private func write(_ text: StaticString) {
   #endif
 }
 
+/// Whether the handler takes its time, for the main thread to go on while the signal is not passed on yet.
+let isHandledSlowly = place.hasSuffix("-as-the-signal-comes")
+
 if place != "with-no-report" {
   unsafe setSignalReport(
     SignalReport(
-      came: { _, isFirst, _ in write(isFirst ? "came first\n" : "came again\n") },
+      came: { _, isFirst, _ in
+        write(isFirst ? "came first\n" : "came again\n")
+        if isHandledSlowly { usleep(500_000) }
+      },
       passedOn: { _, isFirst in write(isFirst ? "passed on first\n" : "passed on again\n") },
       ended: { print("ended \($0.words), killed \($0.isKilled), still runs \($0.stillRuns)") }))
 }
@@ -34,6 +40,27 @@ let trapping = """
 
 func untilReady() {
   while !FileManager.default.fileExists(atPath: "\(file).ready") { usleep(10_000) }
+}
+
+/// Raises SIGINT once `isTime` says so, on a thread of its own, which alone takes it: the main thread, that starts and
+/// waits for the program, goes on while it is handled.
+func interruptOnAThreadOfItsOwn(
+  when isTime: @escaping @Sendable () -> Bool = { true },
+  then after: @escaping @Sendable () -> Void = {}
+) {
+  var interrupt = sigset_t()
+  unsafe sigemptyset(&interrupt)
+  unsafe sigaddset(&interrupt, SIGINT)
+  unsafe pthread_sigmask(SIG_BLOCK, &interrupt, nil)
+  Thread {
+    var interrupt = sigset_t()
+    unsafe sigemptyset(&interrupt)
+    unsafe sigaddset(&interrupt, SIGINT)
+    unsafe pthread_sigmask(SIG_UNBLOCK, &interrupt, nil)
+    while !isTime() { usleep(1_000) }
+    raise(SIGINT)
+    after()
+  }.start()
 }
 
 func work() throws {
@@ -61,6 +88,37 @@ func work() throws {
       wait
       """
     try run(["sh", "-c", late, "sh", file])
+  case "during-a-start":
+    // the system opens a program's files as it starts it, and a pipe with a name once its other end is opened too: the
+    // start is under way once the input opens, and until the output is
+    let (input, output) = ("\(file).input", "\(file).output")
+    for pipe in [input, output] {
+      guard unsafe mkfifo(pipe, 0o600) == 0 else { throw Refused("cannot make \(pipe)") }
+    }
+    handleSignals()
+    interruptOnAThreadOfItsOwn(
+      when: { unsafe open(input, O_WRONLY | O_NONBLOCK) != -1 },
+      then: { _ = unsafe open(output, O_RDONLY) })
+    _ = try Running(["sleep", "60"], input: input, output: output).wait()
+  case "ends-as-the-signal-comes":
+    let program = try Running(["sleep", "0.1"])
+    interruptOnAThreadOfItsOwn()
+    while !isInterrupted { usleep(1_000) }
+    _ = try program.wait()
+  case "cleanup-as-the-signal-comes":
+    handleSignals()
+    interruptOnAThreadOfItsOwn()
+    while !isInterrupted { usleep(1_000) }
+    let end = try Running(["sleep", "1"]).wait()
+    print("the cleanup's program ended with \(end)")
+  case "cleanup-leaves-a-program":
+    handleSignals()
+    raise(SIGTERM)
+    let end = try Running(
+      ["sh", "-c", #"sleep 60 & echo $! > "$1""#, "sh", file], output: "/dev/null",
+      errors: "/dev/null"
+    ).wait()
+    print("the cleanup's program ended with \(end)")
   case "twice":
     let script = """
       trap '' INT

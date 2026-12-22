@@ -2,9 +2,10 @@ public import Foundation
 import SignalsAtTheStart
 import Synchronization
 
-/// Written by the signal handler and read between programs: the first signal, set once for good, and how many came.
+/// Written by the signal handler and read between programs, each set once for good: the first signal, and whether it was
+/// passed on to the programs that ran.
 private let interruption = Atomic<Int32>(0)
-private let interruptions = Atomic<Int32>(0)
+private let interruptionIsPassedOn = Atomic<Bool>(false)
 
 public var isInterrupted: Bool { interruptingSignal != nil }
 
@@ -14,7 +15,15 @@ public var interruptingSignal: Int32? {
   return signal == 0 ? nil : signal
 }
 
-var signalsSoFar: Int32 { interruptions.load(ordering: .sequentiallyConsistent) }
+/// Whether a signal came, and was passed on to the programs that ran: one that another thread is passing on is waited
+/// for, as it would reach a program started now too.
+func aSignalWasPassedOn() -> Bool {
+  while isInterrupted {
+    if interruptionIsPassedOn.load(ordering: .sequentiallyConsistent) { return true }
+    usleep(1_000)
+  }
+  return false
+}
 
 /// For work between programs: a wait for a program refuses by itself once a signal came.
 public func refuseIfInterrupted() throws(Refused) {
@@ -120,7 +129,7 @@ private let handlersInstalled: Void = {
   // each made here, as making one in the handler would allocate or wait for the thread that makes it
   makeProgramSlots()
   _ = isInterrupted
-  _ = signalsSoFar
+  _ = interruptionIsPassedOn.load(ordering: .sequentiallyConsistent)
   _ = unsafe reportNow()
   var action = sigaction()
   let handler:
@@ -137,12 +146,13 @@ private let handlersInstalled: Void = {
       }
       let report = unsafe reportNow()
       unsafe report?.pointee.came(signal, isFirst, info)
-      signalPrograms(signal)
       if isFirst {
-        interruptions.wrappingAdd(1, ordering: .sequentiallyConsistent)
+        passOnTheFirstSignal(signal)
+        interruptionIsPassedOn.store(true, ordering: .sequentiallyConsistent)
         unsafe report?.pointee.passedOn(signal, true)
         return
       }
+      signalPrograms(signal)
       signalPrograms(SIGKILL)
       unsafe report?.pointee.passedOn(signal, false)
       var none = sigaction()

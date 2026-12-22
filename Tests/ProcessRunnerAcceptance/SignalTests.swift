@@ -49,6 +49,55 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(lines.last == "cleaned up")
 }
 
+/// It is in no list yet as the handler passes the signal on.
+@Test func aSignalDuringTheStartOfAProgramReachesItToo() throws {
+  let began = ContinuousClock.now
+  let (end, lines, _) = try signalled(in: "during-a-start")
+  #expect(end == .exited(128 + SIGINT))
+  #expect(
+    lines.dropFirst(2) == [
+      "ended sleep 60, killed false, still runs false", "refused: ended by signal 2", "cleaned up",
+    ], "\(lines)")
+  // it is given 10 seconds after the signal
+  #expect(ContinuousClock.now - began < .seconds(5))
+}
+
+/// Its end is not taken for one the work goes on after.
+@Test func aProgramThatEndsAsASignalComesEndsItsWaitAsAnyTheSignalEnded() throws {
+  let (end, lines, _) = try signalled(in: "ends-as-the-signal-comes")
+  #expect(end == .exited(128 + SIGINT))
+  #expect(lines.contains("refused: ended by signal 2"), "\(lines)")
+}
+
+/// The signal is another thread's, which has not passed it on yet: the cleanup's program is not one that ran as it came.
+@Test func aProgramOfTheCleanupIsNotSentTheSignalItIsStartedAfter() throws {
+  let (end, lines, _) = try signalled(in: "cleanup-as-the-signal-comes")
+  #expect(end == .exited(128 + SIGINT))
+  #expect(
+    lines == [
+      "came first", "passed on first", "the cleanup's program ended with exit status 0",
+      "the work went on", "cleaned up",
+    ])
+}
+
+/// As any does before a signal: the process it leaves, a server the cleanup started, is neither waited for nor ended.
+@Test func aProgramOfTheCleanupMayLeaveAProcessRunning() throws {
+  try inFolder { folder in
+    let pid = "\(folder)/pid"
+    let began = ContinuousClock.now
+    let (end, text) = try attempt([
+      try besideTheTests("signalled-program"), "cleanup-leaves-a-program", pid,
+    ])
+    #expect(end == .exited(128 + SIGTERM))
+    #expect(text.contains("the cleanup's program ended with exit status 0"), "\(text)")
+    let left = try processNamed(in: pid)
+    defer { kill(left, SIGKILL) }
+    #expect(try isRunning(left))
+    // it would be killed after 10
+    #expect(ContinuousClock.now - began < .seconds(5))
+  }
+}
+
 @Test func aSecondSignalKillsTheProgramAndEndsTheProcessAtOnce() throws {
   try inFolder { folder in
     let began = ContinuousClock.now

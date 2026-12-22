@@ -17,7 +17,8 @@ public enum Waited: ~Copyable, Sendable {
 /// that takes some four times those seconds.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
-  private let signalsBefore: Int32
+  /// Such a one runs to its end: the signal is not passed on to it, and ends no wait for it.
+  private let startedAfterTheSignal: Bool
   /// The seconds its group has to end by itself once asked to.
   private let grace: Int
 
@@ -148,17 +149,16 @@ public struct Running: ~Copyable, Sendable {
     }
     // what this process printed stays before what the program prints
     fflush(nil)
+    let startedAfterTheSignal = aSignalWasPassedOn()
     // held from this thread until the program is in the list the handler passes a signal on to; another thread may
-    // take one meanwhile, whose handler passes it on before the program is in the
-    // list: the count is taken before the program starts, so wait sees that signal and ends the program's group
-    let signalsAtTheStart = signalsSoFar
+    // take one meanwhile, whose handler looks at the list before the program is in it
     var before = sigset_t()
     var handled = signalsHandled()
     unsafe pthread_sigmask(SIG_BLOCK, &handled, &before)
     defer { unsafe pthread_sigmask(SIG_SETMASK, &before, nil) }
     // a slot is picked and claimed by one thread at a time, so two programs started at once never take one
     let started = try slotsTaken.withLock { known throws(Refused) in
-      guard let slot = (0..<programSlots).first(where: { unsafe programs[$0] == 0 }) else {
+      guard let slot = (0..<programSlots).first(where: { pidOfTheProgram(in: $0) == 0 }) else {
         throw Refused(
           "cannot start \(Self.firstWords(of: words)): \(programSlots) programs are started and not waited for"
         )
@@ -176,14 +176,17 @@ public struct Running: ~Copyable, Sendable {
           unsafe "cannot start \(Self.firstWords(of: words))\(place)\(opened): \(String(cString: strerror(status)))"
         )
       }
-      unsafe programs[slot] = started
+      unsafe programs[slot].store(started, ordering: .sequentiallyConsistent)
       known[started] = ProgramOfASlot(
-        words: Self.firstWords(of: words), afterTheSignal: isInterrupted)
+        words: Self.firstWords(of: words), startedAfterTheSignal: startedAfterTheSignal)
+      if !startedAfterTheSignal, let signal = interruptingSignal {
+        passOnTheFirstSignal(signal, toTheProgramIn: slot)
+      }
       return started
     }
     pid = started
     self.grace = grace
-    signalsBefore = signalsAtTheStart
+    self.startedAfterTheSignal = startedAfterTheSignal
   }
 
   /// Waits for its end. One that runs past `seconds` is ended as one let go of is, and `.stopped` is its end. Throws
@@ -203,12 +206,13 @@ public struct Running: ~Copyable, Sendable {
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let grace = self.grace
+    let startedAfterTheSignal = self.startedAfterTheSignal
     let limit = ContinuousClock.now + .seconds(seconds)
     // short at first, as most programs (git, a version) end in a few milliseconds
     var pause: useconds_t = 1_000
     while true {
-      // a poll sees no EINTR: a signal is told by the count
-      if signalsSoFar != signalsBefore {
+      // a poll sees no EINTR: a signal is looked for
+      if !startedAfterTheSignal, aSignalWasPassedOn() {
         discard self
         endGroup(of: pid, reaped: false, within: grace)
         throw refusalOfTheSignal()
@@ -225,8 +229,12 @@ public struct Running: ~Copyable, Sendable {
       }
       if let end {
         discard self
-        // this process, asked to end, ends the group too, so the cleanup after finds no process writing
-        if isInterrupted { endGroup(of: pid, reaped: true, within: grace) } else { forget(pid) }
+        // a signal that came since it was looked for ends the group too, so the cleanup after finds no process writing
+        if !startedAfterTheSignal, aSignalWasPassedOn() {
+          endGroup(of: pid, reaped: true, within: grace)
+          throw refusalOfTheSignal()
+        }
+        forget(pid)
         return .ended(end)
       }
       // polled once more after the time, so a program that ended within it is not given back
@@ -325,7 +333,7 @@ private func endGroup(of pid: pid_t, reaped: Bool, within seconds: Int) {
     }
     usleep(2_000)
   }
-  if let program = forget(pid), isInterrupted, !program.afterTheSignal {
+  if let program = forget(pid), isInterrupted, !program.startedAfterTheSignal {
     tell(
       of: EndedProgram(
         words: program.words, pid: pid, isKilled: killed, stillRuns: stillRuns, seconds: seconds))
@@ -351,8 +359,8 @@ private func end(_ groups: Set<pid_t>, within seconds: Int) {
 @discardableResult
 private func forget(_ pid: pid_t) -> ProgramOfASlot? {
   slotsTaken.withLock { known in
-    for slot in 0..<programSlots where unsafe programs[slot] == pid {
-      unsafe programs[slot] = 0
+    for slot in 0..<programSlots where pidOfTheProgram(in: slot) == pid {
+      unsafe programs[slot].store(0, ordering: .sequentiallyConsistent)
     }
     return known.removeValue(forKey: pid)
   }
@@ -362,18 +370,24 @@ private let programSlots = 256
 
 /// The programs started and not yet waited for, 0 where none is: a block made once, as a signal handler may not
 /// allocate. The handler passes the signal on to each, as a signal sent to this process alone would leave them running.
-/// It reads each slot as one word; every thread that writes one holds `slotsTaken`, which the handler never takes.
-private nonisolated(unsafe) let programs: UnsafeMutablePointer<pid_t> = {
-  let block = UnsafeMutablePointer<pid_t>.allocate(capacity: programSlots)
-  unsafe block.initialize(repeating: 0, count: programSlots)
+/// One that was sent the first signal is held as its number below 0. Every thread that takes or frees a slot holds
+/// `slotsTaken`, which the handler never takes.
+private nonisolated(unsafe) let programs: UnsafeMutablePointer<Atomic<pid_t>> = {
+  let block = UnsafeMutablePointer<Atomic<pid_t>>.allocate(capacity: programSlots)
+  for slot in 0..<programSlots { unsafe (block + slot).initialize(to: Atomic(0)) }
   return unsafe block
 }()
+
+/// 0 where none is.
+private func pidOfTheProgram(in slot: Int) -> pid_t {
+  abs(unsafe programs[slot].load(ordering: .sequentiallyConsistent))
+}
 
 /// A program that holds a slot, as it is named when a signal ends it.
 private struct ProgramOfASlot {
   let words: String
-  /// Begun after the signal, by the cleanup, so none the signal ended.
-  let afterTheSignal: Bool
+  /// By the cleanup, so none the signal ended.
+  let startedAfterTheSignal: Bool
 }
 
 private let slotsTaken = Mutex<[pid_t: ProgramOfASlot]>([:])
@@ -383,9 +397,25 @@ func makeProgramSlots() { _ = unsafe programs }
 /// From a signal handler: a word read of each slot, and a call to the system.
 func signalPrograms(_ signal: Int32) {
   for slot in 0..<programSlots {
-    let pid = unsafe programs[slot]
+    let pid = pidOfTheProgram(in: slot)
     if pid > 0 { kill(-pid, signal) }
   }
+}
+
+/// From a signal handler, as `signalPrograms`.
+func passOnTheFirstSignal(_ signal: Int32) {
+  for slot in 0..<programSlots { passOnTheFirstSignal(signal, toTheProgramIn: slot) }
+}
+
+/// Sends it the signal unless it was sent it: the handler passes it on to the programs it finds, and a start that was
+/// under way on another thread to its own, and one that handles signals as this library does would end at once at a
+/// second, its cleanup undone.
+private func passOnTheFirstSignal(_ signal: Int32, toTheProgramIn slot: Int) {
+  let pid = unsafe programs[slot].load(ordering: .sequentiallyConsistent)
+  guard pid > 0 else { return }
+  let (isMarked, _) = unsafe programs[slot].compareExchange(
+    expected: pid, desired: -pid, ordering: .sequentiallyConsistent)
+  if isMarked { kill(-pid, signal) }
 }
 
 /// Starts a program by `start`. On Linux, out of memory, the kernel kills the process whose score is highest, and a
