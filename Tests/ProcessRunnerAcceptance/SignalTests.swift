@@ -53,8 +53,8 @@ func aProgramLetGoOfIsSentOneSignalToEnd(place: String) throws {
 
 /// It was sent no signal yet, so it is asked to end before it is killed.
 @Test func aProgramOfTheCleanupThatIsLetGoOfIsAskedToEnd() throws {
-  let (_, _, file) = try signalled(in: "let-go-in-the-cleanup")
-  #expect(file == "cleaned\n")
+  let (_, lines, file) = try signalled(in: "let-go-in-the-cleanup")
+  #expect(file == "cleaned\n", "\(lines)")
 }
 
 /// The end of the program is the signal's then, and no work goes on after it.
@@ -68,7 +68,7 @@ func aSignalThatComesWhileAProgramIsBeingEndedEndsTheWaitToo(place: String) thro
 /// So that a cleanup meets nothing still writing in what it removes.
 @Test func everyProcessOfTheProgramsGroupIsWaitedForBeforeTheCleanup() throws {
   let (end, lines, file) = try signalled(in: "group")
-  #expect(end == .exited(128 + SIGINT))
+  #expect(end == .exited(128 + SIGINT), "\(lines)")
   #expect(file == "late\n")
   #expect(lines.last == "cleaned up")
 }

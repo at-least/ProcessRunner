@@ -5,7 +5,7 @@ import SignalsAtTheStart
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a file
 /// to write for (`readmes-cleanup` a folder, `ignored-by-itself` a signal,
 /// `writes-into-files-and-ends-with-another-status-than-0` what the names of its two files begin with), and cleans up
-/// after. Package.swift says why it is a process of its own.
+/// after. `ignored-from-the-start` takes a signal as its third word. Package.swift says why it is a process of its own.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
 let file = words.dropFirst().first ?? "/dev/null"
@@ -70,8 +70,8 @@ func untilReady() {
   while !FileManager.default.fileExists(atPath: "\(file).ready") { usleep(10_000) }
 }
 
-/// For each place that goes on only once SIGINT was taken: where it is not, the place would wait for it, or end with
-/// nothing said of a signal that never came.
+/// For each place that needs SIGINT, raised here or sent by the program it starts: where it is not taken, the place would
+/// wait for it, as `group` until the bound of its wait, or end with nothing said of a signal that never came.
 func refuseWhereSIGINTIsNotTaken() throws {
   guard signalWasIgnoredWhenTheProcessBegan(SIGINT) == 0 else {
     throw Refused(
@@ -160,6 +160,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
 func work() throws {
   switch place {
   case "in-a-wait", "with-no-report":
+    try refuseWhereSIGINTIsNotTaken()
     try run(
       ["sh", "-c", trapping, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess)
   case "before-a-wait":
@@ -182,7 +183,6 @@ func work() throws {
     try raiseSIGINT()
     _ = try program.wait()
   case "group":
-    // its program and the one that starts would wait for each other until the bound of the wait
     try refuseWhereSIGINTIsNotTaken()
     // a process it leaves behind writes half a second after it
     let late = """
@@ -194,6 +194,7 @@ func work() throws {
       """
     try run(["sh", "-c", late, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
   case "other-group":
+    try refuseWhereSIGINTIsNotTaken()
     // the program ignores the signal, so it still runs as the wait looks at what it started
     let script = """
       trap '' INT
@@ -257,17 +258,20 @@ func work() throws {
     untilReady()
     _ = consume program
   case "as-one-let-go-of-ends":
+    try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess)
     untilReady()
     _ = consume program
     try refuseIfInterrupted()
   case "as-one-past-its-time-ends":
+    try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess)
     untilReady()
     _ = try program.wait(stoppingAfter: 0)
   case "as-one-ends-after-what-it-started":
+    try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: 1)
@@ -364,6 +368,7 @@ func work() throws {
     ).wait()
     print("the cleanup's program ended with \(end)")
   case "twice":
+    try refuseWhereSIGINTIsNotTaken()
     let script = """
       trap '' INT
       echo $$ > "$1"
@@ -393,14 +398,14 @@ func work() throws {
     raise(SIGPIPE)
     print("the cleanup's program ended with \(try program.wait())")
   case "ignored-from-the-start":
-    // this process began with the signal the third word names ignored: the program sends it to this process, then to
+    // this process began with that signal ignored: the program sends it to this process, then to
     // itself, and says so after
     let signal = words.dropFirst(2).first ?? ""
     try run(
       ["sh", "-c", #"kill -$2 $PPID; kill -$2 $$; echo survived > "$1""#, "sh", file, signal],
       output: .ofThisProcess, errors: .ofThisProcess)
   case "ignored-by-itself":
-    // before the first start, which takes signals: the second word names the signal
+    // before the first start, which takes signals
     _ = signal(file == "PIPE" ? SIGPIPE : SIGUSR1, SIG_IGN)
     let (end, _) = try attempt(["sh", "-c", #"kill -$1 $$; echo survived"#, "sh", file])
     print("the program ended with \(end)")
