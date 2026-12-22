@@ -14,8 +14,9 @@ int signalIsIgnoredNow(int signal);
 /// The first number past the system's signals, NSIG.
 int signalNumbersEnd(void);
 
-/// Writes out what this process's standard output and its standard errors hold, and touches no other stream. Here, as
-/// on Linux each of the two is a variable of the C library's that any thread may set, and Swift 6 refuses a use of it.
+/// Writes out what this process's standard output and its standard errors hold, and touches no other stream. It is
+/// in C because on Linux each of the two is a variable of the C library's that any thread may set, and Swift 6 refuses a
+/// use of it.
 void flushStandardOutputAndErrors(void);
 
 #endif

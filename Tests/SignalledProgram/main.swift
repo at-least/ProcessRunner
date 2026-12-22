@@ -4,8 +4,10 @@ import SignalsAtTheStart
 
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a file
 /// to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for `ignored-by-itself`,
-/// its number for `raises-a-signal-it-ignored-itself`, and for `writes-into-files-and-ends-with-another-status-than-0`
-/// what the names of its two files begin with. `ignored-from-the-start` takes a signal as its third word.
+/// its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with for `during-a-start` and
+/// `during-a-start-of-the-cleanup` (`.input` and `.output` follow it) and for
+/// `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). `ignored-from-the-start` takes a
+/// signal as its third word.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// Package.swift says why it is a process of its own.
 let words = CommandLine.arguments.dropFirst()
@@ -446,8 +448,8 @@ func work() throws {
     raise(number)
     _ = try program.wait(stoppingAfter: 5)
   case "ignored-from-the-start":
-    // this process began with that signal ignored: the program sends it to this process, then to
-    // itself, and says so after
+    // this process began with the signal of the third word ignored: the program sends it to this process, then to itself,
+    // and says so after
     let signal = words.dropFirst(2).first ?? ""
     try run(
       ["sh", "-c", #"kill -$2 $PPID; kill -$2 $$; echo survived > "$1""#, "sh", file, signal],

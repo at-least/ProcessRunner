@@ -32,8 +32,8 @@ let package = Package(
     // ignored before its first start, the lock of one of its C streams, its errors made to be held in their buffer, its
     // output and its errors sent to files, its limit of open files lowered, a folder of its own that it runs in.
     // It holds README.md's cleanup, ReadmesCleanup.swift, which a test compares with it and runs after a signal.
-    // It asks SignalsAtTheStart whether the signal a place needs was ignored as it began, and refuses to wait for one
-    // the library then does not take.
+    // It asks SignalsAtTheStart whether the signal a place needs was ignored as it began, which no public name of
+    // ProcessRunner says.
     .executableTarget(
       name: "signalled-program", dependencies: ["ProcessRunner", "SignalsAtTheStart"],
       path: "Tests/SignalledProgram",
