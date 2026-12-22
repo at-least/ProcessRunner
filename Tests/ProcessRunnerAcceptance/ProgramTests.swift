@@ -394,6 +394,28 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
   }
 }
 
+#if os(Linux)
+  /// The system gives a process's name as the bytes it is, which need be no UTF-8.
+  @Test func aProgramGivenUpIsEndedWithAProcessWhoseNameIsNoUTF8() throws {
+    try inFolder { folder in
+      let pidFile = "\(folder)/pid"
+      do {
+        let child =
+          #"setpgrp(0, 0); $0 = "\xff\xfe"; open(F, ">$ARGV[0].part"); print F $$; close F; "#
+          + #"rename("$ARGV[0].part", $ARGV[0]); sleep 1 for 1..60"#
+        let running = try Running(
+          ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile], output: "/dev/null",
+          errors: "/dev/null")
+        waitForFile(pidFile)
+        _ = consume running
+      }
+      let child = try processNamed(in: pidFile)
+      defer { kill(child, SIGKILL) }
+      #expect(try !isRunning(child))
+    }
+  }
+#endif
+
 /// So that a caller that knows how the program is installed there can say it.
 @Test func aRefusalOfAProgramNotOnThePathSaysWhichAndWhereItLooked() throws {
   let path = "/usr/bin:/no-such-folder-of-the-tests"

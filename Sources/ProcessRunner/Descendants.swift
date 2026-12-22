@@ -57,11 +57,12 @@ func processes(startedBy pid: pid_t) -> [(pid: pid_t, group: pid_t)] {
   private func childrenByParent() -> [pid_t: [(pid: pid_t, group: pid_t)]] {
     var children: [pid_t: [(pid: pid_t, group: pid_t)]] = [:]
     for name in (try? FileManager.default.contentsOfDirectory(atPath: "/proc")) ?? [] {
-      // the name of the program, between brackets, may hold a space or a bracket itself
       guard let pid = pid_t(name),
-        let said = try? String(contentsOfFile: "/proc/\(name)/stat", encoding: .utf8),
-        let bracket = said.lastIndex(of: ")")
+        let bytes = try? Data(contentsOf: URL(fileURLWithPath: "/proc/\(name)/stat"))
       else { continue }
+      // the name of the program, between brackets, may hold a space or a bracket itself, and need be no UTF-8
+      let said = String(decoding: bytes, as: UTF8.self)
+      guard let bracket = said.lastIndex(of: ")") else { continue }
       let after = said[said.index(after: bracket)...].split(separator: " ")
       guard after.count > 2, let parent = pid_t(after[1]), let group = pid_t(after[2]) else {
         continue
