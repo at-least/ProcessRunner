@@ -1,12 +1,12 @@
 import Foundation
 
 /// Runs a program to its end, its output this process's, as `Running` starts it and `wait` waits for it; another end
-/// than exit status 0 is refused. The first call takes four signals for this process: see `handleSignals()`.
-/// `afterASignal` says what the start does after a signal: see `AfterASignal`.
+/// than exit status 0 is refused. The first call takes four signals for this process: see `handleSignals()`. After one
+/// of them the start is refused, unless `afterASignal` says that it is the cleanup's: see `AfterASignal`.
 public func run(
   _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
   without left: [String] = [], stoppingAfter seconds: Int = programBound,
-  afterASignal: AfterASignal = .startsAsCleanup
+  afterASignal: AfterASignal = .isRefused
 ) throws {
   let end = try Running(
     words, in: folder, environment: environment, without: left, afterASignal: afterASignal
@@ -17,12 +17,12 @@ public func run(
 }
 
 /// How a program ended, and all it printed, its errors among its output, with no line end after the last. The first
-/// call takes four signals for this process: see `handleSignals()`. `afterASignal` says what the start does
-/// after a signal: see `AfterASignal`.
+/// call takes four signals for this process: see `handleSignals()`. After one of them the start is refused, unless
+/// `afterASignal` says that it is the cleanup's: see `AfterASignal`.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
   without left: [String] = [], stoppingAfter seconds: Int = programBound,
-  afterASignal: AfterASignal = .startsAsCleanup
+  afterASignal: AfterASignal = .isRefused
 ) throws -> (end: End, text: String) {
   try inScratch { scratch in
     let output = "\(scratch)/output"
@@ -36,11 +36,12 @@ public func attempt(
 
 /// What a program printed, its errors apart. Refused where it ended otherwise than with exit status 0, with the last of
 /// its errors, or of its output where it wrote no error. The first call takes four signals for this process: see
-/// `handleSignals()`. `afterASignal` says what the start does after a signal: see `AfterASignal`.
+/// `handleSignals()`. After one of them the start is refused, unless `afterASignal` says that it is the cleanup's: see
+/// `AfterASignal`.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
   without left: [String] = [], stoppingAfter seconds: Int = programBound,
-  afterASignal: AfterASignal = .startsAsCleanup
+  afterASignal: AfterASignal = .isRefused
 ) throws -> String {
   try inScratch { scratch in
     let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")

@@ -30,25 +30,34 @@ func aSignalWasPassedOn() -> Bool {
 /// that comes later is sent to the program whichever is given, and the program's wait throws.
 public enum AfterASignal: Sendable {
   /// The program is started, as the cleanup's: it is sent none of that signal, no wait for it throws for the signal,
-  /// and what it leaves running as it ends by itself is left.
+  /// and what it leaves running as it ends by itself is left. For a start of the cleanup's alone.
   case startsAsCleanup
-  /// The start throws the signal's refusal, as `refuseIfInterrupted()` does, and starts nothing.
+  /// The start throws, and starts nothing: its refusal names the signal, the program that was not started, and
+  /// `afterASignal: .startsAsCleanup`, which a start of the cleanup's is given. A start given no `afterASignal` is
+  /// refused so.
   case isRefused
 }
 
 /// Throws once a signal has asked this process to end: for work that starts no program. Where another thread is still in
 /// the handler of that signal, it holds until `SignalReport`'s `came` has returned and the signal was passed on to the
-/// programs, and then throws. Called by that `came` itself it never returns. A start given `afterASignal: .isRefused`
-/// throws so by itself, with no call of this before it, and so does the wait for a program that was started before the
-/// signal.
+/// programs, and then throws. Called by that `came` itself it never returns. No start and no wait needs a call of this
+/// before it: after the signal a start is refused by itself, unless it is the cleanup's, and the wait for a program that
+/// was started before the signal throws.
 public func refuseIfInterrupted() throws(Refused) {
   if aSignalWasPassedOn() { throw refusalOfTheSignal() }
 }
 
-func refusalOfTheSignal() -> Refused {
+/// With `words` for a start alone: those of the program it did not start, for a cleanup that prints the refusal to say
+/// what it left undone.
+func refusalOfTheSignal(toStart words: [String]? = nil) -> Refused {
   let signal = interruption.load(ordering: .sequentiallyConsistent)
+  let notStarted =
+    words.map {
+      ": \(Running.firstWords(of: $0)) was not started, as after a signal only a start given "
+        + "afterASignal: .startsAsCleanup is made"
+    } ?? ""
   return Refused(
-    "ended by signal \(signal)"
+    "ended by signal \(signal)\(notStarted)"
       + (theProcessesCouldNotBeReadAtTheSignal()
         ? "; what the programs had started in groups of their own may still run, as the system's processes could not be "
           + "read as the signal came (no file was left to open): look for it with ps -eo pid,ppid,pgid,args"
@@ -134,9 +143,9 @@ func tell(of program: EndedProgram) {
 /// ignored, and every other at its default, though this process ignores it.
 ///
 /// The first signal is passed on to the programs that run, and each wait under way ends its program and throws. It ends
-/// this process no more than that: a start after the signal does what its `afterASignal` says, `.startsAsCleanup` where
-/// none is given, and work that starts no program asks `refuseIfInterrupted()`. A second signal kills the programs and
-/// ends this process at once, with its cleanup undone; what they started in groups of their own runs on, and so does a
+/// this process no more than that: a start after the signal is refused, unless its `afterASignal` says that it is the
+/// cleanup's, and work that starts no program asks `refuseIfInterrupted()`. A second signal kills the programs and ends
+/// this process at once, with its cleanup undone; what they started in groups of their own runs on, and so does a
 /// program that another thread is just starting, whose number is not known yet. A SIGPIPE after the first signal does
 /// nothing: each line a cleanup writes after the reader is gone raises one.
 public func handleSignals() { _ = handlersInstalled }

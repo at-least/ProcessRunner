@@ -3,8 +3,8 @@ import ProcessRunner
 import SignalsAtTheStart
 
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a file
-/// to write for, and cleans up after. Most are ended by a signal; the others ignore one or hold a stream of the C
-/// library, each of which is the whole process's, as no test may in the process all tests share.
+/// to write for (`readmes-cleanup` a folder), and cleans up after. Most are ended by a signal; the others ignore one or
+/// hold a stream of the C library, each of which is the whole process's, as no test may in the process all tests share.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
 let file = words.dropFirst().first ?? "/dev/null"
@@ -225,7 +225,8 @@ func work() throws {
   case "let-go-in-the-cleanup":
     handleSignals()
     raise(SIGINT)
-    let program = try Running(["sh", "-c", cleaningUp, "sh", file])
+    let program = try Running(
+      ["sh", "-c", cleaningUp, "sh", file], afterASignal: .startsAsCleanup)
     untilReady()
     _ = consume program
   case "as-one-let-go-of-ends":
@@ -244,37 +245,65 @@ func work() throws {
   case "during-a-start":
     let (input, output) = try interruptDuringTheStartOfAProgramOfTheseFiles()
     _ = try Running(["sleep", "60"], input: input, output: output).wait()
-  case "during-a-start-given-is-refused":
+  case "during-a-start-of-the-cleanup":
     let (input, output) = try interruptDuringTheStartOfAProgramOfTheseFiles()
-    _ = try Running(["sleep", "60"], input: input, output: output, afterASignal: .isRefused).wait()
+    _ = try Running(
+      ["sleep", "60"], input: input, output: output, afterASignal: .startsAsCleanup
+    ).wait()
   case "running-refused-after-a-signal":
     handleSignals()
     raise(SIGTERM)
-    _ = try Running(writing, afterASignal: .isRefused).wait()
+    _ = try Running(writing).wait()
   case "run-refused-after-a-signal":
     handleSignals()
     raise(SIGTERM)
-    try run(writing, afterASignal: .isRefused)
+    try run(writing)
   case "attempt-refused-after-a-signal":
     handleSignals()
     raise(SIGTERM)
-    _ = try attempt(writing, afterASignal: .isRefused)
+    _ = try attempt(writing)
   case "answer-refused-after-a-signal":
     handleSignals()
     raise(SIGTERM)
-    _ = try answer(writing, afterASignal: .isRefused)
+    _ = try answer(writing)
+  case "running-in-the-cleanup":
+    handleSignals()
+    raise(SIGTERM)
+    _ = try Running(writing, afterASignal: .startsAsCleanup).wait()
+  case "run-in-the-cleanup":
+    handleSignals()
+    raise(SIGTERM)
+    try run(writing, afterASignal: .startsAsCleanup)
+  case "attempt-in-the-cleanup":
+    handleSignals()
+    raise(SIGTERM)
+    _ = try attempt(writing, afterASignal: .startsAsCleanup)
+  case "answer-in-the-cleanup":
+    handleSignals()
+    raise(SIGTERM)
+    _ = try answer(writing, afterASignal: .startsAsCleanup)
+  case "many-words-refused-after-a-signal":
+    handleSignals()
+    raise(SIGTERM)
+    try run(["echo"] + (1...13).map(String.init))
+  case "readmes-cleanup":
+    try removing(file) {
+      try run(["mkdir", file])
+      raise(SIGTERM)
+      try run(["touch", "\(file)/written"])
+    }
   case "no-such-program-after-a-signal":
     handleSignals()
     raise(SIGTERM)
-    _ = try Running(["no-such-program"], afterASignal: .isRefused).wait()
+    _ = try Running(["no-such-program"]).wait()
   case "refused-as-the-signal-comes":
     handleSignals()
     try interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
-    _ = try Running(writing, afterASignal: .isRefused).wait()
+    _ = try Running(writing).wait()
   case "refused-as-the-signal-comes-with-no-file-left-to-open":
     try asASignalComesWithNoFileLeftToOpen {
-      _ = try Running(writing, afterASignal: .isRefused).wait()
+      _ = try Running(writing).wait()
     }
   case "asks-as-the-signal-comes-with-no-file-left-to-open":
     try asASignalComesWithNoFileLeftToOpen { try refuseIfInterrupted() }
@@ -287,14 +316,14 @@ func work() throws {
     handleSignals()
     try interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
-    let end = try Running(["sleep", "1"]).wait()
+    let end = try Running(["sleep", "1"], afterASignal: .startsAsCleanup).wait()
     print("the cleanup's program ended with \(end)")
   case "cleanup-leaves-a-program":
     handleSignals()
     raise(SIGTERM)
     let end = try Running(
       ["sh", "-c", #"sleep 60 & echo $! > "$1""#, "sh", file], output: "/dev/null",
-      errors: "/dev/null"
+      errors: "/dev/null", afterASignal: .startsAsCleanup
     ).wait()
     print("the cleanup's program ended with \(end)")
   case "twice":
@@ -321,7 +350,7 @@ func work() throws {
   case "reader-gone-in-the-cleanup":
     handleSignals()
     raise(SIGTERM)
-    let program = try Running(["sleep", "0.3"])
+    let program = try Running(["sleep", "0.3"], afterASignal: .startsAsCleanup)
     raise(SIGPIPE)
     print("the cleanup's program ended with \(try program.wait())")
   case "ignored-from-the-start":
@@ -375,6 +404,6 @@ do {
 } catch {
   print("refused: \(error)")
 }
-// one begun after the signal is let run to its end
-try? run(["echo", "cleaned up"])
+// the cleanup of every place, which most reach after a signal
+try? run(["echo", "cleaned up"], afterASignal: .startsAsCleanup)
 exit(interruptingSignal.map { 128 + $0 } ?? 0)

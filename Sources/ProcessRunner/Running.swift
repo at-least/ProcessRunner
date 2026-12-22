@@ -57,14 +57,14 @@ public struct Running: ~Copyable, Sendable {
   /// program that is to read its file.
   ///
   /// The first start in a process takes SIGINT, SIGTERM, SIGHUP and SIGPIPE from then on, as `handleSignals()` says.
-  /// `afterASignal` says what the start does once one of them has asked this process to end. A start of no words, in no
-  /// such folder or of no such program says that first.
+  /// Once one of them has asked this process to end the start is refused, unless `afterASignal` says that it is the
+  /// cleanup's: see `AfterASignal`. A start of no words, in no such folder or of no such program says that first.
   public init(
     _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
     without left: [String] = [], input: String = "/dev/null", output: String? = nil,
     errors: String? = nil,
     endingWithin grace: Int = Self.secondsToEnd,
-    afterASignal: AfterASignal = .startsAsCleanup
+    afterASignal: AfterASignal = .isRefused
   ) throws {
     guard let first = words.first else {
       throw Refused("no program to start: the words given are empty")
@@ -165,7 +165,9 @@ public struct Running: ~Copyable, Sendable {
     let startedAfterTheSignal = aSignalWasPassedOn()
     // looked for once: a signal that comes after this look is sent to the program by the handler, where the program is
     // in the handler's list by then, and by this start, below, where it is not
-    if startedAfterTheSignal, afterASignal == .isRefused { throw refusalOfTheSignal() }
+    if startedAfterTheSignal, afterASignal == .isRefused {
+      throw refusalOfTheSignal(toStart: words)
+    }
     // held from this thread until the program is in the list the handler passes a signal on to; another thread may
     // take one meanwhile, whose handler looks at the list before the program is in it
     var before = sigset_t()
@@ -209,7 +211,7 @@ public struct Running: ~Copyable, Sendable {
   /// once a signal asks this process to end: when the program, sent that signal too, has ended or is killed, and then
   /// each group of what it started, which is read before the signal is passed on, as that may end the program at once. A
   /// process whose parent had ended by then is not found, nor one started between the two. It does not throw for a
-  /// program started after the signal, as `AfterASignal.startsAsCleanup` says.
+  /// program that the cleanup started after the signal, as `AfterASignal.startsAsCleanup` says.
   public consuming func wait(stoppingAfter seconds: Int = programBound) throws -> End {
     let waited = try wait(upTo: Double(seconds))
     switch consume waited {
@@ -227,9 +229,6 @@ public struct Running: ~Copyable, Sendable {
   /// Waits for its end however long it runs: for a server that is to run until a signal ends this process, and for a
   /// program whose words this process was given, where a bound is for the one who gave them to set. It is never stopped
   /// for its time, so `.stopped` is never its end. Throws as `wait(stoppingAfter:)` does.
-  ///
-  /// Give the start of such a one `afterASignal: .isRefused`: started after the signal without it, the program is the
-  /// cleanup's, and nothing but its own end or a second signal ends this wait.
   public consuming func waitWithNoBound() throws -> End {
     var program = self
     while true {

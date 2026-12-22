@@ -18,6 +18,27 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   #expect(text.contains("git version "), "\(text)")
 }
 
+/// The signal comes in the midst of the work, once the folder is there.
+@Test func theReadmesCleanupIsTheOneThatIsBuiltAndRunsAfterASignal() throws {
+  let cleanup = try String(
+    contentsOf: root.appending(path: "Tests/SignalledProgram/ReadmesCleanup.swift"),
+    encoding: .utf8)
+  let readme = try String(contentsOf: root.appending(path: "README.md"), encoding: .utf8)
+  #expect(
+    readme.contains("```swift\n\(cleanup)```\n"),
+    "README.md's cleanup is not Tests/SignalledProgram/ReadmesCleanup.swift: write that file's text in its place"
+  )
+  try inFolder { folder in
+    let own = "\(folder)/own"
+    let (end, text) = try attempt([
+      try besideTheTests("signalled-program"), "readmes-cleanup", own,
+    ])
+    #expect(end == .exited(128 + SIGTERM), "\(text)")
+    #expect(text.contains("refused: ended by signal 15: touch "), "\(text)")
+    #expect(!FileManager.default.fileExists(atPath: own), "\(text)")
+  }
+}
+
 @Test func theReadmeSaysTheSecondsToEndAndTheSystemsOfTheCode() throws {
   // a line may end between two words
   let readme = try String(contentsOf: root.appending(path: "README.md"), encoding: .utf8)

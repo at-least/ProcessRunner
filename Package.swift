@@ -24,12 +24,13 @@ let package = Package(
     .target(name: "SignalsAtTheStart"),
     // the processes that run, read in the signal handler too, where Swift's runtime may allocate or take a lock
     .target(name: "ProcessTable"),
-    // README.md's example, which a test compares with it
+    // README.md's first example, which a test compares with it
     .executableTarget(
       name: "example", dependencies: ["ProcessRunner"], path: "Tests/Example",
       swiftSettings: strict),
     // a process of its own for what no test may do in the one all tests share: be sent a signal, which would end every
-    // test under way, ignore one, or hold a stream of the C library.
+    // test under way, ignore one, or hold a stream of the C library. It holds README.md's cleanup, ReadmesCleanup.swift,
+    // which a test compares with it and runs after a signal.
     // It asks SignalsAtTheStart whether SIGINT was ignored as it began, and refuses to wait for one the library then
     // does not take.
     .executableTarget(

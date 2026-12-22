@@ -112,7 +112,7 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
 /// It is in no list yet as the handler passes the signal on. SIGTERM is ignored from the start, so the signal alone ends
 /// the program at once: one that was not sent it would be asked by SIGTERM as its wait lets go of it, and killed 10
 /// seconds after.
-@Test(arguments: ["during-a-start", "during-a-start-given-is-refused"])
+@Test(arguments: ["during-a-start", "during-a-start-of-the-cleanup"])
 func aProgramIsSentTheSignalThatComesDuringItsStartWhateverItsStartDoesAfterOne(place: String)
   throws
 {
@@ -130,46 +130,79 @@ func aProgramIsSentTheSignalThatComesDuringItsStartWhateverItsStartDoesAfterOne(
   }
 }
 
-/// The program would write the file; the cleanup's own, whose start says nothing, runs.
+/// The program would write the file. The refusal goes on with what was not started, which
+/// `aRefusedStartNamesTheProgramNotStartedAndWhatACleanupsStartIsGiven` compares.
 @Test(arguments: [
   "running-refused-after-a-signal", "run-refused-after-a-signal", "attempt-refused-after-a-signal",
   "answer-refused-after-a-signal",
 ])
-func aStartThatIsRefusedAfterASignalThrowsAndStartsNothing(place: String) throws {
+func aStartThatSaysNothingThrowsAfterASignalAndStartsNothing(place: String) throws {
   let (end, lines, file) = try signalled(in: place)
   #expect(end == .exited(128 + SIGTERM))
   #expect(file == nil)
+  #expect(lines.count == 4, "\(lines)")
+  #expect(lines.prefix(2) == ["came first", "passed on first"], "\(lines)")
+  #expect(lines.contains { $0.hasPrefix("refused: ended by signal 15: ") }, "\(lines)")
+  #expect(lines.last == "cleaned up", "\(lines)")
+}
+
+/// The program is of more words than a refusal names.
+@Test func aRefusedStartNamesTheProgramNotStartedAndWhatACleanupsStartIsGiven() throws {
+  let (_, lines, _) = try signalled(in: "many-words-refused-after-a-signal")
   #expect(
-    lines == ["came first", "passed on first", "refused: ended by signal 15", "cleaned up"])
+    lines.dropFirst(2) == [
+      "refused: ended by signal 15: echo 1 2 3 4 5 6 7 8 9 10 11 and 2 more words was not started, as after a "
+        + "signal only a start given afterASignal: .startsAsCleanup is made",
+      "cleaned up",
+    ], "\(lines)")
+}
+
+/// The program writes the file.
+@Test(arguments: [
+  "running-in-the-cleanup", "run-in-the-cleanup", "attempt-in-the-cleanup", "answer-in-the-cleanup",
+])
+func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
+  let (end, lines, file) = try signalled(in: place)
+  #expect(end == .exited(128 + SIGTERM))
+  #expect(file == "ran\n")
+  #expect(
+    lines == ["came first", "passed on first", "the work went on", "cleaned up"], "\(lines)")
 }
 
 /// The signal is another thread's, which has not passed it on yet. That thread says that it has only after the start
 /// may go on, so the place of that line among the others is not looked at.
-@Test func aStartThatIsRefusedAfterASignalIsRefusedAsOneIsBeingPassedOn() throws {
+@Test func aStartThatSaysNothingIsRefusedAsASignalIsBeingPassedOn() throws {
   let (end, lines, file) = try signalled(in: "refused-as-the-signal-comes")
   #expect(end == .exited(128 + SIGINT))
   #expect(file == nil)
-  #expect(
-    lines.filter { $0 != "passed on first" } == [
-      "came first", "refused: ended by signal 2", "cleaned up",
-    ], "\(lines)")
+  let others = lines.filter { $0 != "passed on first" }
+  #expect(others.count == 3, "\(lines)")
+  #expect(others.first == "came first", "\(lines)")
+  #expect(others.contains { $0.hasPrefix("refused: ended by signal 2: ") }, "\(lines)")
+  #expect(others.last == "cleaned up", "\(lines)")
 }
 
 #if os(Linux)
   /// The signal is another thread's, which has not read the processes yet: a start, or work that starts no program and
-  /// asks, that throws before it has would not say that they could not be read.
+  /// asks, that throws before it has would not say that they could not be read. A start says first what it did not start.
   @Test(arguments: [
-    "refused-as-the-signal-comes-with-no-file-left-to-open",
-    "asks-as-the-signal-comes-with-no-file-left-to-open",
+    (
+      "refused-as-the-signal-comes-with-no-file-left-to-open",
+      " is made"
+    ),
+    ("asks-as-the-signal-comes-with-no-file-left-to-open", "refused: ended by signal 2"),
   ])
-  func aRefusalAsASignalIsBeingPassedOnSaysThatWhatTheProgramsStartedMayRunOn(place: String) throws
-  {
+  func aRefusalAsASignalIsBeingPassedOnSaysThatWhatTheProgramsStartedMayRunOn(
+    place: String, before: String
+  ) throws {
     let (end, lines, file) = try signalled(in: place)
     #expect(end == .exited(128 + SIGINT))
     #expect(file == nil)
     #expect(
       lines.contains {
-        $0.hasPrefix("refused: ended by signal 2; ") && $0.contains("may still run")
+        $0.hasPrefix("refused: ended by signal 2")
+          && $0.contains(
+            "\(before); what the programs had started in groups of their own may still run")
       }, "\(lines)")
   }
 #endif

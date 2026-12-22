@@ -20,7 +20,7 @@
         },
         {
           "step": "acceptance",
-          "why": "it runs the library as its users do, by its public names alone, and compares README.md's example",
+          "why": "it runs the library as its users do, by its public names alone, and compares README.md's examples",
           "run": ["swift", "test", "--skip-build", "--filter", "ProcessRunnerAcceptance"],
           "stops-after": 600,
           "reads": ["Package.swift", "README.md", "Sources", "Tests"],
