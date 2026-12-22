@@ -2,10 +2,24 @@ import Foundation
 
 /// The process groups, but `pid`'s own, of what `pid` started and what those started, as they run now. `swift test`
 /// starts the process that holds the tests in a group of its own, so a signal to the group of `swift test` leaves it
-/// running.
-func otherGroups(startedBy pid: pid_t) -> Set<pid_t> {
-  Set(
-    processes(startedBy: pid).map(\.group).filter { $0 > 1 && $0 != pid && $0 != getpgrp() })
+/// running. Where `isChosen` is given, those of the processes it is true of and of all these started, but no group that
+/// holds another process of `pid`'s too.
+func otherGroups(startedBy pid: pid_t, where isChosen: (pid_t) -> Bool = { _ in true }) -> Set<
+  pid_t
+> {
+  // the group is read in the same look as the parent: by the number alone it could be that of a process since given it
+  let children = childrenByParent()
+  var chosen: Set<pid_t> = []
+  var left: Set<pid_t> = [pid, getpgrp()]
+  var next = [(pid: pid, isChosen: false)]
+  while let parent = next.popLast() {
+    for child in children[parent.pid] ?? [] {
+      let isChosen = parent.isChosen || isChosen(child.pid)
+      next.append((child.pid, isChosen))
+      if isChosen { chosen.insert(child.group) } else { left.insert(child.group) }
+    }
+  }
+  return chosen.subtracting(left).filter { $0 > 1 }
 }
 
 /// What `pid` started and what those started, as they run now, each with its group, one after what started it. One whose

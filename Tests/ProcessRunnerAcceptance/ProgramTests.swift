@@ -462,6 +462,26 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
   }
 }
 
+/// As where a program between starts `swift test` in a group of its own: it is left to write what it holds.
+@Test func aProcessLeftOutOfThoseToEndFirstWritesWhatItHolds() throws {
+  try inFolder { folder in
+    let output = "\(folder)/output"
+    let ownGroup = #"setpgrp(0, 0); exec(@ARGV)"#
+    let holder =
+      #"x=$(perl -e "$1" sh -c 'echo held; echo $$ > "$1.part"; mv "$1.part" "$1"; exec sleep 60' sh "$2"); echo "$x""#
+    let running = try Running(
+      [
+        "sh", "-c", #"perl -e "$1" sh -c "$2" sh "$1" "$3"; echo last"#, "sh", ownGroup, holder,
+        "\(folder)/pid",
+      ], output: output, endingWithin: 5)
+    waitForFile("\(folder)/pid")
+    let innermost = try processNamed(in: "\(folder)/pid")
+    try running.endAfterWhatItStarted { $0 == innermost }
+    #expect(try String(contentsOfFile: output, encoding: .utf8) == "held\nlast\n")
+    #expect(try !isRunning(innermost))
+  }
+}
+
 /// As `swift test` starts the tests of the next target once those of one have ended.
 @Test func eachThatAProgramStartsAsItIsToEndIsEndedToo() throws {
   try inFolder { folder in

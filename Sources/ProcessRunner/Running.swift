@@ -248,10 +248,16 @@ public struct Running: ~Copyable, Sendable {
   /// let go of is. One that passes on what another prints then writes what it still holds of it, as `swift test` does
   /// with its tests' output, which is lost where the program itself is asked to end first; it runs the tests of one
   /// target after another's. Throws as `wait` does.
-  public consuming func endAfterWhatItStarted() throws {
+  ///
+  /// `isEndedFirst` chooses among the processes by their numbers, each with all it started: where the one that passes on
+  /// what another prints was itself started in a group of its own, by a program between, it is to be left out. One that
+  /// shares its group with a process left out is left too.
+  public consuming func endAfterWhatItStarted(
+    where isEndedFirst: (Int32) -> Bool = { _ in true }
+  ) throws {
     let pid = self.pid
     let grace = self.grace
-    end(otherGroups(startedBy: pid), within: grace)
+    end(otherGroups(startedBy: pid, where: isEndedFirst), within: grace)
     let limit = ContinuousClock.now + .seconds(grace)
     var program = self
     while true {
@@ -260,7 +266,7 @@ public struct Running: ~Copyable, Sendable {
       case .running(let still): program = still
       }
       if ContinuousClock.now > limit { return }
-      end(otherGroups(startedBy: pid), within: grace)
+      end(otherGroups(startedBy: pid, where: isEndedFirst), within: grace)
     }
   }
 
