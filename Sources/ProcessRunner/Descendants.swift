@@ -1,4 +1,6 @@
 import Foundation
+import ProcessTable
+import Synchronization
 
 /// The process groups, but `pid`'s own, of what `pid` started and what those started, as they run now. `swift test`
 /// starts the process that holds the tests in a group of its own, so a signal to the group of `swift test` leaves it
@@ -8,26 +10,29 @@ func otherGroups(startedBy pid: pid_t, where isChosen: (pid_t) -> Bool = { _ in 
   pid_t
 > {
   // the group is read in the same look as the parent: by the number alone it could be that of a process since given it
-  let children = childrenByParent()
+  let children = Dictionary(grouping: processesNow(), by: \.parent)
   var chosen: Set<pid_t> = []
-  var left: Set<pid_t> = [pid, getpgrp()]
+  var spared: Set<pid_t> = [pid, getpgrp()]
   var next = [(pid: pid, isChosen: false)]
   while let parent = next.popLast() {
     for child in children[parent.pid] ?? [] {
       let isChosen = parent.isChosen || isChosen(child.pid)
       next.append((child.pid, isChosen))
-      if isChosen { chosen.insert(child.group) } else { left.insert(child.group) }
+      if isChosen { chosen.insert(child.group) } else { spared.insert(child.group) }
     }
   }
-  return chosen.subtracting(left).filter { $0 > 1 }
+  return chosen.subtracting(spared).filter { $0 > 1 }
 }
 
 /// What `pid` started and what those started, as they run now, each with its group, one after what started it. One whose
 /// parent has ended is no longer found: this is asked before the parent is ended.
-func processes(startedBy pid: pid_t) -> [(pid: pid_t, group: pid_t)] {
-  // the group is read in the same look as the parent: by the number alone it could be that of a process since given it
-  let children = childrenByParent()
-  var found: [(pid: pid_t, group: pid_t)] = []
+func processes(startedBy pid: pid_t) -> [ProcessRow] {
+  processes(startedBy: pid, among: processesNow())
+}
+
+private func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [ProcessRow] {
+  let children = Dictionary(grouping: rows, by: \.parent)
+  var found: [ProcessRow] = []
   var next = children[pid] ?? []
   while !next.isEmpty {
     found += next
@@ -36,39 +41,59 @@ func processes(startedBy pid: pid_t) -> [(pid: pid_t, group: pid_t)] {
   return found
 }
 
-#if canImport(Darwin)
-  private func childrenByParent() -> [pid_t: [(pid: pid_t, group: pid_t)]] {
-    var name = [CTL_KERN, KERN_PROC, KERN_PROC_UID, Int32(bitPattern: getuid())]
-    var size = 0
-    guard unsafe sysctl(&name, u_int(name.count), nil, &size, nil, 0) == 0 else { return [:] }
-    // some may start between the two calls
-    var listed = unsafe [kinfo_proc](
-      repeating: kinfo_proc(), count: size / MemoryLayout<kinfo_proc>.stride + 64)
-    size = unsafe listed.count * MemoryLayout<kinfo_proc>.stride
-    guard unsafe sysctl(&name, u_int(name.count), &listed, &size, nil, 0) == 0 else { return [:] }
-    var children: [pid_t: [(pid: pid_t, group: pid_t)]] = [:]
-    for unsafe process in unsafe listed.prefix(size / MemoryLayout<kinfo_proc>.stride) {
-      unsafe children[process.kp_eproc.e_ppid, default: []].append(
-        (process.kp_proc.p_pid, process.kp_eproc.e_pgid))
-    }
-    return children
+/// The process groups, but `pid`'s own, of what `pid` had started as the first signal came, and of what those started:
+/// the signal may have ended `pid` at once. None where no signal was passed on. `pid` is no program started after the
+/// signal, which may have the number of one that ran then.
+func otherGroupsLeft(by pid: pid_t) -> Set<pid_t> {
+  guard aSignalWasPassedOn() else { return [] }
+  return groupsLeft(by: pid, from: processesAtTheSignal(), to: processesNow())
+    .subtracting([pid, getpgrp()]).filter { $0 > 1 }
+}
+
+func groupsLeft(by pid: pid_t, from before: [ProcessRow], to now: [ProcessRow]) -> Set<pid_t> {
+  let running = Dictionary(now.map { ($0.pid, $0) }) { first, _ in first }
+  let stillThere = processes(startedBy: pid, among: before).compactMap { row in
+    // a number is given again once its process has ended
+    running[row.pid].flatMap { $0.started == row.started ? $0 : nil }
   }
-#else
-  private func childrenByParent() -> [pid_t: [(pid: pid_t, group: pid_t)]] {
-    var children: [pid_t: [(pid: pid_t, group: pid_t)]] = [:]
-    for name in (try? FileManager.default.contentsOfDirectory(atPath: "/proc")) ?? [] {
-      guard let pid = pid_t(name),
-        let bytes = try? Data(contentsOf: URL(fileURLWithPath: "/proc/\(name)/stat")),
-        // the name of the program, between brackets, is any bytes: a space, a bracket, no UTF-8, or a character that is
-        // one with the bracket after it
-        let bracket = bytes.lastIndex(of: UInt8(ascii: ")"))
-      else { continue }
-      let after = String(decoding: bytes[(bracket + 1)...], as: UTF8.self).split(separator: " ")
-      guard after.count > 2, let parent = pid_t(after[1]), let group = pid_t(after[2]) else {
-        continue
-      }
-      children[parent, default: []].append((pid, group))
-    }
-    return children
-  }
-#endif
+  let all = stillThere + stillThere.flatMap { processes(startedBy: $0.pid, among: now) }
+  return Set(all.map(\.group))
+}
+
+/// More processes than a machine runs, as one past them is not found: the memory is the system's to give as it is
+/// written to.
+private let rowsOfATable = 1 << 18
+
+private func processesNow() -> [ProcessRow] {
+  let rows = UnsafeMutablePointer<ProcessRow>.allocate(capacity: rowsOfATable)
+  defer { unsafe rows.deallocate() }
+  let read = unsafe readProcessTable(rows, Int32(rowsOfATable))
+  return unsafe Array(UnsafeBufferPointer(start: rows, count: max(Int(read), 0)))
+}
+
+/// Made once and written once, by the handler of the first signal, which may not allocate.
+private nonisolated(unsafe) let rowsAtTheSignal: UnsafeMutablePointer<ProcessRow> =
+  .allocate(capacity: rowsOfATable)
+/// Below 0 where they could not be read.
+private let countAtTheSignal = Atomic<Int>(0)
+
+/// Then what the programs had started is known no more where the signal ended them at once.
+func theProcessesCouldNotBeReadAtTheSignal() -> Bool {
+  countAtTheSignal.load(ordering: .sequentiallyConsistent) < 0
+}
+
+func makeRoomForTheProcessesAtTheSignal() {
+  _ = unsafe rowsAtTheSignal
+  _ = countAtTheSignal.load(ordering: .sequentiallyConsistent)
+}
+
+/// From the handler of the first signal, before it is passed on.
+func readTheProcessesAtTheSignal() {
+  let read = unsafe readProcessTable(rowsAtTheSignal, Int32(rowsOfATable))
+  countAtTheSignal.store(Int(read), ordering: .sequentiallyConsistent)
+}
+
+private func processesAtTheSignal() -> [ProcessRow] {
+  let read = countAtTheSignal.load(ordering: .sequentiallyConsistent)
+  return unsafe Array(UnsafeBufferPointer(start: rowsAtTheSignal, count: max(read, 0)))
+}

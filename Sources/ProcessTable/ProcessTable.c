@@ -1,0 +1,114 @@
+#if defined(__linux__)
+#define _GNU_SOURCE
+#endif
+
+#include "ProcessTable.h"
+
+#if defined(__APPLE__)
+
+#include <libproc.h>
+#include <unistd.h>
+
+// proc_listpids and proc_pidinfo are each one system call (proc_info) and hold no lock.
+int readProcessTable(struct ProcessRow *rows, int room) {
+  // the numbers alone come first, into the same memory: a row is longer than a number, so from the last to the first
+  // each is read before a row is written over it
+  int *numbers = (int *)rows;
+  int listed = proc_listpids(PROC_UID_ONLY, geteuid(), numbers, room * (int)sizeof(int)) / (int)sizeof(int);
+  if (listed <= 0) return -1;
+  for (int i = listed - 1; i >= 0; i--) {
+    struct proc_bsdinfo info;
+    int pid = numbers[i];
+    struct ProcessRow row = {0};
+    // 1 for one that has ended and is not yet waited for too; one gone since is a row of 0, left out below
+    if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 1, &info, sizeof info) == sizeof info) {
+      row.pid = pid;
+      row.parent = (int)info.pbi_ppid;
+      row.group = (int)info.pbi_pgid;
+      row.started = info.pbi_start_tvsec * 1000000 + info.pbi_start_tvusec;
+    }
+    rows[i] = row;
+  }
+  int written = 0;
+  for (int i = 0; i < listed; i++) {
+    if (rows[i].pid != 0) rows[written++] = rows[i];
+  }
+  return written;
+}
+
+#else
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <string.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+// The system calls themselves here and below: opendir allocates, readdir takes a lock, and glibc's open, read and close
+// end a thread that is to be cancelled, in the midst of a handler too.
+static int openToRead(int folder, const char *path, int flags) {
+  return (int)syscall(SYS_openat, folder, path, O_RDONLY | O_CLOEXEC | flags);
+}
+
+static int isDigit(char c) { return c >= '0' && c <= '9'; }
+
+// The number that begins at `*at`, which is left behind it.
+static unsigned long long number(const char **at) {
+  unsigned long long value = 0;
+  for (; isDigit(**at); (*at)++) value = value * 10 + (unsigned long long)(**at - '0');
+  return value;
+}
+
+// Reads /proc/<pid>/stat: "<pid> (<name>) <state> <parent> <group> ...", the start its 22nd field.
+static int readRow(int proc, const char *pid, struct ProcessRow *row) {
+  char path[32], text[1024];
+  size_t length = strlen(pid);
+  if (length > sizeof path - sizeof "/stat") return 0;
+  memcpy(path, pid, length);
+  memcpy(path + length, "/stat", sizeof "/stat");
+  int file = openToRead(proc, path, 0);
+  if (file == -1) return 0;
+  long size = syscall(SYS_read, file, text, sizeof text - 1);
+  syscall(SYS_close, file);
+  if (size <= 0) return 0;
+  text[size] = 0;
+  // the name is any bytes, a bracket and a space too, so it ends at the last bracket
+  const char *at = NULL;
+  for (const char *c = text; c < text + size; c++) {
+    if (*c == ')') at = c;
+  }
+  if (at == NULL) return 0;
+  row->pid = (int)number(&pid);
+  int field = 2;
+  while (*at != 0) {
+    if (*at++ != ' ') continue;
+    field++;
+    if (field == 4) row->parent = (int)number(&at);
+    if (field == 5) row->group = (int)number(&at);
+    if (field == 22) {
+      row->started = number(&at);
+      return 1;
+    }
+  }
+  return 0;
+}
+
+int readProcessTable(struct ProcessRow *rows, int room) {
+  int proc = openToRead(AT_FDCWD, "/proc", O_DIRECTORY);
+  if (proc == -1) return -1;
+  int written = 0;
+  _Alignas(struct dirent64) char entries[4096];
+  long size;
+  while (written < room && (size = syscall(SYS_getdents64, proc, entries, sizeof entries)) > 0) {
+    for (long at = 0; at < size && written < room;) {
+      const struct dirent64 *entry = (const struct dirent64 *)(entries + at);
+      if (isDigit(entry->d_name[0]) && readRow(proc, entry->d_name, &rows[written])) written++;
+      at += entry->d_reclen;
+    }
+  }
+  syscall(SYS_close, proc);
+  // this process is one at least, so with none written no file of theirs could be opened
+  return written == 0 ? -1 : written;
+}
+
+#endif

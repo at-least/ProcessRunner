@@ -31,7 +31,13 @@ public func refuseIfInterrupted() throws(Refused) {
 }
 
 func refusalOfTheSignal() -> Refused {
-  Refused("ended by signal \(interruption.load(ordering: .sequentiallyConsistent))")
+  let signal = interruption.load(ordering: .sequentiallyConsistent)
+  return Refused(
+    "ended by signal \(signal)"
+      + (theProcessesCouldNotBeReadAtTheSignal()
+        ? "; what the programs had started in groups of their own may still run, as the system's processes could not be "
+          + "read as the signal came (no file was left to open): look for it with ps -eo pid,ppid,pgid,args"
+        : ""))
 }
 
 /// SIGPIPE too, as a process whose reader is gone ends with its cleanup done.
@@ -132,6 +138,7 @@ let signalsNotIgnoredWhenThisProcessBegan: sigset_t = {
 private let handlersInstalled: Void = {
   // each made here, as making one in the handler would allocate or wait for the thread that makes it
   makeProgramSlots()
+  makeRoomForTheProcessesAtTheSignal()
   _ = isInterrupted
   _ = interruptionIsPassedOn.load(ordering: .sequentiallyConsistent)
   _ = unsafe reportNow()
@@ -149,6 +156,8 @@ private let handlersInstalled: Void = {
       let report = unsafe reportNow()
       unsafe report?.pointee.came(signal, isFirst, info)
       if isFirst {
+        // a program may end at once at the signal, and nothing names what it had started then
+        readTheProcessesAtTheSignal()
         signalProgramsOnce(signal)
         interruptionIsPassedOn.store(true, ordering: .sequentiallyConsistent)
         unsafe report?.pointee.passedOn(signal, true)

@@ -45,6 +45,12 @@ let cleaningUp = """
   while :; do sleep 0.05; done
   """
 
+#if canImport(Darwin)
+  let filesALimitIsOf = RLIMIT_NOFILE
+#else
+  let filesALimitIsOf = __rlimit_resource_t(RLIMIT_NOFILE.rawValue)
+#endif
+
 func untilReady() {
   while !FileManager.default.fileExists(atPath: "\(file).ready") { usleep(10_000) }
 }
@@ -109,6 +115,45 @@ func work() throws {
     _ = try Running(
       ["sh", "-c", script, "sh", file], output: "/dev/null", errors: "/dev/null", endingWithin: 1
     ).wait()
+  case "other-group-of-one-that-ends-at-once":
+    let script = """
+      perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
+        exec("sleep", "60")' "$1" &
+      while [ ! -e "$1" ]; do sleep 0.01; done
+      : > "$1.ready"
+      wait
+      """
+    let program = try Running(
+      ["sh", "-c", script, "sh", file], output: "/dev/null", errors: "/dev/null", endingWithin: 1)
+    untilReady()
+    let pid = id_t(program.processes()[0])
+    raise(SIGINT)
+    // the wait begins once the program has ended, which is not waited for yet
+    var end = unsafe siginfo_t()
+    guard unsafe waitid(P_PID, pid, &end, WEXITED | WNOWAIT) == 0 else {
+      throw Refused("cannot wait for \(pid): \(errno)")
+    }
+    _ = try program.wait()
+  case "waited-for-elsewhere":
+    let program = try Running(["sleep", "60"])
+    let pid = program.processes()[0]
+    raise(SIGINT)
+    // as a process that waits for every child of its own does
+    guard waitpid(pid, nil, 0) == pid else {
+      throw Refused("cannot wait for \(pid): \(errno)")
+    }
+    _ = try program.wait()
+  case "no-file-left-to-open":
+    let program = try Running(["sleep", "60"])
+    var files = rlimit()
+    unsafe getrlimit(filesALimitIsOf, &files)
+    let before = files.rlim_cur
+    files.rlim_cur = 0
+    unsafe setrlimit(filesALimitIsOf, &files)
+    raise(SIGINT)
+    files.rlim_cur = before
+    unsafe setrlimit(filesALimitIsOf, &files)
+    _ = try program.wait()
   case "let-go-after-the-signal":
     let program = try Running(["sh", "-c", cleaningUp, "sh", file])
     untilReady()

@@ -74,16 +74,40 @@ func aSignalThatComesWhileAProgramIsBeingEndedEndsTheWaitToo(place: String) thro
 }
 
 /// `swift test` starts the process that holds its tests in a group of its own, which the signal passed on does not reach.
-@Test func aSignalEndsWhatTheProgramStartedInAnotherGroup() throws {
+/// A program that has ended by then is no longer named as the parent of what it started.
+@Test(arguments: ["other-group", "other-group-of-one-that-ends-at-once"])
+func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    let (end, text) = try attempt([try besideTheTests("signalled-program"), "other-group", pid])
+    let (end, text) = try attempt([try besideTheTests("signalled-program"), place, pid])
     #expect(end == .exited(128 + SIGINT), "\(text)")
     let started = try processNamed(in: pid)
     defer { kill(started, SIGKILL) }
     #expect(try !isRunning(started))
   }
 }
+
+/// The end that is no longer to be had is the signal's all the same.
+@Test func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal() throws {
+  let (end, lines, _) = try signalled(in: "waited-for-elsewhere")
+  #expect(end == .exited(128 + SIGINT))
+  #expect(
+    lines.dropFirst(2) == [
+      "ended sleep 60, killed false, still runs false", "refused: ended by signal 2", "cleaned up",
+    ], "\(lines)")
+}
+
+#if os(Linux)
+  /// The processes that run are files there, and what a program started is then not known.
+  @Test func aSignalThatComesWithNoFileLeftToOpenSaysThatWhatTheProgramsStartedMayRunOn() throws {
+    let (end, lines, _) = try signalled(in: "no-file-left-to-open")
+    #expect(end == .exited(128 + SIGINT))
+    #expect(
+      lines.contains {
+        $0.hasPrefix("refused: ended by signal 2; ") && $0.contains("may still run")
+      }, "\(lines)")
+  }
+#endif
 
 /// It is in no list yet as the handler passes the signal on.
 @Test func aSignalDuringTheStartOfAProgramReachesItToo() throws {

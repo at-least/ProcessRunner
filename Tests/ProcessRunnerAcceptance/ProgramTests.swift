@@ -139,6 +139,35 @@ private func end(of waited: consuming Waited) -> End? {
   }
 }
 
+/// One that has ended is a process of its parent's until that waits for it, and alone names the group it led.
+@Test func aProgramGivenUpIsEndedWithAGroupWhoseLeaderHasEnded() throws {
+  try inFolder { folder in
+    let (leaderFile, leftFile) = ("\(folder)/leader", "\(folder)/left")
+    do {
+      let program = #"""
+        if (!fork) {
+          setpgrp(0, 0);
+          my $left = fork;
+          if (!$left) { exec("sleep", "60") }
+          open(F, ">$ARGV[1]"); print F $left; close F;
+          open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
+          exit 0;
+        }
+        sleep 60 while 1;
+        """#
+      let running = try Running(
+        ["perl", "-e", program, leaderFile, leftFile], output: "/dev/null", errors: "/dev/null")
+      while !FileManager.default.fileExists(atPath: leaderFile) { usleep(10_000) }
+      let leader = try String(contentsOfFile: leaderFile, encoding: .utf8)
+      while try !answer(["ps", "-o", "stat=", "-p", leader]).hasPrefix("Z") { usleep(10_000) }
+      _ = consume running
+    }
+    let left = try #require(pid_t(String(contentsOfFile: leftFile, encoding: .utf8)))
+    defer { kill(left, SIGKILL) }
+    #expect(try !isRunning(left))
+  }
+}
+
 @Test func aProgramIsFoundOnThePathItIsGiven() throws {
   try inFolder { folder in
     // written by another process: a file this one wrote can be held open by a program another test starts, and is

@@ -11,5 +11,5 @@
 
 ## On macOS
 
-What the mini alone can do: the macOS branches of the code (`#if canImport(Darwin)`) built and tested, by
-`onegate test --all` in its checkout.
+What the mini alone can do: the macOS branches of the code (`#if canImport(Darwin)`, in C `#if defined(__APPLE__)`)
+built and tested, by `onegate test --all` in its checkout.

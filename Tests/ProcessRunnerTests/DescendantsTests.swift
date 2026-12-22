@@ -1,4 +1,6 @@
 import Foundation
+import ProcessTable
+import Synchronization
 import Testing
 
 @testable import ProcessRunner
@@ -20,3 +22,47 @@ import Testing
   #expect(otherGroups(startedBy: program, where: { $0 == leader }) == [leader])
   #expect(otherGroups(startedBy: program, where: { $0 == beside }) == [])
 }
+
+/// Of a program 10 that a signal ended at once: what it had started has another parent since, and a number whose process
+/// has ended since may be a stranger's.
+@Test func whatAnEndedProgramHadStartedIsKnownByItsNumberAndItsStart() {
+  let before = [
+    ProcessRow(pid: 10, parent: 1, group: 10, started: 1),
+    ProcessRow(pid: 11, parent: 10, group: 10, started: 2),
+    ProcessRow(pid: 12, parent: 11, group: 12, started: 3),
+    ProcessRow(pid: 13, parent: 10, group: 13, started: 4),
+    ProcessRow(pid: 14, parent: 1, group: 14, started: 5),
+  ]
+  let now = [
+    ProcessRow(pid: 12, parent: 1, group: 12, started: 3),
+    // it leads a group of its own, begun after the signal
+    ProcessRow(pid: 15, parent: 12, group: 15, started: 6),
+    ProcessRow(pid: 13, parent: 2, group: 13, started: 7),
+    ProcessRow(pid: 14, parent: 1, group: 14, started: 5),
+  ]
+  #expect(groupsLeft(by: 10, from: before, to: now) == [12, 15])
+}
+
+#if os(Linux)
+  /// glibc ends a thread that is to be cancelled as it opens or reads a file, in a signal's handler too, and every wait of
+  /// the process would then wait for good for the signal to be passed on.
+  @Test func theProcessesAreReadOnAThreadThatIsToBeCancelled() {
+    var thread = pthread_t()
+    let status = unsafe pthread_create(
+      &thread, nil,
+      { _ in
+        pthread_cancel(pthread_self())
+        let rows = UnsafeMutablePointer<ProcessRow>.allocate(capacity: 16)
+        rowsReadToBeCancelled.store(
+          Int(unsafe readProcessTable(rows, 16)), ordering: .sequentiallyConsistent)
+        pthread_setcancelstate(Int32(PTHREAD_CANCEL_DISABLE), nil)
+        unsafe rows.deallocate()
+        return nil
+      }, nil)
+    #expect(status == 0)
+    pthread_join(thread, nil)
+    #expect(rowsReadToBeCancelled.load(ordering: .sequentiallyConsistent) > 0)
+  }
+
+  private let rowsReadToBeCancelled = Atomic<Int>(0)
+#endif

@@ -20,5 +20,5 @@ import Testing
 
 @Test func aWaitTheSystemRefusesIsNoEnd() {
   // this process's own pid is no child of it
-  #expect(throws: Refused.self) { try Running.ended(getpid(), options: 0) }
+  #expect(throws: Refused.self) { try Running.hasEnded(getpid()) }
 }

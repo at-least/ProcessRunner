@@ -1,4 +1,5 @@
 import Foundation
+import ProcessTable
 import Synchronization
 
 /// The seconds a program runs before it is taken as hung, unless its caller gives its own: one that waits for a lock
@@ -33,9 +34,9 @@ public struct Running: ~Copyable, Sendable {
   }
 
   deinit {
-    let others = otherGroups(startedBy: pid)
+    let others = otherGroupsItStarted()
     signalOnce(SIGTERM, to: pid)
-    endGroup(of: pid, reaped: false, within: grace)
+    endGroup(of: pid, within: grace)
     end(others, within: grace)
   }
 
@@ -191,8 +192,8 @@ public struct Running: ~Copyable, Sendable {
 
   /// Waits for its end. One that runs past `seconds` is ended as one let go of is, and `.stopped` is its end. Throws
   /// once a signal asks this process to end, when the program, sent that signal too, has ended or is killed, and then
-  /// each group of what it started. A program that the signal ends at once, before the wait looks at what it started,
-  /// leaves the groups of their own running: the system names no process by a parent that has ended.
+  /// each group of what it started, which is read before the signal is passed on, as that may end the program at once. A
+  /// process whose parent had ended by then is not found, nor one started between the two.
   public consuming func wait(stoppingAfter seconds: Int = programBound) throws -> End {
     let waited = try wait(upTo: Double(seconds))
     switch consume waited {
@@ -214,36 +215,30 @@ public struct Running: ~Copyable, Sendable {
   /// does.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
-    let grace = self.grace
     let startedAfterTheSignal = self.startedAfterTheSignal
     let limit = ContinuousClock.now + .seconds(seconds)
     // short at first, as most programs (git, a version) end in a few milliseconds
     var pause: useconds_t = 1_000
     while true {
-      // a poll sees no EINTR: a signal is looked for
+      let hasEnded = Result { try Self.hasEnded(pid) }
+      // looked for after the program's end, which is the signal's then, also where it was waited for elsewhere
       if !startedAfterTheSignal, aSignalWasPassedOn() {
         _ = consume self
         throw refusalOfTheSignal()
       }
-      let end: End?
-      do {
-        end = try Self.ended(pid, options: WNOHANG)
-      } catch {
+      switch hasEnded {
+      case .success(false): break
+      case .success(true):
+        discard self
+        // before its number is free to be given to another process
+        forget(pid)
+        return .ended(try Self.takeTheEnd(of: pid))
+      case .failure(let error):
         // a refused wait is of no child of this process, none to end; its number may be given to another's, which a
         // signal passed on would reach
         discard self
         forget(pid)
         throw error
-      }
-      if let end {
-        discard self
-        // a signal that came since it was looked for ends the group too, so the cleanup after finds no process writing
-        if !startedAfterTheSignal, aSignalWasPassedOn() {
-          endGroup(of: pid, reaped: true, within: grace)
-          throw refusalOfTheSignal()
-        }
-        forget(pid)
-        return .ended(end)
       }
       // polled once more after the time, so a program that ended within it is not given back
       if ContinuousClock.now > limit { return .running(self) }
@@ -292,32 +287,43 @@ public struct Running: ~Copyable, Sendable {
   public consuming func killAlone() {
     let pid = self.pid
     let grace = self.grace
+    let others = otherGroupsItStarted()
     discard self
-    let others = otherGroups(startedBy: pid)
     kill(pid, SIGKILL)
-    endGroup(of: pid, reaped: false, within: grace)
+    endGroup(of: pid, within: grace)
     end(others, within: grace)
   }
 
-  static func ended(_ pid: pid_t, options: Int32) throws -> End? {
-    var raw: Int32 = 0
-    let waited = unsafe waitpid(pid, &raw, options)
-    if waited == -1 {
-      guard errno == EINTR else {
-        throw Refused(
-          unsafe "cannot wait for the program \(pid): \(String(cString: strerror(errno)))")
-      }
-      return nil
+  private borrowing func otherGroupsItStarted() -> Set<pid_t> {
+    otherGroups(startedBy: pid).union(startedAfterTheSignal ? [] : otherGroupsLeft(by: pid))
+  }
+
+  /// Its number stays its own, as it is not waited for by this.
+  static func hasEnded(_ pid: pid_t) throws -> Bool {
+    // left at 0 where it still runs
+    var ended = unsafe siginfo_t()
+    guard unsafe waitid(P_PID, id_t(pid), &ended, WEXITED | WNOHANG | WNOWAIT) == 0 else {
+      throw refusalOfTheWait(for: pid)
     }
-    guard waited == pid else { return nil }
+    return unsafe ended.si_signo == SIGCHLD
+  }
+
+  /// Of one that has ended, whose number the system may give again from now on.
+  private static func takeTheEnd(of pid: pid_t) throws -> End {
+    var raw: Int32 = 0
+    guard unsafe waitpid(pid, &raw, 0) == pid else { throw refusalOfTheWait(for: pid) }
     let signal = raw & 0x7f
     return signal == 0 ? .exited((raw >> 8) & 0xff) : .signaled(signal)
+  }
+
+  private static func refusalOfTheWait(for pid: pid_t) -> Refused {
+    Refused(unsafe "cannot wait for the program \(pid): \(String(cString: strerror(errno)))")
   }
 }
 
 /// So that the cleanup after a signal finds no process still writing in what it removes.
-private func endGroup(of pid: pid_t, reaped: Bool, within seconds: Int) {
-  var reaped = reaped
+private func endGroup(of pid: pid_t, within seconds: Int) {
+  var reaped = false
   var limit = ContinuousClock.now + .seconds(seconds)
   var killed = false
   var stillRuns = false
