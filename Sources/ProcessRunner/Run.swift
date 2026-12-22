@@ -5,12 +5,12 @@ import Foundation
 /// `handleSignals()`. After one of them the start is refused, unless `afterASignal` says that it is the cleanup's: see
 /// `AfterASignal`.
 public func run(
-  _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
-  without left: [String] = [], output: OutputDestination, errors: OutputDestination,
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  output: OutputDestination, errors: OutputDestination,
   stoppingAfter seconds: Int = programBound, afterASignal: AfterASignal = .isRefused
 ) throws {
   let end = try Running(
-    words, in: folder, environment: environment, without: left, output: output, errors: errors,
+    words, in: folder, environment: environment, output: output, errors: errors,
     afterASignal: afterASignal
   ).wait(stoppingAfter: seconds)
   guard end == .exited(0) else {
@@ -22,14 +22,14 @@ public func run(
 /// call takes four signals for this process: see `handleSignals()`. After one of them the start is refused, unless
 /// `afterASignal` says that it is the cleanup's: see `AfterASignal`.
 public func attempt(
-  _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
-  without left: [String] = [], stoppingAfter seconds: Int = programBound,
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  stoppingAfter seconds: Int = programBound,
   afterASignal: AfterASignal = .isRefused
 ) throws -> (end: End, text: String) {
   try inScratch { scratch in
     let output = "\(scratch)/output"
     let end = try Running(
-      words, in: folder, environment: environment, without: left, output: .file(output),
+      words, in: folder, environment: environment, output: .file(output),
       errors: .file(output), afterASignal: afterASignal
     ).wait(stoppingAfter: seconds)
     return (end, try trimmedText(ofFile: output))
@@ -41,14 +41,14 @@ public func attempt(
 /// `handleSignals()`. After one of them the start is refused, unless `afterASignal` says that it is the cleanup's: see
 /// `AfterASignal`.
 public func answer(
-  _ words: [String], in folder: String? = nil, environment: [String: String] = [:],
-  without left: [String] = [], stoppingAfter seconds: Int = programBound,
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  stoppingAfter seconds: Int = programBound,
   afterASignal: AfterASignal = .isRefused
 ) throws -> String {
   try inScratch { scratch in
     let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
     let end = try Running(
-      words, in: folder, environment: environment, without: left, output: .file(output),
+      words, in: folder, environment: environment, output: .file(output),
       errors: .file(errors), afterASignal: afterASignal
     ).wait(stoppingAfter: seconds)
     guard end == .exited(0) else {

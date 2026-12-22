@@ -18,7 +18,10 @@ private func end(of waited: consuming Waited) -> End? {
   }
   #expect(throws: Refused.self) { _ = try answer(["sh", "-c", "echo half; exit 3"]) }
   try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
-  #expect(try answer(["sh", "-c", "echo a; echo \"$B\""], environment: ["B": "b"]) == "a\nb")
+  #expect(
+    try answer(
+      ["sh", "-c", "echo a; echo \"$B\""], environment: .ofThisProcess(adding: ["B": "b"]))
+      == "a\nb")
 }
 
 @Test func aProgramsEndAndBothItsOutputsAreAnswered() throws {
@@ -263,19 +266,23 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
         "\(folder)/only-here",
       ], output: .ofThisProcess, errors: .ofThisProcess)
     let path = "\(folder):\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
-    let printed = try answer(["only-here"], environment: ["PATH": path])
+    let printed = try answer(["only-here"], environment: .ofThisProcess(adding: ["PATH": path]))
     #expect(printed == "found")
     #expect {
       try run(
-        ["only-here"], environment: ["PATH": "/usr/bin:/bin"], output: .ofThisProcess,
+        ["only-here"], environment: .ofThisProcess(adding: ["PATH": "/usr/bin:/bin"]),
+        output: .ofThisProcess,
         errors: .ofThisProcess)
     } throws: {
       "\($0)".hasPrefix(
         "cannot start only-here: no folder of the PATH holds only-here (/usr/bin:/bin): install it, or add its "
           + "folder to the PATH")
     }
+    #expect(try answer(["only-here"], environment: .only(["PATH": folder])) == "found")
     #expect(
-      try answer(["only-here"], in: folder, environment: ["PATH": ".:/usr/bin:/bin"]) == "found")
+      try answer(
+        ["only-here"], in: folder, environment: .ofThisProcess(adding: ["PATH": ".:/usr/bin:/bin"]))
+        == "found")
   }
 }
 
@@ -320,7 +327,9 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
     try FileManager.default.createDirectory(
       atPath: "\(folder)/first/true", withIntermediateDirectories: true)
     let path = "\(folder)/first:\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
-    try run(["true"], environment: ["PATH": path], output: .ofThisProcess, errors: .ofThisProcess)
+    try run(
+      ["true"], environment: .ofThisProcess(adding: ["PATH": path]), output: .ofThisProcess,
+      errors: .ofThisProcess)
   }
 }
 
@@ -354,7 +363,9 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
       ["sh", "-c", #"mkdir "$1"; echo 'exit 3' > "$1/true""#, "sh", "\(folder)/first"],
       output: .ofThisProcess, errors: .ofThisProcess)
     let path = "\(folder)/first:\(ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")"
-    try run(["true"], environment: ["PATH": path], output: .ofThisProcess, errors: .ofThisProcess)
+    try run(
+      ["true"], environment: .ofThisProcess(adding: ["PATH": path]), output: .ofThisProcess,
+      errors: .ofThisProcess)
   }
 }
 
@@ -499,8 +510,11 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 @Test func aProgramHasThisProcessesEnvironmentAndWhatIsGivenOverIt() throws {
   let words = ["sh", "-c", #"echo "$HOME $A""#]
   let home = ProcessInfo.processInfo.environment["HOME"] ?? ""
-  #expect(try answer(words, environment: ["A": "1"]) == "\(home) 1")
-  #expect(try answer(words, environment: ["A": "1", "HOME": "/none"]) == "/none 1")
+  #expect(try answer(["sh", "-c", #"echo "$HOME""#]) == home)
+  #expect(try answer(words, environment: .ofThisProcess(adding: ["A": "1"])) == "\(home) 1")
+  #expect(
+    try answer(words, environment: .ofThisProcess(adding: ["A": "1", "HOME": "/none"])) == "/none 1"
+  )
 }
 
 #if os(Linux)
@@ -575,7 +589,9 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
   let words = ["no-such-program-of-the-tests"]
   for refused in [
     #expect(throws: Refused.self) {
-      try run(words, environment: ["PATH": path], output: .ofThisProcess, errors: .ofThisProcess)
+      try run(
+        words, environment: .ofThisProcess(adding: ["PATH": path]), output: .ofThisProcess,
+        errors: .ofThisProcess)
     },
     #expect(throws: Refused.self) { try programOnPath(words[0], path: path) },
   ] {
@@ -588,11 +604,13 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
   #expect(failed?.notOnThePath == nil)
 }
 
-@Test func aProgramStartedWithNoPathIsLookedForInTheSystemsFolders() throws {
-  try run(["true"], without: ["PATH"], output: .ofThisProcess, errors: .ofThisProcess)
+@Test(arguments: [ProgramEnvironment.ofThisProcess(leavingOut: ["PATH"]), .only([:])])
+func aProgramStartedWithNoPathIsLookedForInTheSystemsFolders(environment: ProgramEnvironment) throws
+{
+  try run(["true"], environment: environment, output: .ofThisProcess, errors: .ofThisProcess)
   let refused = #expect(throws: Refused.self) {
     try run(
-      ["no-such-program-of-the-tests"], without: ["PATH"], output: .ofThisProcess,
+      ["no-such-program-of-the-tests"], environment: environment, output: .ofThisProcess,
       errors: .ofThisProcess)
   }
   #expect(refused?.notOnThePath?.path == "/usr/bin:/bin")
@@ -600,7 +618,19 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
 
 @Test func aProgramIsNotGivenTheVariablesLeftOut() throws {
   let words = ["sh", "-c", #"echo "${HOME:-none} ${A:-none}""#]
-  #expect(try answer(words, environment: ["A": "1"], without: ["HOME", "A"]) == "none none")
+  #expect(
+    try answer(words, environment: .ofThisProcess(adding: ["A": "1"], leavingOut: ["HOME", "A"]))
+      == "none none")
+}
+
+/// `env` is started with no shell between, which would add variables of its own.
+@Test(arguments: [[:], ["A": "1", "PATH": "/usr/bin"]])
+func aProgramGivenOnlySomeVariablesHasThoseAndNoOther(variables: [String: String]) throws {
+  let printed = try answer(["env"], environment: .only(variables))
+  let lines = printed.split(separator: "\n").map(String.init).sorted()
+  // told by its count alone, as what this process's own environment holds may be keys
+  let isWhatWasGiven = lines == variables.map { "\($0)=\($1)" }.sorted()
+  #expect(isWhatWasGiven, "env printed \(lines.count) lines for \(variables.count) variables")
 }
 
 /// One started in a group of its own is among them, as `swift test` starts the process that holds its tests, and none of

@@ -46,8 +46,11 @@ where that takes longer: give it its seconds at its start, by `Running`'s `endin
   to look at one that hangs before it is ended, and `endAfterWhatItStarted()` ends one that passes on another's output
   so that it writes all of it.
 
-Each takes its words as a list, so no shell reads them, and finds the program on the `PATH`. A program that cannot be
-started is refused by `Refused`, whose description says why and what to do.
+Each takes its words as a list, so no shell reads them, and finds the program on the `PATH` of the variables it starts
+with. Those are your process's own, unless the call says otherwise:
+`environment: .ofThisProcess(adding: ["LANG": "C"], leavingOut: ["TOKEN"])` changes them, and
+`environment: .only(["PATH": path])` gives the program those named and no other. A program that cannot be started is
+refused by `Refused`, whose description says why and what to do.
 
 ## Signals
 
