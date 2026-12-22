@@ -32,8 +32,9 @@ public struct Running: ~Copyable, Sendable {
   /// A program's first 12 words and how many more, as each refusal names it.
   public static func firstWords(of words: [String]) -> String {
     let shown = 12
-    let more = words.count > shown ? " and \(words.count - shown) more words" : ""
-    return words.prefix(shown).joined(separator: " ") + more
+    let more = words.count - shown
+    let rest = more > 0 ? " and \(more) more \(more == 1 ? "word" : "words")" : ""
+    return words.prefix(shown).joined(separator: " ") + rest
   }
 
   deinit {

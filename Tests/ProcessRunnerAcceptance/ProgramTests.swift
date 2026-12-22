@@ -285,12 +285,12 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
   }
 }
 
-@Test func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest() {
-  let words = ["sh", "-c", "exit 1"] + (1...11).map(String.init)
+@Test(arguments: [(9, ""), (10, " and 1 more word"), (11, " and 2 more words")])
+func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: String) {
+  let words = ["sh", "-c", "exit 1"] + (1...last).map(String.init)
   let refused = #expect(throws: Refused.self) { try run(words) }
   #expect(
-    refused?.description
-      == "sh -c exit 1 1 2 3 4 5 6 7 8 9 and 2 more words ended with exit status 1")
+    refused?.description == "sh -c exit 1 1 2 3 4 5 6 7 8 9\(rest) ended with exit status 1")
 }
 
 @Test func aFileOfTheProgramsNameThatCannotRunIsPassedOver() throws {
