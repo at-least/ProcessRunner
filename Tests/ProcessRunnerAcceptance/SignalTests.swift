@@ -334,16 +334,18 @@ func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: S
 /// nor passes with none taken: raised on the thread that starts the programs, raised on another, sent by the program.
 @Test(arguments: [
   "let-go-after-the-signal", "let-go-in-the-cleanup", "refused-as-the-signal-comes", "group",
+  "in-a-wait", "with-no-report", "other-group", "twice", "as-one-let-go-of-ends",
+  "as-one-past-its-time-ends", "as-one-ends-after-what-it-started",
 ])
-func aPlaceThatNeedsASignalIgnoredWhenItsProcessBeganSaysSoAndEnds(place: String) throws {
+func aPlaceThatNeedsSIGINTRefusesWhereItWasIgnoredWhenItsProcessBegan(place: String) throws {
   try inFolder { folder in
     let (end, text) = try attempt(
       [
         "sh", "-c", "trap '' INT; exec \"$@\"", "sh", try besideTheTests("signalled-program"),
         place, "\(folder)/file",
-      ], stoppingAfter: 30)
+      ], stoppingAfter: 60)
     #expect(end == .exited(0), "\(text)")
-    // the program's shell may say before it that what it ran was ended
+    // the shell that let-go-after-the-signal started may say, before the refusal, that its sleep was ended
     #expect(text.contains("refused: SIGINT was ignored as this process began, "), "\(text)")
     #expect(text.hasSuffix("\ncleaned up"), "\(text)")
   }
