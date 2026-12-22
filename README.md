@@ -46,9 +46,11 @@ started is refused by `Refused`, whose description says why and what to do.
 
 The first program started takes SIGINT, SIGTERM, SIGHUP and SIGPIPE for your whole process, as the programs lead groups
 of their own, which a key of the terminal does not reach. The first signal is passed on to them, and the wait under way
-ends them and throws, so your process can clean up and end by itself: `interruptingSignal` is that signal, and
-`refuseIfInterrupted()` throws between programs. A second signal ends your process at once, with its programs killed. To
-say something of a signal as it comes, give `setSignalReport` a `SignalReport` before the first program.
+ends them, then what they started in groups of their own, and throws, so your process can clean up and end by itself:
+`interruptingSignal` is that signal, and `refuseIfInterrupted()` throws between programs. A program that the signal ends
+at once, before the wait looks at what it started, leaves those groups running, as the system names no process by a
+parent that has ended. A second signal ends your process at once, with its programs killed. To say something of a signal
+as it comes, give `setSignalReport` a `SignalReport` before the first program.
 
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a
 shell SIGINT for a program it starts in the background): of the four it is not taken, and each program starts with it

@@ -49,6 +49,18 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(lines.last == "cleaned up")
 }
 
+/// `swift test` starts the process that holds its tests in a group of its own, which the signal passed on does not reach.
+@Test func aSignalEndsWhatTheProgramStartedInAnotherGroup() throws {
+  try inFolder { folder in
+    let pid = "\(folder)/pid"
+    let (end, text) = try attempt([try besideTheTests("signalled-program"), "other-group", pid])
+    #expect(end == .exited(128 + SIGINT), "\(text)")
+    let started = try processNamed(in: pid)
+    defer { kill(started, SIGKILL) }
+    #expect(try !isRunning(started))
+  }
+}
+
 /// It is in no list yet as the handler passes the signal on.
 @Test func aSignalDuringTheStartOfAProgramReachesItToo() throws {
   let began = ContinuousClock.now

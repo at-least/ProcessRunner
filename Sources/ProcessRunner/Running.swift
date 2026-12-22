@@ -190,7 +190,9 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Waits for its end. One that runs past `seconds` is ended as one let go of is, and `.stopped` is its end. Throws
-  /// once a signal asks this process to end, when the program, sent that signal too, has ended or is killed.
+  /// once a signal asks this process to end, when the program, sent that signal too, has ended or is killed, and then
+  /// each group of what it started. A program that the signal ends at once, before the wait looks at what it started,
+  /// leaves the groups of their own running: the system names no process by a parent that has ended.
   public consuming func wait(stoppingAfter seconds: Int = programBound) throws -> End {
     let waited = try wait(upTo: Double(seconds))
     switch consume waited {
@@ -214,7 +216,9 @@ public struct Running: ~Copyable, Sendable {
       // a poll sees no EINTR: a signal is looked for
       if !startedAfterTheSignal, aSignalWasPassedOn() {
         discard self
+        let others = otherGroups(startedBy: pid)
         endGroup(of: pid, reaped: false, within: grace)
+        end(others, within: grace)
         throw refusalOfTheSignal()
       }
       let end: End?

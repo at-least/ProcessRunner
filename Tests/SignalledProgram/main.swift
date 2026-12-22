@@ -88,6 +88,20 @@ func work() throws {
       wait
       """
     try run(["sh", "-c", late, "sh", file])
+  case "other-group":
+    // the program ignores the signal, so it still runs as the wait looks at what it started
+    let script = """
+      trap '' INT
+      perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
+        exec("sleep", "60")' "$1" &
+      while [ ! -e "$1" ]; do sleep 0.01; done
+      kill -INT $PPID
+      wait
+      """
+    // its output goes nowhere, so that one left running holds no pipe of the tests open
+    _ = try Running(
+      ["sh", "-c", script, "sh", file], output: "/dev/null", errors: "/dev/null", endingWithin: 1
+    ).wait()
   case "during-a-start":
     // the system opens a program's files as it starts it, and a pipe with a name once its other end is opened too: the
     // start is under way once the input opens, and until the output is
