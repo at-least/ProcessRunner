@@ -462,6 +462,25 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
   }
 }
 
+/// As `swift test` starts the tests of the next target once those of one have ended.
+@Test func eachThatAProgramStartsAsItIsToEndIsEndedToo() throws {
+  try inFolder { folder in
+    let output = "\(folder)/output"
+    let child =
+      #"setpgrp(0, 0); $| = 1; print "held "; open(F, ">$ARGV[0]"); close F; sleep 1 for 1..60"#
+    let running = try Running(
+      [
+        "sh", "-c", #"for n in 1 2 3; do x="$x$(perl -e "$1" "$2")"; done; echo "$x""#, "sh", child,
+        "\(folder)/first",
+      ], output: output, endingWithin: 5)
+    waitForFile("\(folder)/first")
+    try running.endAfterWhatItStarted()
+    let written = try String(contentsOfFile: output, encoding: .utf8)
+    // the later ones may be ended before they print
+    #expect(written.hasPrefix("held"), "\(written)")
+  }
+}
+
 @Test func aProgramThatGoesOnAfterWhatItStartedHasEndedIsEndedToo() throws {
   let began = ContinuousClock.now
   let running = try Running(["sleep", "30"], endingWithin: 1)

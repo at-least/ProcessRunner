@@ -244,15 +244,23 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Ends what the program started in groups of their own, asked first and killed once its seconds are over, and gives
-  /// the program the same seconds to end by itself, before it is ended as one let go of is. One that passes on what
-  /// another prints then writes what it still holds of it, as `swift test` does with its tests' output, which is lost
-  /// where the program itself is asked to end first. Throws as `wait` does.
+  /// the program the same seconds to end by itself, in which each it starts next is ended too, before it is ended as one
+  /// let go of is. One that passes on what another prints then writes what it still holds of it, as `swift test` does
+  /// with its tests' output, which is lost where the program itself is asked to end first; it runs the tests of one
+  /// target after another's. Throws as `wait` does.
   public consuming func endAfterWhatItStarted() throws {
+    let pid = self.pid
     let grace = self.grace
     end(otherGroups(startedBy: pid), within: grace)
-    switch try wait(upTo: Double(grace)) {
-    case .ended: return
-    case .running(let still): _ = consume still
+    let limit = ContinuousClock.now + .seconds(grace)
+    var program = self
+    while true {
+      switch try program.wait(upTo: 0.01) {
+      case .ended: return
+      case .running(let still): program = still
+      }
+      if ContinuousClock.now > limit { return }
+      end(otherGroups(startedBy: pid), within: grace)
     }
   }
 
