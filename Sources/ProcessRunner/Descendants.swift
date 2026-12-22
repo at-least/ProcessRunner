@@ -2,19 +2,24 @@ import Foundation
 
 /// The process groups, but `pid`'s own, of what `pid` started and what those started, as they run now. `swift test`
 /// starts the process that holds the tests in a group of its own, so a signal to the group of `swift test` leaves it
-/// running. One whose parent has ended is no longer found: this is asked before the parent is ended.
+/// running.
 func otherGroups(startedBy pid: pid_t) -> Set<pid_t> {
+  Set(
+    processes(startedBy: pid).map(\.group).filter { $0 > 1 && $0 != pid && $0 != getpgrp() })
+}
+
+/// What `pid` started and what those started, as they run now, each with its group, one after what started it. One whose
+/// parent has ended is no longer found: this is asked before the parent is ended.
+func processes(startedBy pid: pid_t) -> [(pid: pid_t, group: pid_t)] {
   // the group is read in the same look as the parent: by the number alone it could be that of a process since given it
   let children = childrenByParent()
-  var groups: Set<pid_t> = []
-  var left = [pid]
-  while let parent = left.popLast() {
-    for (child, group) in children[parent] ?? [] {
-      left.append(child)
-      if group > 1, group != pid, group != getpgrp() { groups.insert(group) }
-    }
+  var found: [(pid: pid_t, group: pid_t)] = []
+  var next = children[pid] ?? []
+  while !next.isEmpty {
+    found += next
+    next = next.flatMap { children[$0.pid] ?? [] }
   }
-  return groups
+  return found
 }
 
 #if canImport(Darwin)

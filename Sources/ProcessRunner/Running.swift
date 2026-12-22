@@ -236,6 +236,13 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
+  /// The numbers of the processes the program runs as now: its own first, then each one it started and those started,
+  /// but one whose parent has ended. For a look at a program that hangs, as its stacks, before it is let go of: a number
+  /// is another process's soon after its own has ended, so it is used at once and not kept.
+  public borrowing func processes() -> [Int32] {
+    [pid] + ProcessRunner.processes(startedBy: pid).map(\.pid)
+  }
+
   /// Kills the program at once, and gives the rest of its group the seconds it has to end by itself before that is
   /// killed too: a filter it writes to meets the end of its input and writes what it holds. A process it started in a
   /// group of its own is asked to end then.

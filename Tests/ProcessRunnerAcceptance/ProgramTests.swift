@@ -414,6 +414,27 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
   #expect(try answer(words, environment: ["A": "1"], without: ["HOME", "A"]) == "none none")
 }
 
+/// One started in a group of its own is among them, as `swift test` starts the process that holds its tests, and none of
+/// another program is.
+@Test func theProcessesOfAProgramAreItsOwnAndThoseItStarted() throws {
+  try inFolder { folder in
+    let pids = "\(folder)/pids"
+    // the shell starts perl, which leads a group of its own and starts sleep
+    let child =
+      #"setpgrp(0, 0); $s = fork() // die; exec("sleep", "30") unless $s; open(F, ">$ARGV[0].part"); "#
+      + #"print F getppid(), " $$ $s"; close F; rename("$ARGV[0].part", $ARGV[0]); wait"#
+    let other = try Running(["sleep", "30"])
+    let running = try Running(["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pids])
+    waitForFile(pids)
+    let started = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
+      .compactMap { Int32($0) }
+    try #require(started.count == 3)
+    let found = running.processes()
+    #expect(found == started, "\(found)")
+    #expect(other.processes().count == 1)
+  }
+}
+
 /// A filter it writes to has to end by itself, with all it holds written.
 @Test func aProgramKilledAloneLeavesItsGroupTheTimeToEnd() throws {
   try inFolder { folder in
