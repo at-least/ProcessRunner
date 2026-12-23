@@ -710,14 +710,27 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   )
 }
 
-@Test func eachWayOfRunningAProgramStopsItPastTheBoundGiven() throws {
-  let stopped = End.stopped(after: 1)
-  #expect(
-    try Running(["sleep", "300"], output: nowhere, errors: nowhere).wait(stoppingAfter: 1)
-      == stopped)
-  #expect(throws: Refused.self) { _ = try answer(["sleep", "300"], stoppingAfter: 1) }
-  #expect(throws: Refused.self) {
-    try run(["sleep", "300"], output: nowhere, errors: nowhere, stoppingAfter: 1)
+private enum CallThatIsGivenABound: CaseIterable {
+  case wait, run, answer
+}
+
+/// Side by side, as arguments: where the library ignores the bound each program runs for its 300 seconds, and one after
+/// another they would outlast what onegate.json gives all these tests. `attempt` has a test of its own above.
+@Test(arguments: CallThatIsGivenABound.allCases)
+private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGivenABound) throws {
+  let (words, stopped) = (["sleep", "300"], End.stopped(after: 1))
+  switch call {
+  case .wait:
+    #expect(
+      try Running(words, output: nowhere, errors: nowhere).wait(stoppingAfter: 1) == stopped)
+  case .run:
+    let refused = #expect(throws: Refused.self) {
+      try run(words, output: nowhere, errors: nowhere, stoppingAfter: 1)
+    }
+    #expect(refused?.end == stopped)
+  case .answer:
+    let refused = #expect(throws: Refused.self) { try answer(words, stoppingAfter: 1) }
+    #expect(refused?.end == stopped)
   }
 }
 
@@ -1031,7 +1044,7 @@ func aProgramThatHasEndedAndIsLetGoOfTakesWhatItLeftInItsGroupWithIt(group: Stri
   }
 }
 
-/// As one that ends by itself does. The one in the program's group ignores the signal, which reaches it there. The one in
+/// As a wait for one that ends by itself does. The one in the program's group ignores the signal, which reaches it there. The one in
 /// a group of its own does not, so that it would end if its group were asked too.
 @Test(arguments: [#"$SIG{TERM} = "IGNORE";"#, "setpgrp(0, 0);"])
 func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(whyItStays: String) throws {
@@ -1248,7 +1261,8 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
 /// The program starts the next process 0.05 seconds after the last has ended. The library ends the first, and only then
 /// begins to count the 1 second. In that time it ends 21 more at the most (at 0, 0.05 and so on to 1.0), and then one more,
 /// where it had found time left just before that was over. A machine that is held has fewer ended and never more, and a
-/// library that takes 10 seconds ends a hundred and more.
+/// library that takes 10 seconds ends a hundred and more. That the program is given the whole second is held by the time,
+/// which a machine that is held only makes longer.
 @Test func aProgramThatStartsOneAfterAnotherIsGivenTheSecondsOfItsStartAndNoMore() throws {
   try inFolder { folder in
     let (ready, output) = ("\(folder)/ready", "\(folder)/output")
@@ -1271,7 +1285,9 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
       ["perl", "-e", startingOneAfterAnother, ready], output: .file(output), errors: nowhere,
       endingWithin: 1)
     try waitForFile(ready)
+    let began = ContinuousClock.now
     try running.endAfterWhatItStarted()
+    #expect(ContinuousClock.now - began >= .seconds(1))
     let ended = try String(contentsOfFile: output, encoding: .utf8).count
     #expect(ended <= 1 + 21 + 1)
   }
