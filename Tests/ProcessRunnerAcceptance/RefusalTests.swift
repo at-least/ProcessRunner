@@ -120,7 +120,8 @@ private final class Held {
   }
 }
 
-/// The folder that the link is in is there, and so is the link that names the folder of the second.
+/// The folder that the link is in is there, and so is the link that names the folder of the second. The last is no link: its
+/// folder is named as it was given.
 @Test func anOutputThatLinksIntoAFolderThatIsNotThereIsNamedWithTheFolderToMake() throws {
   try inFolder { folder in
     let (file, linked) = ("\(folder)/file", "\(folder)/linked")
@@ -130,6 +131,7 @@ private final class Held {
       atPath: linked, withDestinationPath: "\(folder)/gone")
     for (output, toMake) in [
       (file, "none/deeper"), ("\(linked)/deeper/output", "gone/deeper"),
+      ("\(folder)//twice/output", "/twice"),
     ] {
       let command = "mkdir -p \(quoted("\(folder)/\(toMake)"))"
       #expect(

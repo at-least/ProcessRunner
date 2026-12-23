@@ -28,20 +28,20 @@ struct RefusedStart {
     case .opens(let file):
       return Refused("\(start) or open \(file.path): \(systemsWords): \(causeAndMend(in: file))")
     case .enters(let folder):
-      let path = quotedForAShell(fromTheRoot(folder))
+      let path = fromTheRoot(folder)
+      let look = "ls -ld \(quotedForAShell(path))"
       let mend =
         error == EACCES
-        ? "give it the right to (ls -ld \(path) shows who has it)"
-        : "look at it with ls -ld \(path)"
+        ? "give it the right to (\(look) shows who has it)" : "look at it with \(look)"
       return Refused(
         "\(start): \(systemsWords): it is the folder it is to start in that this process cannot enter: \(mend), or name "
-          + "another in in:\(andWhereItIsRead(folder))")
+          + "another in in:\(whereTheCommandsAreRun(path))")
     case nil:
-      // no path has to do with these
-      let isOfNoPath = isOfNoStep || error == E2BIG
+      // the mend of these holds no command
+      let holdsNone = isOfNoStep || error == E2BIG
       return Refused(
         "\(start): \(systemsWords): \(causeAndMendInTheProgram())"
-          + (isOfNoPath ? "" : andWhereItIsRead(fromTheRoot(program, in: folder))))
+          + (holdsNone ? "" : whereTheCommandsAreRun(fromTheRoot(program, in: folder))))
     }
   }
 
@@ -49,7 +49,7 @@ struct RefusedStart {
   private func causeAndMendInTheProgram() -> String {
     let path = fromTheRoot(program, in: folder)
     // from the root, as who runs a command is in another folder than the program starts in, or than this process is in.
-    // Where that one has no path, `andWhereItIsRead` says so after the commands
+    // Where that one has no path, `whereTheCommandsAreRun` says so after them
     let file = quotedForAShell(path)
     let interpreter =
       "the interpreter that its first line names, which head -n 1 \(file) | cat -v shows"
@@ -65,13 +65,15 @@ struct RefusedStart {
         + "a program there that this process may run. Of any other program what mends it is not known here: look for a "
         + "rule of the system's that keeps it from running, as one of SELinux or AppArmor"
     case ENOEXEC:
+      // which reads it in the folder that the program starts in
+      let forTheInterpreter = path.hasPrefix("/") ? path : program
       return
         "the system can run neither the file nor what its first line names, which head -n 1 \(file) | cat -v shows. Where "
         + "it is a script, #! has to be the first two bytes of that line (M-oM-;M-? before them is a byte order mark, to "
         + "be taken out), and after them the path of a program of this system, as in #!/bin/sh, on a line no longer than "
-        + "the system reads (255 bytes on Linux); or give the interpreter as the first word and \(path) as the second. "
-        + "Where it is a program, it was built for another system or is not whole, which file \(file) shows: get the one "
-        + "for this system"
+        + "the system reads (255 bytes on Linux); or give the interpreter as the first word and \(forTheInterpreter) as "
+        + "the second. Where it is a program, it was built for another system or is not whole, which file \(file) shows: "
+        + "get the one for this system"
     case E2BIG:
       return
         "its words and its variables are longer than the system takes, all together or one of them alone: give it less, "
@@ -113,11 +115,13 @@ struct RefusedStart {
         "\(its), which this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
     }
     if error == ENOENT, !file.path.isEmpty, !file.path.hasSuffix("/"),
-      let read = readInAFolderWithNoPath(fromTheRoot(file.path))
+      let read = readInAFolderWithNoPath(
+        fromTheRoot(file.path),
+        whereThatIsThere: "make what is missing of that path, or of the one it links to")
     {
       return "\(its): its path \(read) in \(file.use.rawValue):"
     }
-    return "\(its): \(file.mendWhereTheCallerNamesIt(of: error))\(andWhereItIsRead(file.path))"
+    return "\(its): \(file.mendWhereTheCallerNamesIt(of: error))"
   }
 }
 
@@ -159,12 +163,16 @@ extension FileOfAStart {
       return
         "this process may not \(use == .input ? "read it" : "write it, or make it in its folder"): give it the right to "
         + "(ls -ld \(quotedForAShell(fromRoot.folder)) \(file) shows who has it), or \(another)"
+        + whereTheCommandsAreRun(fromRoot)
     case ENOTDIR: return "a file stands where that path has a folder: \(another)"
     case ETXTBSY:
       return
         "that is a program that runs, which \(showingWhoHoldsAFile) \(file) shows: \(another), or end the program that "
-        + "runs first"
-    default: return "what mends it is not known here: look at it with ls -ld \(file), or \(another)"
+        + "runs first\(whereTheCommandsAreRun(fromRoot))"
+    default:
+      return
+        "what mends it is not known here: look at it with ls -ld \(file), or \(another)"
+        + whereTheCommandsAreRun(fromRoot)
     }
   }
 
@@ -228,9 +236,7 @@ private func withWhatItsLinksName(_ path: String) -> String {
 extension String {
   /// The one that a path is in.
   fileprivate var folder: String {
-    // a URL would put / before one that is not from the root, where this process's folder has no path
-    let folder = (self as NSString).deletingLastPathComponent
-    return folder.isEmpty ? "." : folder
+    URL(fileURLWithPath: self).deletingLastPathComponent().path
   }
 }
 
@@ -286,27 +292,31 @@ func asReadHere(_ path: String, in folder: String?) -> String {
   return "\(folder)/\(path)"
 }
 
-/// That path for the words of a refusal, whose reader is in another folder. The files are looked at by `asReadHere`, as this
-/// path may name nothing where a folder above may not be read. Foundation gives no path of this process's folder where that
-/// was removed, and none where it is longer than some 1000 bytes: it stays as `asReadHere` gives it then, as / put before
-/// it would name another file.
+/// That path for the words of a refusal, whose reader is in another folder, and for `programOnPath`, whose caller may hand it
+/// on to one. No file is looked at by it, as it may name nothing that this process finds where a folder above may not be
+/// read. Foundation gives no path of this process's folder where that was removed, and none where it is longer than some
+/// 1000 bytes: it stays as `asReadHere` gives it then, as / put before it would name another file.
 func fromTheRoot(_ path: String, in folder: String? = nil) -> String {
   let path = asReadHere(path, in: folder)
   let here = FileManager.default.currentDirectoryPath
   return path.hasPrefix("/") || here.isEmpty ? path : "\(here)/\(path)"
 }
 
-/// What a refusal says of a path that `fromTheRoot` could give no path from the root. Nil for any other.
-func readInAFolderWithNoPath(_ fromTheRoot: String) -> String? {
-  if fromTheRoot.hasPrefix("/") { return nil }
+/// What a refusal says of a path that `fromTheRoot` could give no path from the root. Nil for any other. `mend` is what is
+/// to be done where the folder it is read in is there, and has to fit each cause of that refusal.
+func readInAFolderWithNoPath(_ path: String, whereThatIsThere mend: String) -> String? {
+  if path.hasPrefix("/") { return nil }
   return
-    "is read in the folder that this process runs in, which has no path any more, as where it was removed, or "
-    + "none that this process is given, as where that is too long: start this process in a folder that is there and has "
-    + "one, or, in the code of this call, give a path from the root"
+    "is read in the folder that this process runs in, and the system gives no path of that folder, as it was removed or "
+    + "its path is too long. Where it was removed, start this process in a folder that is there. Where it is still there, "
+    + "\(mend). Or, in the code of this call, give a path from the root"
 }
 
-/// For a refusal of another cause than that: its commands name the path as it was written. An empty one is read in no folder.
-private func andWhereItIsRead(_ path: String) -> String {
-  if path.isEmpty { return "" }
-  return readInAFolderWithNoPath(fromTheRoot(path)).map { ". The path \(path) \($0)" } ?? ""
+/// Behind a mend of another cause whose commands name such a path: who runs them is in another folder. Nothing for any other
+/// path.
+private func whereTheCommandsAreRun(_ path: String) -> String {
+  if path.hasPrefix("/") { return "" }
+  return
+    ". The path \(path) is read in the folder that this process runs in, of which the system gives no path: run these "
+    + "commands in that folder"
 }

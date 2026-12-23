@@ -573,6 +573,11 @@ func nameAPathReadInThisFolder() throws {
   case "closed-folder": try run(ending, in: "closed", output: nowhere, errors: nowhere)
   case "folder": try run(ending, in: "folder", output: nowhere, errors: nowhere)
   case "program-of-no-interpreter": try run(["./of-none"], output: nowhere, errors: nowhere)
+  case "program-that-is-a-text-in-a-folder":
+    try run(["./text"], in: "folder", output: nowhere, errors: nowhere)
+  case "in-its-own-path":
+    try run(
+      ["true"], in: FileManager.default.currentDirectoryPath, output: nowhere, errors: nowhere)
   case "no-program-in-a-folder":
     try run(["./none"], in: "folder", output: nowhere, errors: nowhere)
   case "program-in-a-folder": try run(["./tool"], in: "folder", output: nowhere, errors: nowhere)

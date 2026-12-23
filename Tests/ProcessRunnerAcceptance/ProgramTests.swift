@@ -76,8 +76,9 @@ private func end(of waited: consuming Waited) -> End? {
 
 private let refusalOfAnEmptyFolder =
   "cannot start true: the path of the folder it is to start in is empty. FileManager.default.currentDirectoryPath is empty "
-  + "where the folder that this process runs in was removed, and most often such a path comes from there: start this process "
-  + "in a folder that is there, or, in the code of this start, name one in in:"
+  + "where the system gives no path of the folder that this process runs in, as it was removed or its path is too long, and "
+  + "most often such a path comes from there. Where it was removed, start this process in a folder that is there. Where it "
+  + "is still there, leave in: out, and the program starts in it. Or, in the code of this start, name one in in:"
 
 @Test func aProgramInAFolderWhosePathIsEmptyIsRefusedWithThatCauseBeforeItsFilesAreEmptied() throws
 {
@@ -109,12 +110,21 @@ private let refusalOfAnEmptyFolder =
   }
 }
 
-/// What a refusal says of a path, or of an entry of the PATH, that is read in the folder this process runs in where that has
-/// none itself.
-private let isReadInAFolderWithNoPath =
-  "is read in the folder that this process runs in, which has no path any more, as where it was removed, or none "
-  + "that this process is given, as where that is too long: start this process in a folder that is there and has one, or, in "
-  + "the code of this call, give a path from the root"
+/// What a refusal says of a path that is not there and is read in the folder this process runs in where that has none itself.
+private func isReadInAFolderWithNoPath(whereThatIsThere mend: String) -> String {
+  "is read in the folder that this process runs in, and the system gives no path of that folder, as it was removed or its "
+    + "path is too long. Where it was removed, start this process in a folder that is there. Where it is still there, "
+    + "\(mend). Or, in the code of this call, give a path from the root"
+}
+
+/// Also of one that is there and may not be run, or is a folder.
+private let hasToNameAProgram =
+  isReadInAFolderWithNoPath(
+    whereThatIsThere: "that path has to name a file that this process may run")
+
+/// What one says there after the commands that mend another cause.
+private let runTheseThere =
+  "is read in the folder that this process runs in, of which the system gives no path: run these commands in that folder"
 
 private let endingAtOnce = "cannot start sh -c exit 0"
 
@@ -124,17 +134,19 @@ private func notOnThePath(_ path: String) -> String {
 
 private func notOpened(_ use: String) -> String {
   "\(endingAtOnce) or open \(use): No such file or directory: it is the file of its \(use) that cannot be opened: its path "
-    + "\(isReadInAFolderWithNoPath) in \(use):"
+    + isReadInAFolderWithNoPath(
+      whereThatIsThere: "make what is missing of that path, or of the one it links to")
+    + " in \(use):"
 }
 
 private let refusalsInARemovedFolder: [(use: String, refusal: String)] = [
   (
     "program",
-    "cannot start ./tool: ./tool is no file that runs: its path \(isReadInAFolderWithNoPath)"
+    "cannot start ./tool: ./tool is no file that runs: its path \(hasToNameAProgram)"
   ),
   (
     "program-of-bin",
-    "cannot start bin/sh -c exit 0: bin/sh is no file that runs: its path \(isReadInAFolderWithNoPath)"
+    "cannot start bin/sh -c exit 0: bin/sh is no file that runs: its path \(hasToNameAProgram)"
   ),
   ("PATH", "\(endingAtOnce): \(notOnThePath("bin"))"),
   ("empty-PATH", "\(endingAtOnce): \(notOnThePath(""))"),
@@ -144,7 +156,7 @@ private let refusalsInARemovedFolder: [(use: String, refusal: String)] = [
   (
     "folder",
     "\(endingAtOnce): the folder folder it is to start in is not there or is no folder: its path "
-      + "\(isReadInAFolderWithNoPath) in in:"
+      + isReadInAFolderWithNoPath(whereThatIsThere: "that path has to name a folder") + " in in:"
   ),
 ]
 
@@ -169,7 +181,8 @@ func aPathNotFromTheRootIsRefusedInARemovedFolderWithThatCauseAndNothingIsStarte
 private let withProgramsOfItsOwn = """
   mkdir folder && : > input && printf '#!/bin/sh\\necho the one here\\n' > true && chmod +x true && ln -s true link && \
   printf '#!/bin/sh\\necho the one in folder\\n' > folder/true && chmod +x folder/true && \
-  printf '#!/bin/sh\\n' > tool && chmod +x tool && cp tool folder && exec "$@"
+  printf '#!/bin/sh\\n' > tool && chmod +x tool && cp tool folder && \
+  echo text > folder/text && chmod +x folder/text && exec "$@"
   """
 
 private let startedByAPathNotFromTheRoot: [(use: String, said: String)] = [
@@ -221,11 +234,11 @@ func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeRead(
     ("PATH", "refused: \(endingAtOnce): \(notOnThePath("bin"))"),
     (
       "program-of-bin",
-      "refused: cannot start bin/sh -c exit 0: bin/sh is no file that runs: its path \(isReadInAFolderWithNoPath)"
+      "refused: cannot start bin/sh -c exit 0: bin/sh is no file that runs: its path \(hasToNameAProgram)"
     ),
     (
       "no-program-in-a-folder",
-      "refused: cannot start ./none: folder/./none is no file that runs: its path \(isReadInAFolderWithNoPath)"
+      "refused: cannot start ./none: folder/./none is no file that runs: its path \(hasToNameAProgram)"
     ),
     (
       "program-of-no-interpreter",
@@ -233,28 +246,36 @@ func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeRead(
         + "Of a script that is the interpreter that its first line names, which head -n 1 ./of-none | cat -v shows (a ^M after "
         + "the name is of a line end of Windows, and makes it another name): install that one, or mend the line. Of any other "
         + "program it is the loader it was built for: get the program that was built for this system. The path ./of-none "
-        + isReadInAFolderWithNoPath
+        + runTheseThere
     ),
+    (
+      "program-that-is-a-text-in-a-folder",
+      "refused: cannot start ./text in folder: Exec format error: the system can run neither the file nor what its first line "
+        + "names, which head -n 1 folder/./text | cat -v shows. Where it is a script, #! has to be the first two bytes of that "
+        + "line (M-oM-;M-? before them is a byte order mark, to be taken out), and after them the path of a program of this "
+        + "system, as in #!/bin/sh, on a line no longer than the system reads (255 bytes on Linux); or give the interpreter as "
+        + "the first word and ./text as the second. Where it is a program, it was built for another system or is not whole, "
+        + "which file folder/./text shows: get the one for this system. The path folder/./text \(runTheseThere)"
+    ),
+    ("in-its-own-path", "refused: \(refusalOfAnEmptyFolder)"),
     (
       "output-that-is-a-folder",
       "refused: \(endingAtOnce) or open folder: Is a directory: it is the file of its output that cannot be opened: that "
-        + "path is one of a folder, not of a file: give another file in output:. The path folder \(isReadInAFolderWithNoPath)"
+        + "path is one of a folder, not of a file: give another file in output:"
     ),
   ]
 
-  /// By the rights of a folder, which hold for no root.
   private let saidOfAClosedFolder: [(use: String, said: String)] = [
     (
       "output-in-a-closed-folder",
       "refused: \(endingAtOnce) or open closed/output: Permission denied: it is the file of its output that cannot be "
         + "opened: this process may not write it, or make it in its folder: give it the right to (ls -ld closed closed/output "
-        + "shows who has it), or give another file in output:. The path closed/output \(isReadInAFolderWithNoPath)"
+        + "shows who has it), or give another file in output:. The path closed/output \(runTheseThere)"
     ),
     (
       "closed-folder",
       "refused: \(endingAtOnce) in closed: Permission denied: it is the folder it is to start in that this process cannot "
-        + "enter: give it the right to (ls -ld closed shows who has it), or name another in in:. The path closed "
-        + isReadInAFolderWithNoPath
+        + "enter: give it the right to (ls -ld closed shows who has it), or name another in in:. The path closed \(runTheseThere)"
     ),
   ]
 
@@ -264,14 +285,26 @@ func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeRead(
   /// length from anyone, it is not known what it gives.
   @Test(
     arguments: startedByAPathNotFromTheRoot.map { ($0.use, "\($0.said)the work went on") }
-      + saidInAFolderWithNoPath + (geteuid() == 0 ? [] : saidOfAClosedFolder))
+      + saidInAFolderWithNoPath)
   func aPathNotFromTheRootIsReadInAFolderThatIsThereAndWhosePathIsNotToBeHad(
     use: String, said: String
   ) throws {
+    #expect(try saidByThePlace(of: use) == "\(said)\ncleaned up")
+  }
+
+  @Test(.enabled(if: isNotRoot, "root may enter every folder"), arguments: saidOfAClosedFolder)
+  func aClosedFolderNamedInOneWhosePathIsNotToBeHadIsRefusedWithWhereItsCommandIsRun(
+    use: String, said: String
+  ) throws {
+    #expect(try saidByThePlace(of: use) == "\(said)\ncleaned up")
+  }
+
+  /// In a folder whose path is longer than Foundation gives one.
+  private func saidByThePlace(of use: String) throws -> String {
     try inFolder { folder in
       // the closed one keeps Foundation from removing it
       defer { _ = try? attempt(["rm", "-rf", "\(folder)/\(deepName)"]) }
-      let (_, text) = try attempt(
+      return try attempt(
         [
           "sh", "-c",
           #"cd "$1" && for i in 1 2 3 4 5 6; do mkdir "$2" && cd "$2" || exit 5; done; "#
@@ -279,8 +312,8 @@ func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeRead(
             + "shift 2 && " + withProgramsOfItsOwn,
           "sh", folder, deepName, try besideTheTests("signalled-program"),
           "names-a-path-that-is-read-in-the-folder-it-runs-in", use,
-        ], stoppingAfter: secondsThatOnlyAFaultTakes)
-      #expect(text == "\(said)\ncleaned up")
+        ], stoppingAfter: secondsThatOnlyAFaultTakes
+      ).text
     }
   }
 #endif
