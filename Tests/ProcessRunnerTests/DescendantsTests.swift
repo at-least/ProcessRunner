@@ -46,7 +46,7 @@ import Testing
     ProcessRow(pid: 13, parent: 2, group: 13, hasEnded: 0, started: 7),
     ProcessRow(pid: 14, parent: 1, group: 14, hasEnded: 0, started: 5),
   ]
-  #expect(groupsLeft(by: 10, from: before, to: now) == [12, 15])
+  #expect(groupsLeft(of: processes(startedBy: 10, among: before), to: now) == [12, 15])
 }
 
 #if os(Linux)

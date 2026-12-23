@@ -2,10 +2,10 @@ import Foundation
 import ProcessTable
 import Synchronization
 
-/// The process groups, but `pid`'s own, of what `pid` started and what those started, as `rows` were read, and none in which
-/// every process has ended. `swift test` starts the process that holds the tests in a group of its own, so a signal to the
-/// group of `swift test` leaves it running. Where `isChosen` is given, those of the processes it is true of and of all these
-/// started, but no group that holds another process of `pid`'s too.
+/// The process groups, but `pid`'s own, of what `pid` started and what those started, as `rows` were read. `swift test`
+/// starts the process that holds the tests in a group of its own, so a signal to the group of `swift test` leaves it
+/// running. Where `isChosen` is given, those of the processes it is true of and of all these started, but no group that
+/// holds another process of `pid`'s too.
 func otherGroups(
   startedBy pid: pid_t, among rows: [ProcessRow], where isChosen: (pid_t) -> Bool = { _ in true }
 ) -> Set<pid_t> {
@@ -21,15 +21,7 @@ func otherGroups(
       if isChosen { chosen.insert(child.group) } else { spared.insert(child.group) }
     }
   }
-  return groupsNotEnded(chosen.subtracting(spared), among: rows).filter { $0 > 1 }
-}
-
-/// Those of the groups but the ones in which every process has ended: one that has ended is a process of its group until
-/// its parent waits for it, which some never do. A group that `rows` holds no process of stays, as the system names it
-/// otherwise: macOS gives another user's processes to no table.
-func groupsNotEnded(_ groups: Set<pid_t>, among rows: [ProcessRow]) -> Set<pid_t> {
-  let ofRows = Dictionary(grouping: rows, by: \.group)
-  return groups.filter { group in ofRows[group]?.contains { $0.hasEnded == 0 } ?? true }
+  return chosen.subtracting(spared).filter { $0 > 1 }
 }
 
 /// What `pid` started and what those started, as `rows` were read, each with its group, one after what started it. One whose
@@ -45,16 +37,15 @@ func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [ProcessRow] {
   return found
 }
 
-/// The process groups, but `pid`'s own, of what `pid` had started as `before` was read, and of what those started, as `now`
-/// was read: since then a signal may have ended `pid`, or one between, at once.
-func otherGroupsLeft(by pid: pid_t, from before: [ProcessRow], to now: [ProcessRow]) -> Set<pid_t> {
-  groupsNotEnded(groupsLeft(by: pid, from: before, to: now), among: now)
-    .subtracting([pid, getpgrp()]).filter { $0 > 1 }
+/// The process groups, but the one of `pid`, of what `pid` had started, given as it was then, and of what those started, as
+/// `now` was read: since then a signal may have ended `pid`, or one between, at once.
+func otherGroupsLeft(by pid: pid_t, of started: [ProcessRow], to now: [ProcessRow]) -> Set<pid_t> {
+  groupsLeft(of: started, to: now).subtracting([pid, getpgrp()]).filter { $0 > 1 }
 }
 
-func groupsLeft(by pid: pid_t, from before: [ProcessRow], to now: [ProcessRow]) -> Set<pid_t> {
+func groupsLeft(of started: [ProcessRow], to now: [ProcessRow]) -> Set<pid_t> {
   let running = Dictionary(now.map { ($0.pid, $0) }) { first, _ in first }
-  let stillThere = processes(startedBy: pid, among: before).compactMap { row in
+  let stillThere = started.compactMap { row in
     // a number is given again once its process has ended
     running[row.pid].flatMap { $0.started == row.started ? $0 : nil }
   }
@@ -73,10 +64,20 @@ struct LooksForGroupsEnded {
   /// said it.
   mutating func groupsLeft(of groups: Set<pid_t>) -> Set<pid_t> {
     if groups.isEmpty || ContinuousClock.now < next { return groups }
-    let now = try? processesNow()
+    // the processes are read one after another: one that starts another in its group and ends in the midst of that may be
+    // read as ended, and the other not at all. The other is there for a look that begins after that one
+    var ended = groups
+    for _ in 1...2 where !ended.isEmpty {
+      guard let now = try? processesNow() else {
+        ended = []
+        break
+      }
+      let ofNow = Dictionary(grouping: now, by: \.group)
+      // one that the table holds no process of has not ended for that: macOS gives another user's to no table
+      ended = ended.filter { group in ofNow[group]?.allSatisfy { $0.hasEnded == 1 } ?? false }
+    }
     next = ContinuousClock.now + Self.betweenTwo
-    guard let now else { return groups }
-    return groupsNotEnded(groups, among: now)
+    return groups.subtracting(ended)
   }
 }
 

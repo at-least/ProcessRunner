@@ -547,8 +547,9 @@ public struct Running: ~Copyable, Sendable {
       if before.isEmpty, byTheLooks.isEmpty { return (found, notRead) }
       // read anew, as the processes at the signal may hold what was started since that look
       let now = try processesNow()
-      found.formUnion(otherGroupsLeft(by: pid, from: before, to: now))
-      found.formUnion(otherGroupsLeft(by: pid, from: byTheLooks, to: now))
+      // each by itself: a number may be that of one process in the one and of another in the other
+      let atTheSignal = ProcessRunner.processes(startedBy: pid, among: before)
+      found.formUnion(otherGroupsLeft(by: pid, of: atTheSignal + byTheLooks, to: now))
     } catch { notRead = error }
     return (found, notRead)
   }
@@ -614,8 +615,9 @@ private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) 
 /// a second signal would cut its cleanup short.
 private func end(_ groups: Set<pid_t>, within seconds: Int) {
   var looks = LooksForGroupsEnded()
+  // one that is gone is not asked for again: its number may be given to another group before the second signal
+  var left = groups.filter { kill(-$0, 0) == 0 }
   for signal in [SIGTERM, SIGKILL] {
-    var left = groups.filter { kill(-$0, 0) == 0 }
     for group in left { kill(-group, signal) }
     let limit = ContinuousClock.now + .seconds(seconds)
     while !left.isEmpty, ContinuousClock.now < limit {
