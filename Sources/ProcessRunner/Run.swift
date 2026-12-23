@@ -137,10 +137,11 @@ public func answer(
 /// take the square of the number of marks behind a letter, which nothing bounds in what a program prints.
 private func lastLines(of text: String) -> String {
   let shown = 40
-  let lines = text.parts(betweenBytesOf: "\n")
+  let lines = text.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
   if lines.count <= shown { return text }
+  let last = text.utf8[lines[lines.count - shown].startIndex...]
   return "(the first \(lines.count - shown) of the \(lines.count) lines it printed are left out)\n"
-    + lines.suffix(shown).joined(separator: "\n")
+    + String(decoding: last, as: UTF8.self)
 }
 
 /// What a program printed is there, or was, and this process cannot read it: the folder it is in is not removed then.

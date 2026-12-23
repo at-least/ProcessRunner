@@ -241,7 +241,8 @@ public struct Running: ~Copyable, Sendable {
     do {
       // one named with a "/" is looked for on no PATH
       guard
-        let path = first.bytesHold("/") ? "" : variables.first(where: { $0.key == "PATH" })?.value
+        let path = first.bytesHold("/")
+          ? "" : variables.first(where: { $0.key.bytesAre("PATH") })?.value
       else {
         throw Refused(
           "the variables it starts with hold no PATH to look for \(first) on: add one, as \"PATH\": "

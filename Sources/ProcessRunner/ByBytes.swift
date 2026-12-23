@@ -1,9 +1,9 @@
 /// How a path, a PATH, the name of a variable, a word of a shell's and what a program printed are looked at: by their bytes, as
 /// the system and a shell read them. Swift's own `==`, `<`, `contains`, `hasPrefix`, `hasSuffix`, `split` and `replacing` go
 /// by characters. One of those is a mark with a combining one behind it, which they take for another than the mark: in
-/// "bin/\u{301}tool" they find no "/". Two of other bytes are the same to them where Unicode has them for one letter, which
-/// are two names to the system. And to compare one may take the square of the number of its combining marks. A `mark` below
-/// is of ASCII, whose byte stands in UTF-8 for nothing else.
+/// "bin/\u{301}tool" they find no "/". Two characters of unlike bytes are equal to them where Unicode has both for one letter,
+/// as "\u{e9}" and "e\u{301}", which are two names to the system. And to compare one may take the square of the number of its
+/// combining marks. A `mark` below is of ASCII, whose byte stands in UTF-8 for nothing else.
 extension String {
   func bytesHold(_ mark: Unicode.Scalar) -> Bool { utf8.contains(UInt8(ascii: mark)) }
 
