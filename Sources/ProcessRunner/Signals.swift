@@ -92,7 +92,7 @@ public func refuseIfInterrupted() throws(Refused) {
 }
 
 /// With `words` for a start alone: those of the program it did not start, for a cleanup that prints the refusal to say
-/// what it left undone. With `notRead` where a look of the call that throws it could not be made.
+/// what it left undone. With `notRead` where the processes could not be read as the program was let go of, or before that.
 func refusalOfTheSignal(
   toStart words: [String]? = nil, notRead: ProcessesNotRead? = nil
 ) -> Refused {

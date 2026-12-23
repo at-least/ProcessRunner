@@ -281,6 +281,17 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
 }
 
 #if os(Linux)
+  /// They could be read as the signal came, and not as the wait lets go of the program.
+  @Test func aWaitThatEndsAProgramForASignalSaysThatTheProcessesCouldNotBeReadThen() throws {
+    let (end, lines, _) = try signalled(in: "no-file-left-to-open-after-the-signal")
+    #expect(end == .exited(128 + SIGINT))
+    #expect(
+      lines.contains(
+        "refused: ended by signal 2; what the programs had started in groups of their own may still run, as the "
+          + "system's processes could not be read (no file was left to open): look for it with ps -eo "
+          + "pid,ppid,pgid,args"), "\(lines)")
+  }
+
   /// The processes that run are files there, and what a program started is then not known.
   @Test func aSignalThatComesWithNoFileLeftToOpenSaysThatWhatTheProgramsStartedMayRunOn() throws {
     let (end, lines, _) = try signalled(in: "no-file-left-to-open")

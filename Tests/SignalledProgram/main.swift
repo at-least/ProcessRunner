@@ -1128,6 +1128,14 @@ func work() throws {
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       try program.endAfterWhatItStarted()
+    case "no-file-left-to-open-after-the-signal":
+      let program = try Running(
+        ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess,
+        endingWithin: secondsThatOnlyAFaultTakes)
+      try raiseSIGINT()
+      let letFilesBeOpened = leaveNoFileToOpen()
+      defer { letFilesBeOpened() }
+      _ = try program.wait()
     case "ends-one-after-what-it-started-until-no-file-is-left-to-open":
       // the program ends by itself as the one it started has, after the first look, which leaves no file
       let program = try Running(

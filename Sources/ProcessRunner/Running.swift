@@ -34,8 +34,8 @@ public enum OutputDestination: Equatable, Sendable {
 /// was killed, some four times; and beside them as long as a start under way on another thread takes, which this waits
 /// for before it asks those other groups. On Linux, with no file left for this process to open, the processes cannot be
 /// read: what the program started in groups of their own is not known then and runs on, and neither this nor
-/// `askToEnd()` nor `killAlone()` says so, but `endAfterWhatItStarted()` throws. Of one that ended by itself before it
-/// is let go of, `howItEnded()` says what is ended.
+/// `askToEnd()` nor `killAlone()` says so, but `endAfterWhatItStarted()` throws, and what a wait throws for a signal
+/// says it. Of one that ended by itself before it is let go of, `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
   /// Such a one is not asked to end for the first signal, whenever that comes, and the signal ends no wait for it.
@@ -73,6 +73,21 @@ public struct Running: ~Copyable, Sendable {
   private consuming func letGo() -> (words: String?, notRead: ProcessesNotRead?) {
     let ended = endItAndWhatItStarted()
     discard self
+    return ended
+  }
+
+  /// Lets go of it as `letGo()` does, and throws, for a program of the work's, where a signal came by then, which it was
+  /// ended for as well. `notRead` is why a look before this could not be made, if one could not.
+  @discardableResult
+  private consuming func letGoThrowingForASignal(
+    notRead: ProcessesNotRead? = nil
+  ) throws -> (words: String?, notRead: ProcessesNotRead?) {
+    let isOfTheCleanup = self.isOfTheCleanup
+    var ended = letGo()
+    ended.notRead = notRead ?? ended.notRead
+    if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() {
+      throw refusalOfTheSignal(notRead: ended.notRead)
+    }
     return ended
   }
 
@@ -279,7 +294,7 @@ public struct Running: ~Copyable, Sendable {
     switch consume waited {
     case .ended(let end): return end
     case .running(let still):
-      try still.endNow()
+      try still.letGoThrowingForASignal()
       return .stopped(after: seconds)
     }
   }
@@ -303,14 +318,6 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
-  /// Ends it as one let go of is. Throws, for a program of the work's, where a signal came by then, which it was ended
-  /// for as well.
-  private consuming func endNow() throws {
-    let isOfTheCleanup = self.isOfTheCleanup
-    _ = consume self
-    if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
-  }
-
   /// Its end, or the program itself where it still runs after `seconds`, to wait for again. What the program started
   /// runs on after that end; where the program runs past `seconds`, nothing is ended. Whether it has ended by now, and
   /// how, is asked of `howItEnded()`, which leaves the program to the caller. Throws as `wait(stoppingAfter:)` does,
@@ -321,10 +328,8 @@ public struct Running: ~Copyable, Sendable {
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let end = Result { try endWithin(seconds) }
-    if aSignalAskedItToEnd() {
-      _ = consume self
-      throw refusalOfTheSignal()
-    }
+    // not by `letGoThrowingForASignal`: that may return, and the program is needed below where no signal came
+    if aSignalAskedItToEnd() { throw refusalOfTheSignal(notRead: letGo().notRead) }
     switch end {
     case .success(nil): return .running(self)
     case .success(let end?):
@@ -467,7 +472,6 @@ public struct Running: ~Copyable, Sendable {
     where isEndedFirst: (Int32) -> Bool = { _ in true }
   ) throws {
     let pid = self.pid
-    let isOfTheCleanup = self.isOfTheCleanup
     var limit: ContinuousClock.Instant?
     var notRead: ProcessesNotRead?
     var hasEndedByItself = false
@@ -507,12 +511,8 @@ public struct Running: ~Copyable, Sendable {
       }
     }
     // its words are given by its end, as they are held by another thread's start for as long as that takes
-    let ended = letGo()
-    notRead = notRead ?? ended.notRead
-    if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() {
-      throw refusalOfTheSignal(notRead: notRead)
-    }
-    if let notRead {
+    let ended = try letGoThrowingForASignal(notRead: notRead)
+    if let notRead = ended.notRead {
       let mend =
         notRead.isAsNoFileIsLeftToOpen
         ? "Close files that this process holds open, or raise its limit of open files (ulimit -n), before the next call of "
