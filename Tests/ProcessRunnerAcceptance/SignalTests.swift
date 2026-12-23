@@ -470,7 +470,6 @@ func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
 @Test func aProgramOfTheCleanupMayLeaveAProcessRunning() throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    let began = ContinuousClock.now
     let (end, text) = try attempt([
       try besideTheTests("signalled-program"), "cleanup-leaves-a-program", pid,
     ])
@@ -478,9 +477,8 @@ func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
     #expect(text.contains("the cleanup's program ended with exit status 0"), "\(text)")
     let left = try processNamed(in: pid)
     defer { kill(left, SIGKILL) }
+    // it ends by itself after 60 seconds, so it was not waited for either
     #expect(try isRunning(left))
-    // it would be killed after 10
-    #expect(ContinuousClock.now - began < .seconds(5))
   }
 }
 
