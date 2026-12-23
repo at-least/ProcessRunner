@@ -327,7 +327,8 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// It throws also where this process waited for the program by another way: its end is gone then, and its number may be
   /// another's. Give such a one up by `wait(upTo: 0)`, which throws the same and sends nothing unless a signal to this
-  /// process has come; letting go of it sends that number SIGTERM.
+  /// process has come; letting go of it asks the group of that number to end, unless it was asked before, and kills it
+  /// once the program's seconds are over.
   ///
   /// A wait that gives the end leaves what the program started running. Letting go of a program that has ended does not:
   /// what it left in its group is asked to end, unless it was asked before, and killed once the program's seconds are
@@ -357,19 +358,19 @@ public struct Running: ~Copyable, Sendable {
   /// A program that ends at this is as one that ended by itself: a wait that gives its end leaves running what it
   /// started, in groups of their own, which are not asked, and in its group what does not end at the SIGTERM. Who wants
   /// that ended too lets go of the program instead, also once it has ended: what it had started as this asked it is
-  /// ended then, in groups of their own too.
+  /// ended then, in groups of their own too, but one whose parent had ended before.
   ///
   /// Of a program that had ended by itself before, what it left in its group is asked all the same. A program that runs
   /// as another user is sent nothing, which this does not say.
   ///
-  /// Where a signal to this process was passed on to the program before, this does nothing, as the program was asked
+  /// Where a signal to this process was passed on to the program before, this sends it nothing, as the program was asked
   /// already. Where the first such signal comes after this, it is not passed on to the program, and its wait throws as
   /// ever.
   public borrowing func askToEnd() {
     // read before the SIGTERM: what ends at it no longer links what it had started to the program
     let started = ProcessRunner.processes(startedBy: pid)
-    slotsTaken.withLock { known in
-      if known[pid]?.startedAsItWasAsked == nil { known[pid]?.startedAsItWasAsked = started }
+    startedAsAsked.withLock { known in
+      if known[pid] == nil { known[pid] = started }
     }
     signalOnce(SIGTERM, to: pid)
   }
@@ -415,7 +416,7 @@ public struct Running: ~Copyable, Sendable {
   }
 
   private borrowing func otherGroupsItStarted() -> Set<pid_t> {
-    let asItWasAsked = slotsTaken.withLock { $0[pid]?.startedAsItWasAsked } ?? []
+    let asItWasAsked = startedAsAsked.withLock { $0[pid] } ?? []
     return otherGroups(startedBy: pid)
       .union(startedAfterTheSignal ? [] : otherGroupsLeft(by: pid, from: processesAtTheSignal()))
       .union(otherGroupsLeft(by: pid, from: asItWasAsked))
@@ -485,7 +486,8 @@ private func end(_ groups: Set<pid_t>, within seconds: Int) {
 
 @discardableResult
 private func forget(_ pid: pid_t) -> ProgramOfASlot? {
-  slotsTaken.withLock { known in
+  startedAsAsked.withLock { $0[pid] = nil }
+  return slotsTaken.withLock { known in
     for slot in 0..<programSlots where pidOfTheProgram(in: slot) == pid {
       unsafe programs[slot].store(0, ordering: .sequentiallyConsistent)
     }
@@ -515,11 +517,14 @@ private struct ProgramOfASlot {
   let words: String
   /// By the cleanup, so none the signal ended.
   let startedAfterTheSignal: Bool
-  /// What it had started as `askToEnd()` first asked it, nil where that did not.
-  var startedAsItWasAsked: [ProcessRow]?
 }
 
 private let slotsTaken = Mutex<[pid_t: ProgramOfASlot]>([:])
+
+/// What each program that `askToEnd()` asked had started as it first did. Not beside what `slotsTaken` holds: a start holds
+/// that until the system has made its program, which may take as long as a pipe with a name has no other end, and neither
+/// an ask nor the SIGTERM of one let go of waits for another thread's start.
+private let startedAsAsked = Mutex<[pid_t: [ProcessRow]]>([:])
 
 func makeProgramSlots() { _ = unsafe programs }
 

@@ -78,13 +78,14 @@ func signalsHandled() -> sigset_t {
   return set
 }
 
-/// A program that this process had started and not given up as a signal came: one that ran, and was ended for it, or one
-/// that had ended before, as `Running.howItEnded()` finds it, and was let go of, or its wait threw, after the signal.
+/// A program that this process had started and not given up as a signal came: one that ran, and was ended for it or was
+/// being ended as it came, or one that had ended before, as `Running.howItEnded()` finds it, and was let go of, or its wait
+/// threw, after the signal.
 public struct EndedProgram: Sendable {
   /// As `Running.firstWords(of:)` gives them.
   public let words: String
   public let pid: Int32
-  /// As it still ran `seconds` after it was let go of or its wait met the signal.
+  /// As it, or a process of its group, still ran `seconds` after it was let go of or its wait met the signal.
   public let isKilled: Bool
   /// A process of its group ran on `seconds` after it was killed.
   public let stillRuns: Bool

@@ -70,6 +70,17 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
+/// The other start is held by a pipe that has no other end until the program has ended, or for 60 seconds.
+@Test func anAskToEndDoesNotWaitForAnotherThreadsStart() throws {
+  let (end, lines, _) = try signalled(in: "asked-to-end-during-another-start", stoppingAfter: 120)
+  #expect(end == .exited(0))
+  #expect(
+    lines == [
+      "it ended during the other start", "the program ended with signal 15", "the work went on",
+      "cleaned up",
+    ], "\(lines)")
+}
+
 /// It ignores the signal, and is ended as it is let go of alone.
 @Test func afterASignalTheLookAtAProgramThrowsAndLeavesItToTheCaller() throws {
   let (end, lines, _) = try signalled(in: "asked-how-it-ended-after-the-signal", stoppingAfter: 60)
@@ -99,7 +110,7 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
   #expect(end == .exited(128 + SIGINT))
   // the thread of the signal says that it has passed it on only after the look may go on
   let others = lines.filter { $0 != "passed on first" }
-  #expect(!others.contains { $0.hasPrefix("it gave ") }, "\(lines)")
+  #expect(others.prefix(3) == ["came first", "came is over", "it threw"], "\(lines)")
   #expect(others.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 

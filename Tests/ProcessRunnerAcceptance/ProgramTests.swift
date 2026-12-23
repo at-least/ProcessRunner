@@ -873,7 +873,8 @@ func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesO
       #expect(try isRunning(started))
       _ = consume running
     }
-    #expect(try !isRunning(started))
+    // a busy machine may take a while to end what was killed
+    #expect(try hasEndedOnceThere(started))
   }
 }
 

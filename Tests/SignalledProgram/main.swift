@@ -4,8 +4,8 @@ import SignalsAtTheStart
 
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a file
 /// to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for `ignored-by-itself`,
-/// its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with for `during-a-start` and
-/// `during-a-start-of-the-cleanup` (`.input` and `.output` follow it) and for
+/// its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with for `during-a-start`,
+/// `during-a-start-of-the-cleanup` and `asked-to-end-during-another-start` (`.input` and `.output` follow it) and for
 /// `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). `ignored-from-the-start` takes a
 /// signal as its third word.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
@@ -37,6 +37,7 @@ if place != "with-no-report" {
       came: { _, isFirst, _ in
         write(isFirst ? "came first\n" : "came again\n")
         if isHandledSlowly { usleep(500_000) }
+        if place == "asked-how-it-ended-as-the-signal-comes" { write("came is over\n") }
       },
       passedOn: { _, isFirst in write(isFirst ? "passed on first\n" : "passed on again\n") },
       ended: {
@@ -160,14 +161,19 @@ func interruptOnAThreadOfItsOwn(
   }.start()
 }
 
-/// The files of a program whose start a signal comes during: the system opens a program's files as it starts it, and a
-/// pipe with a name once its other end is opened too, so the start is under way once the input opens, and until the
-/// output is.
-func interruptDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, output: String) {
+func pipesOfAStart() throws -> (input: String, output: String) {
   let (input, output) = ("\(file).input", "\(file).output")
   for pipe in [input, output] {
     guard unsafe mkfifo(pipe, 0o600) == 0 else { throw Refused("cannot make \(pipe)") }
   }
+  return (input, output)
+}
+
+/// The files of a program whose start a signal comes during: the system opens a program's files as it starts it, and a
+/// pipe with a name once its other end is opened too, so the start is under way once the input opens, and until the
+/// output is.
+func interruptDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, output: String) {
+  let (input, output) = try pipesOfAStart()
   handleSignals()
   try interruptOnAThreadOfItsOwn(
     when: { unsafe open(input, O_WRONLY | O_NONBLOCK) != -1 },
@@ -336,7 +342,40 @@ func work() throws {
     let program = try Running(["sleep", "60"], output: .ofThisProcess, errors: .ofThisProcess)
     try interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
-    print("it gave \(String(describing: try program.howItEnded()))")
+    do {
+      print("it gave \(String(describing: try program.howItEnded()))")
+    } catch {
+      // at once, as letting go of the program would hold for the signal too
+      write("it threw\n")
+      throw error
+    }
+  case "asked-to-end-during-another-start":
+    let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    let (input, output) = try pipesOfAStart()
+    let otherEnded = DispatchSemaphore(value: 0)
+    Thread {
+      do {
+        _ = try Running(["true"], input: input, output: .file(output), errors: .ofThisProcess)
+          .wait()
+      } catch {
+        print("the other start: \(error)")
+      }
+      otherEnded.signal()
+    }.start()
+    while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
+    let programEnded = DispatchSemaphore(value: 0)
+    // the other start goes on once its output has another end: also where the ask waits for it, as a program held in its
+    // start holds every ps of a Mac
+    Thread {
+      let isInTime = programEnded.wait(timeout: .now() + 60) == .success
+      print(isInTime ? "it ended during the other start" : "the other start had to end first")
+      _ = unsafe open(output, O_RDONLY)
+    }.start()
+    program.askToEnd()
+    while try program.howItEnded() == nil { usleep(10_000) }
+    programEnded.signal()
+    otherEnded.wait()
+    print("the program ended with \(try program.wait())")
   case "asked-how-one-that-had-ended-did-after-the-signal":
     let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     while try program.howItEnded() == nil { usleep(10_000) }
