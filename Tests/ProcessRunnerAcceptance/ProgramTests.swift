@@ -45,7 +45,8 @@ private func end(of waited: consuming Waited) -> End? {
   #expect {
     try run([], output: .ofThisProcess, errors: .ofThisProcess)
   } throws: {
-    "\($0)" == "no program to start: the words given are empty"
+    "\($0)"
+      == "no program to start: the words given are empty: give the program's name, or its path, as the first word"
   }
 }
 
@@ -68,7 +69,8 @@ private func end(of waited: consuming Waited) -> End? {
       ["true"], in: "/no-such-folder-of-the-tests", output: .ofThisProcess, errors: .ofThisProcess)
   } throws: {
     "\($0)"
-      == "cannot start true: the folder /no-such-folder-of-the-tests it is to start in is not there or is no folder"
+      == "cannot start true: the folder /no-such-folder-of-the-tests it is to start in is not there or is no folder: "
+      + "make it before this start, or name another in in:"
   }
 }
 
@@ -124,7 +126,9 @@ private func end(of waited: consuming Waited) -> End? {
     ])
     #expect(end == .exited(0))
     #expect(text.hasPrefix("refused: sh -c "), "\(text)")
-    #expect(text.hasSuffix(" ended with exit status 3\ncleaned up"), "\(text)")
+    #expect(
+      text.hasSuffix(" ended with exit status 3; its errors went to \(file).errors\ncleaned up"),
+      "\(text)")
     #expect(text.split(separator: "\n").count == 2, "\(text)")
     #expect(
       try String(contentsOfFile: "\(file).output", encoding: .utf8) == "the program's output\n")
@@ -449,15 +453,6 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   }
 }
 
-@Test func anOutputFileThatCannotBeOpenedIsNamed() throws {
-  #expect {
-    _ = try Running(
-      ["true"], output: .file("/no-such-folder-of-the-tests/output"), errors: .ofThisProcess)
-  } throws: {
-    "\($0)".hasPrefix("cannot start true or open /no-such-folder-of-the-tests/output: ")
-  }
-}
-
 #if os(Linux)
   /// What a refusal says after the system's words, of the program's file, `path` as a shell reads it.
   private func causesOfABusyFile(at path: String) -> String {
@@ -568,7 +563,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   }
 
   @Test(arguments: [true, false])
-  func aProgramGivenAProgramThatRunsAsItsOutputOrItsErrorsIsRefusedWithThatCauseToo(
+  func aProgramGivenAProgramThatRunsAsItsOutputOrItsErrorsIsRefusedWithThatCause(
     isItsOutput: Bool
   ) throws {
     try inFolder { folder in
@@ -585,8 +580,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
       #expect(
         refused?.description
           == "cannot start true or open \(running): Text file busy: "
-          + causesOfABusyFile(at: try programOnPath("true"))
-          + outputThatRuns(running, asAShellReadsIt: running))
+          + programThatRuns(asIts: isItsOutput ? "output" : "errors", asAShellReadsIt: running))
       #expect(try program.howItEnded() == nil)
     }
   }
@@ -613,16 +607,24 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
         #expect(
           refused?.description
             == "cannot start ./true or open sleep: Text file busy: "
-            + causesOfABusyFile(at: "\(quoted)/./true'")
-            + outputThatRuns("sleep", asAShellReadsIt: "\(quoted)/sleep'"))
+            + programThatRuns(asIts: "output", asAShellReadsIt: "\(quoted)/sleep'"))
         #expect(try answer(["sh", "-c", "echo \(quoted)/sleep'"]) == "\(here)/sleep")
         #expect(try program.howItEnded() == nil)
+        let held = unsafe open("true", O_WRONLY)
+        try #require(held != -1)
+        let ofTheProgram = #expect(throws: Refused.self) {
+          try run(["./true"], output: .file("log"), errors: .file("log"))
+        }
+        #expect(
+          ofTheProgram?.description
+            == "cannot start ./true: Text file busy: \(causesOfABusyFile(at: "\(quoted)/./true'"))")
       }
     }
   }
 
-  /// The start opens the file for the program's output before it gives it to the system to run.
-  @Test func aProgramGivenItsOwnFileAsItsOutputIsRefusedWithThatCauseToo() throws {
+  /// The start opens the file for the program's output before it gives it to the system to run. Nothing else holds it, so
+  /// it can be opened once that start is over.
+  @Test func aProgramGivenItsOwnFileAsItsOutputIsRefusedWithThatCause() throws {
     try inFolder { folder in
       let tool = try scriptWrittenByAProgram(in: folder)
       let refused = #expect(throws: Refused.self) {
@@ -630,14 +632,14 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
       }
       #expect(
         refused?.description
-          == "cannot start \(tool) or open \(tool): Text file busy: "
-          + causesOfABusyFile(at: tool) + outputThatRuns(tool, asAShellReadsIt: tool))
+          == "cannot start \(tool): Text file busy: its output goes to the file of the program itself, which is held open "
+          + "for writing by that as it is started: give another file in output:")
     }
   }
 
-  private func outputThatRuns(_ file: String, asAShellReadsIt path: String) -> String {
-    ". Or the cause is another: \(file), which its output or its errors go to, is a program that runs, which "
-      + "fuser -v \(path) shows then, or the one to be started: give another file, or end the program that runs first"
+  private func programThatRuns(asIts use: String, asAShellReadsIt path: String) -> String {
+    "it is the file of its \(use) that cannot be opened: that is a program that runs, which fuser -v \(path) shows: give another file "
+      + "in \(use):, or end the program that runs first"
   }
 #endif
 
@@ -973,6 +975,12 @@ func howAProgramEndedIsAskedAgainAndAgainAndLeftToTheWait(script: String, wanted
   }
 }
 
+private func refusalOfTheEndTakenElsewhere(_ pid: Int32) -> String {
+  "cannot wait for the program \(pid): No child processes: this process took its end by another way, as by a wait of its own "
+    + "for any child (waitpid(-1, …)), or as it ignores SIGCHLD: leave the wait for the programs of this library to the "
+    + "library"
+}
+
 /// Neither gives a made-up end, nor nil as of a program that runs.
 @Test func theEndOfAProgramThatThisProcessWaitedForByAnotherWayIsRefused() throws {
   let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
@@ -987,8 +995,7 @@ func howAProgramEndedIsAskedAgainAndAgainAndLeftToTheWait(script: String, wanted
     let end = end(of: try program.wait(upTo: 0))
     refusals.append("none: \(String(describing: end))")
   } catch { refusals.append("\(error)") }
-  let refusal = "cannot wait for the program \(pid): \(unsafe String(cString: strerror(ECHILD)))"
-  #expect(refusals == [refusal, refusal])
+  #expect(refusals == [refusalOfTheEndTakenElsewhere(pid), refusalOfTheEndTakenElsewhere(pid)])
 }
 
 @Test func twoProgramsAreLookedAtInTurnUntilOneHasEnded() throws {
@@ -1564,8 +1571,7 @@ private let runningInAGroupOfItsOwn =
     var refusal = "none"
     do { try program.endAfterWhatItStarted() } catch { refusal = "\(error)" }
     #expect(try wasRunningAndIsKilled(left))
-    #expect(
-      refusal == "cannot wait for the program \(pid): \(unsafe String(cString: strerror(ECHILD)))")
+    #expect(refusal == refusalOfTheEndTakenElsewhere(pid))
   }
 }
 

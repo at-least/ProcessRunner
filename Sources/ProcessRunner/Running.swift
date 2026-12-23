@@ -119,7 +119,9 @@ public struct Running: ~Copyable, Sendable {
     atASignal: AtASignal = .endsAsWork
   ) throws {
     guard let first = words.first else {
-      throw Refused("no program to start: the words given are empty")
+      throw Refused(
+        "no program to start: the words given are empty: give the program's name, or its path, as the first word"
+      )
     }
     handleSignals()
     #if canImport(Darwin)
@@ -183,7 +185,9 @@ public struct Running: ~Copyable, Sendable {
     unsafe steps.append(posix_spawnattr_setpgroup(&attributes, 0))
     if let failed = steps.first(where: { $0 != 0 }) {
       throw Refused(
-        unsafe "cannot prepare \(Self.firstWords(of: words)): \(String(cString: strerror(failed)))")
+        unsafe "cannot prepare \(Self.firstWords(of: words)): \(String(cString: strerror(failed))): what mends it is not known "
+          + "here. Look at this process's limit of open files (ulimit -n), which has to be above 3, and at the memory left "
+          + "to it")
     }
     let variables = environment.variables
     if let folder {
@@ -192,7 +196,8 @@ public struct Running: ~Copyable, Sendable {
         isFolder.boolValue
       else {
         throw Refused(
-          "cannot start \(Self.firstWords(of: words)): the folder \(folder) it is to start in is not there or is no folder"
+          "cannot start \(Self.firstWords(of: words)): the folder \(folder) it is to start in is not there or is no folder: "
+            + "make it before this start, or name another in in:"
         )
       }
     }
@@ -235,37 +240,17 @@ public struct Running: ~Copyable, Sendable {
     unsafe pthread_sigmask(SIG_BLOCK, &handled, &before)
     defer { unsafe pthread_sigmask(SIG_SETMASK, &before, nil) }
     // a slot is picked and claimed by one thread at a time, so two programs started at once never take one
-    let started = try slotsTaken.withLock { known throws(Refused) in
+    let (started, status) = try slotsTaken.withLock { known throws(Refused) in
       guard let slot = (0..<programSlots).first(where: { pidOfTheProgram(in: $0) == 0 }) else {
         throw Refused(
-          "cannot start \(Self.firstWords(of: words)): \(programSlots) programs are started and not waited for"
-        )
+          "cannot start \(Self.firstWords(of: words)): \(programSlots) programs are started and not waited for: wait for "
+            + "one of them, or let go of it, before this start")
       }
       var started = pid_t()
       let status = scoredToDieFirst {
         unsafe posix_spawn(&started, program, &actions, &attributes, argv, envp)
       }
-      guard status == 0 else {
-        let place = folder.map { " in \($0)" } ?? ""
-        // the files it is given are opened as it starts, and one that cannot be is reported as the program
-        let written = [output, errors].compactMap { destination -> String? in
-          if case .file(let path) = destination { path } else { nil }
-        }
-        let isBusy = isTheStatusOfABusyFile(status)
-        // no other file is busy to open: not the input, which is only read, nor one that cannot be run, as a log is or
-        // the file that attempt and answer give, of which their caller knows nothing
-        let files = Set(
-          isBusy
-            ? written.filter { FileManager.default.isExecutableFile(atPath: $0) }
-            : ([input] + written).filter { $0 != "/dev/null" }
-        ).sorted()
-        let opened = files.isEmpty ? "" : " or open \(files.joined(separator: " "))"
-        let causes =
-          isBusy ? causesOfABusyFile(ofTheProgram: program, in: folder, writingInto: files) : ""
-        throw Refused(
-          unsafe "cannot start \(Self.firstWords(of: words))\(place)\(opened): \(String(cString: strerror(status)))\(causes)"
-        )
-      }
+      guard status == 0 else { return (started, status) }
       // before the number: another thread's handler that finds the number reads what this says of it
       unsafe programs[slot].isOfTheCleanup.store(isOfTheCleanup, ordering: .sequentiallyConsistent)
       unsafe programs[slot].number.store(started, ordering: .sequentiallyConsistent)
@@ -273,7 +258,14 @@ public struct Running: ~Copyable, Sendable {
       if !isOfTheCleanup, let signal = interruptingSignal {
         signalOnce(signalThatAsksToEnd(atTheFirst: signal), to: started, in: slot)
       }
-      return started
+      return (started, status)
+    }
+    // looked at with no other start held
+    guard status == 0 else {
+      throw RefusedStart(
+        words: words, program: program, folder: folder, input: input, output: output,
+        errors: errors, error: status
+      ).refusal()
     }
     pid = started
     self.grace = grace
@@ -597,8 +589,14 @@ public struct Running: ~Copyable, Sendable {
   private static func howItEnded(_ pid: pid_t) throws -> End? {
     var end = ChildEnd()
     guard unsafe readChildEnd(pid, &end) == 0 else {
+      let error = errno
+      let mend =
+        error == ECHILD
+        ? "this process took its end by another way, as by a wait of its own for any child (waitpid(-1, …)), or as it "
+          + "ignores SIGCHLD: leave the wait for the programs of this library to the library"
+        : "what mends it is not known here: look at the program with ps -o pid,ppid,stat,args -p \(pid)"
       throw Refused(
-        unsafe "cannot wait for the program \(pid): \(String(cString: strerror(errno)))")
+        unsafe "cannot wait for the program \(pid): \(String(cString: strerror(error))): \(mend)")
     }
     if end.hasEnded == 0 { return nil }
     return end.isBySignal == 1 ? .signaled(end.number) : .exited(end.number)
@@ -763,60 +761,11 @@ private func scoredToDieFirst<Started>(_ start: () throws -> Started) rethrows -
   return try start()
 }
 
-/// Whether a start was refused as a process holds the program's file open for writing, or as a file that its output or its
-/// errors go to is a program that runs. macOS starts a program whose file is held, so its words are left as they are.
-private func isTheStatusOfABusyFile(_ status: Int32) -> Bool {
-  #if os(Linux)
-    status == ETXTBSY
-  #else
-    false
-  #endif
-}
-
-/// What a refused start says after the system's "Text file busy", which names neither the file nor who holds it, and is
-/// easily taken for another program's start under way, which would soon be over: how the holder is seen, and each cause
-/// with what to do for it. It looks for no holder itself. `outputs` are those of the files its output and its errors go to
-/// that can be run.
-private func causesOfABusyFile(
-  ofTheProgram program: String, in folder: String?, writingInto outputs: [String]
-) -> String {
-  let here = FileManager.default.currentDirectoryPath
-  // from the root, as who runs the command is in another folder than the program starts in, or than this process is in
-  let itsFile = quotedForAShell(candidates(program, on: "", in: folder, from: here)[0])
-  let ofTheProgram =
-    ": Linux starts no program while a process holds its file open for writing, or that of the interpreter which a "
-    + "script's first line names. fuser -v \(itsFile) "
-    + "shows the process as long as it holds the file; where it shows none, run it as root, as another user's is "
-    + "shown to root alone; where it shows root none either and the program is a script, give it the interpreter's "
-    + "path; where it shows none for that either, no process holds it now: start again, and where that is refused "
-    + "too, the holder is the process that starts it, or a program that one started, and ends with it. This "
-    + "library does not know which process it is. The most "
-    + "frequent first: the program that writes the file, or what that left running, has not ended: wait for its end "
-    + "before this start. Or this process has the file open: close it before this start. Or a process that was made, by "
-    + "another way than a start of this library, while this process had the file open for writing has it open too: have "
-    + "a program write the file, as in try run([\"cp\", from, to], output: …, errors: …), to a path where no file is, as "
-    + "one that is there stays held as long as that process has it open"
-  if outputs.isEmpty { return ofTheProgram }
-  let theirFiles = outputs.map { quotedForAShell(candidates($0, on: "", in: nil, from: here)[0]) }
-  return ofTheProgram
-    + ". Or the cause is another: \(outputs.joined(separator: " or ")), which its output or its errors go to, is a "
-    + "program that runs, which fuser -v \(theirFiles.joined(separator: " ")) shows then, or the one to be started: give "
-    + "another file, or end the program that runs first"
-}
-
-/// The path as it is where a shell reads it as one word, and in quotes where it would take it apart.
-private func quotedForAShell(_ path: String) -> String {
-  let isPlain = path.allSatisfy {
-    $0.isASCII && ($0.isLetter || $0.isNumber || "/._-+:,@%=".contains($0))
-  }
-  return isPlain ? path : "'" + path.replacing("'", with: #"'\''"#) + "'"
-}
-
 func candidates(_ program: String, on path: String, in folder: String?, from here: String)
   -> [String]
 {
-  let start = folder.map { $0.hasPrefix("/") ? $0 : "\(here)/\($0)" } ?? here
-  if program.contains("/") { return [program.hasPrefix("/") ? program : "\(start)/\(program)"] }
+  if program.contains("/") { return [fromTheRoot(program, in: folder, from: here)] }
+  let start = folder.map { fromTheRoot($0, from: here) } ?? here
   return path.split(separator: ":", omittingEmptySubsequences: false).map { entry in
     let place = entry.isEmpty ? start : entry.hasPrefix("/") ? String(entry) : "\(start)/\(entry)"
     return "\(place)/\(program)"

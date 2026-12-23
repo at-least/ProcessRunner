@@ -17,8 +17,31 @@ public func run(
     atASignal: atASignal
   ).wait(stoppingAfter: seconds)
   guard end == .exited(0) else {
-    throw Refused("\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller)", end: end)
+    throw Refused(
+      "\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller)"
+        + whereItsWordsAre(after: end, output: output, errors: errors),
+      end: end)
   }
+}
+
+/// Nothing where its errors went to this process's own, as they stand above the refusal then, and nothing of a program
+/// stopped past its bound, whose end says its mend.
+private func whereItsWordsAre(
+  after end: End, output: OutputDestination, errors: OutputDestination
+) -> String {
+  if case .stopped = end { return "" }
+  guard case .file(let errors) = errors else { return "" }
+  // a pipe's and a terminal's size say nothing of what was written there
+  let status = fileStatus(errors)
+  let isEmpty = status.map { $0.st_mode & S_IFMT == S_IFREG && $0.st_size == 0 } ?? false
+  let isNowhere = isOneFile(errors, "/dev/null")
+  let whatItHolds =
+    isEmpty ? ", which holds nothing" : isNowhere ? ", which keeps nothing" : ""
+  let errorsFile = "\(fromTheRoot(errors))\(whatItHolds)"
+  guard case .file(let output) = output else { return "; its errors went to \(errorsFile)" }
+  if isOneFile(output, errors) { return "; its output and its errors went to \(errorsFile)" }
+  let andItsOutput = isEmpty || isNowhere ? ", and its output to \(fromTheRoot(output))" : ""
+  return "; its errors went to \(errorsFile)\(andItsOutput)"
 }
 
 /// How a program ended, and all it printed, its errors among its output, with no line end after the last. What the
@@ -60,9 +83,13 @@ public func answer(
     ).wait(stoppingAfter: seconds)
     guard end == .exited(0) else {
       let written = try trimmedText(ofFile: errors)
+      let holdsLineEnds = [output, errors].contains {
+        fileStatus($0).map { $0.st_size > 0 } ?? false
+      }
       let said = lastLines(of: written.isEmpty ? try trimmedText(ofFile: output) : written)
       throw Refused(
-        "\(said.isEmpty ? "" : "\(said)\n")\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller)",
+        "\(said.isEmpty ? "" : "\(said)\n")\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller)"
+          + (said.isEmpty ? "; it printed \(holdsLineEnds ? "line ends alone" : "nothing")" : ""),
         end: end)
     }
     return try trimmedText(ofFile: output)
@@ -102,8 +129,15 @@ private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
     var first: (any Error)?
     if case .failure(let error) = made { first = error }
     let refused = first as? Refused
+    // a refusal says what is needed of it already; without one this takes the place of what the program printed
+    let mend =
+      "rm -rf \(quotedForAShell(folder.path)) removes it, run as root where that is refused too"
+    let whatItHolds =
+      refused == nil
+      ? "what the program printed is in it: read it there, then \(mend)"
+      : "nothing in it is needed any more, and \(mend)"
     throw Refused(
-      "\(first.map { "\($0); and " } ?? "")\(folder.path) cannot be removed: \(error)",
+      "\(first.map { "\($0); and " } ?? "")\(folder.path) cannot be removed: \(error): \(whatItHolds)",
       end: refused?.end, notOnThePath: refused?.notOnThePath)
   }
   return try made.get()

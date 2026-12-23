@@ -6,7 +6,8 @@ import SignalsAtTheStart
 /// file to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for
 /// `ignored-by-itself`, its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with
 /// for `during-a-start`, `during-a-start-of-the-cleanup`, `asked-to-end-during-another-start` and
-/// `ended-after-what-it-started-during-another-start` (`.input` and `.output` follow it) and for
+/// `ended-after-what-it-started-during-another-start` and
+/// `starts-a-script-of-no-interpreter-whose-input-has-no-writer-left` (`.input` and `.output` follow it) and for
 /// `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The third word of
 /// `ignored-from-the-start`, `before-a-wait-for-one-that-ignores-the-signal`,
 /// `before-a-wait-for-one-that-writes-its-signals`, `before-a-wait-as-the-terminal-is-closed`, `during-a-start`,
@@ -452,6 +453,13 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     }
   }
 #endif
+
+/// Written by a program, as this process would hold it open for writing otherwise.
+func writeScriptOfNoInterpreter() throws {
+  try run(
+    ["sh", "-c", #"echo '#!/no-such-folder-of-the-tests/sh' > "$1"; chmod +x "$1""#, "sh", file],
+    output: .ofThisProcess, errors: .ofThisProcess)
+}
 
 #if os(Linux)
   /// It writes its own number and that of the one it starts, which leads a group of its own, to the file. Its words are
@@ -1130,7 +1138,26 @@ func work() throws {
       }
       return true
     }
+  case "starts-a-script-of-no-interpreter-whose-input-has-no-writer-left":
+    try writeScriptOfNoInterpreter()
+    let (input, output) = try pipesOfAStart()
+    Thread {
+      // it opens once the start has the pipe open to read, which goes on to the output then
+      var writer: Int32 = -1
+      while writer == -1 {
+        writer = unsafe open(input, O_WRONLY | O_NONBLOCK)
+        usleep(1_000)
+      }
+      close(writer)
+      _ = unsafe open(output, O_RDONLY)
+    }.start()
+    _ = try Running([file], input: input, output: .file(output), errors: .ofThisProcess)
   #if os(Linux)
+    case "starts-a-script-of-no-interpreter-with-no-file-left-to-open":
+      try writeScriptOfNoInterpreter()
+      try withNoFileLeftToOpen {
+        try run([file], output: .file("\(file).output"), errors: .ofThisProcess)
+      }
     case "ends-one-after-what-it-started-with-no-file-left-to-open":
       let program = try startOneThatStartsAnotherGroup()
       switch words.dropFirst(2).first ?? "" {

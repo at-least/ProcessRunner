@@ -42,7 +42,8 @@ that takes longer: give it its seconds at its start, by `Running`'s `endingWithi
 - `run` runs a program to its end, and throws unless that is exit status 0. Its call says where the program writes: with
   `output: .ofThisProcess, errors: .ofThisProcess` the program itself writes into your process's own output and errors,
   and your process neither sees nor changes what it writes; `.file(path)` given for either sends that one into the file
-  there, which is emptied first.
+  there, which is emptied first. Where the errors went to a file, what it throws for a program that ended by itself names
+  that file.
 - `answer` gives what a program printed, its errors apart, and throws with its last errors unless it ends with exit
   status 0.
 - `attempt` gives how a program ended and all it printed, whatever the end.
