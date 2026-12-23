@@ -527,6 +527,12 @@ func writeScriptOfNoInterpreter() throws {
   }
 #endif
 
+/// As the refusal gives it by its value, in quotes.
+func sayWhyTheProcessesWereNotRead(_ error: any Error) {
+  let why = (error as? Refused)?.whyTheProcessesWereNotRead.map { "\"\($0)\"" } ?? "nil"
+  print("why the processes were not read: \(why)")
+}
+
 func work() throws {
   switch place {
   case "in-a-wait", "with-no-report":
@@ -1346,6 +1352,7 @@ func work() throws {
       do {
         print("it runs as \(try program.processes())")
       } catch {
+        sayWhyTheProcessesWereNotRead(error)
         print("asked what it runs as: \(error)")
       }
       program.askToEnd()
@@ -1401,6 +1408,8 @@ func work() throws {
 do {
   try work()
 } catch {
+  // each place of such a name does what it does with no file left to open
+  if place.contains("left-to-open") { sayWhyTheProcessesWereNotRead(error) }
   print("refused: \(error)")
 }
 // the cleanup of every place, which most reach after a signal

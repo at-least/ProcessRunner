@@ -61,7 +61,9 @@ On Linux, with no file left for your process to open, the system's processes can
 groups of its own is not found and runs on. Each call that ends a program and looks for that throws then, once it has
 ended what it is to end, and says what may still run: `killAlone()`, `endAfterWhatItStarted()` and `wait(stoppingAfter:)`
 past its bound, and so `run`, `answer` and `attempt` past theirs. `processes()`, which ends nothing, throws too, as it
-cannot name them. Letting go of a program and `askToEnd()` cannot throw, and do not say it.
+cannot name them. What these throw is a `Refused`, whose `whyTheProcessesWereNotRead` gives the cause alone, for a caller
+that knows better what follows for its program, and is nil in the refusal of a signal. Letting go of a program and
+`askToEnd()` cannot throw, and do not say it.
 
 Where your process ignores SIGCHLD or handles it with SA_NOCLDWAIT, the system keeps the end of no program for it: every
 start is refused then. On Linux that is so too where your process was started with SIGCHLD ignored; on macOS one that was

@@ -107,12 +107,14 @@ struct ProcessesNotRead: Error {
   /// As the first signal came, by its handler, and not at a call of this process.
   var isAtTheSignal = false
 
+  private var cause: String {
+    error == EMFILE ? "no file was left to open" : unsafe String(cString: strerror(error))
+  }
+  private var whenAtTheSignal: String { isAtTheSignal ? " as the signal came" : "" }
+
   /// Why what a program had started in groups of its own may still run, and how it is looked for.
   func whyItMayRun() -> String {
-    let cause =
-      error == EMFILE ? "no file was left to open" : unsafe String(cString: strerror(error))
-    return
-      "as the system's processes could not be read\(isAtTheSignal ? " as the signal came" : "") (\(cause)): look for it with ps -eo pid,ppid,pgid,args"
+    "as the system's processes could not be read\(whenAtTheSignal) (\(cause)): look for it with ps -eo pid,ppid,pgid,args"
   }
 
   /// `said` is what was done and what was not, which this gives the reason of. No mend where that is of the signal, as
@@ -122,7 +124,9 @@ struct ProcessesNotRead: Error {
       mendOfNoFileLeftToOpen(error)
       ?? "Look for why the system refuses them to this process: on Linux they are read in /proc"
     let rest = isAtTheSignal ? "" : ". \(andAlso)\(mend)"
-    return Refused("\(said), \(whyItMayRun())\(rest)", end: end)
+    return Refused(
+      "\(said), \(whyItMayRun())\(rest)", end: end, notOnThePath: nil,
+      whyTheProcessesWereNotRead: "\(cause)\(whenAtTheSignal)")
   }
 }
 

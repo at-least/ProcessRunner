@@ -290,17 +290,20 @@ func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(p
     let (end, lines, _) = try signalled(in: "no-file-left-to-open-after-the-signal")
     #expect(end == .exited(128 + SIGINT))
     #expect(
-      lines.contains(
+      lines.suffix(3) == [
+        noCauseGiven,
         "refused: ended by signal 2; what the programs had started in groups of their own may still run, as the "
           + "system's processes could not be read (no file was left to open): look for it with ps -eo "
-          + "pid,ppid,pgid,args"), "\(lines)")
+          + "pid,ppid,pgid,args", "cleaned up",
+      ], "\(lines)")
   }
 
   /// Nothing that this process could mend was wrong at its call.
   @Test func aProgramKilledAloneAfterASignalSaysNoMendForWhatCouldNotBeReadAsThatCame() throws {
     let (_, lines, _) = try signalled(in: "killed-alone-after-a-signal-with-no-file-left-to-open")
     #expect(
-      lines.suffix(2) == [
+      lines.suffix(3) == [
+        "why the processes were not read: \"no file was left to open as the signal came\"",
         "refused: sleep 300 has ended, but what it had started in groups of its own may still run, as the system's "
           + "processes could not be read as the signal came (no file was left to open): look for it with ps -eo "
           + "pid,ppid,pgid,args", "cleaned up",
@@ -315,6 +318,7 @@ func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(p
       lines.contains {
         $0.hasPrefix("refused: ended by signal 2; ") && $0.contains("may still run")
       }, "\(lines)")
+    #expect(lines.contains(noCauseGiven), "\(lines)")
   }
 #endif
 
@@ -513,6 +517,7 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
           && $0.contains(
             "\(before); what the programs had started in groups of their own may still run")
       }, "\(lines)")
+    #expect(lines.contains(noCauseGiven), "\(lines)")
   }
 #endif
 

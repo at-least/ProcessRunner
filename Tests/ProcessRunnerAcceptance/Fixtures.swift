@@ -117,6 +117,11 @@ func besideTheTests(_ program: String) throws -> String {
 /// A class of this test image, by which Foundation finds its bundle.
 private final class Marker {}
 
+/// What a place of the test program with no file left to open says of its refusal before it, where the refusal gives by its
+/// value why the system's processes could not be read, and where it gives none.
+let causeGiven = "why the processes were not read: \"no file was left to open\""
+let noCauseGiven = "why the processes were not read: nil"
+
 /// As a refusal gives a path in a command, also where the folder of the temporary files has a space in its name.
 func quoted(_ path: String) -> String {
   let isPlain = path.allSatisfy {

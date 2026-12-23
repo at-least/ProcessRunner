@@ -29,6 +29,15 @@ import Testing
   #expect(otherGroups(startedBy: program, among: now, where: { $0 == beside }) == [])
 }
 
+/// Another error is given in the system's words. What it is that the caller did, what may still run and the mend are in the
+/// description alone.
+@Test func whyTheProcessesWereNotReadIsGivenInTheSystemsWordsAndAsTheSignalCameWhereItWasThen() {
+  let now = ProcessesNotRead(error: EACCES).refusal("it was ended")
+  #expect(now.whyTheProcessesWereNotRead == "Permission denied")
+  let atTheSignal = ProcessesNotRead(error: EACCES, isAtTheSignal: true).refusal("it was ended")
+  #expect(atTheSignal.whyTheProcessesWereNotRead == "Permission denied as the signal came")
+}
+
 /// Of a program 10 that a signal ended at once: what it had started has another parent since, and a number whose process
 /// has ended since may be a stranger's.
 @Test func whatAnEndedProgramHadStartedIsKnownByItsNumberAndItsStart() {

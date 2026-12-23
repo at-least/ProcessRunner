@@ -1415,6 +1415,10 @@ private let runningInAGroupOfItsOwn =
       #expect(refusal.contains(said), "\(text)")
       #expect(
         refusal.contains("look for it with ps -eo pid,ppid,pgid,args"), "how to look: \(text)")
+      // the cause of a refusal after a signal is the signal
+      #expect(
+        text.contains("\n\(when == "after-a-signal" ? noCauseGiven : causeGiven)\nrefused: "),
+        "\(text)")
       // a refusal after a signal is of nothing that is to be mended
       #expect(refusal.contains("limit of open files") == (when != "after-a-signal"), "\(text)")
     }
@@ -1429,7 +1433,7 @@ private let runningInAGroupOfItsOwn =
       ], stoppingAfter: secondsThatOnlyAFaultTakes)
     #expect(
       text
-        == "refused: true had ended by itself, but what it had started in groups of its own may still run, as the "
+        == "\(causeGiven)\nrefused: true had ended by itself, but what it had started in groups of its own may still run, as the "
         + "system's processes could not be read (no file was left to open): look for it with ps -eo "
         + "pid,ppid,pgid,args. Close files that this process holds open, or raise its limit of open files (ulimit -n)\n"
         + "cleaned up")
@@ -1449,7 +1453,7 @@ private let runningInAGroupOfItsOwn =
     let pid = try #require(text.firstMatch(of: /^its number is ([0-9]+)\n/)?.output.1)
     #expect(
       text
-        == "its number is \(pid)\nasked what it runs as: what the program \(pid) had started cannot be named"
+        == "its number is \(pid)\n\(causeGiven)\nasked what it runs as: what the program \(pid) had started cannot be named"
         + notLookedFor
         + "\nit ended with signal 15\nthe work went on\ncleaned up")
   }
@@ -1481,12 +1485,13 @@ private let runningInAGroupOfItsOwn =
       // the program's shell may say before it that what it started was ended
       #expect(
         text.hasSuffix(
-          "\nits end is given as its stop: \(isGivenAsItsStop)\nrefused: \(words)\(ended) started in groups of its own may "
+          "\nits end is given as its stop: \(isGivenAsItsStop)\n\(causeGiven)\nrefused: \(words)\(ended) started in groups of its own may "
             + "still run\(notLookedFor)\ncleaned up"), "\(text)")
     }
   }
 
-  /// `attempt` and `answer` then cannot remove the folder that the program printed into, and say so after it.
+  /// `attempt` and `answer` then cannot remove the folder that the program printed into, and say so after it. That one
+  /// refusal of two gives the cause of the first as well.
   @Test(arguments: ["run", "attempt", "answer"])
   func eachWayOfRunningAProgramSaysWhereWhatItStartedCouldNotBeLookedForPastTheBound(call: String)
     throws
@@ -1497,7 +1502,7 @@ private let runningInAGroupOfItsOwn =
         call,
       ], stoppingAfter: secondsThatOnlyAFaultTakes)
     let refusal =
-      "its end is given as its stop: true\nrefused: sleep 300 ended with \(stoppedAfter1Second). What it had started in "
+      "its end is given as its stop: true\n\(causeGiven)\nrefused: sleep 300 ended with \(stoppedAfter1Second). What it had started in "
       + "groups of its own may still run\(notLookedFor)"
     if call == "run" {
       #expect(text == refusal + "\ncleaned up")
@@ -1540,7 +1545,7 @@ private let runningInAGroupOfItsOwn =
         ], stoppingAfter: secondsThatOnlyAFaultTakes)
       #expect(end == .exited(0))
       // the program's shell may say before it that what it started was ended
-      #expect(text.contains("refused: "), "\(text)")
+      #expect(text.contains("\(causeGiven)\nrefused: "), "\(text)")
       #expect(
         text.contains(" may still run, as the system's processes could not be read"), "\(text)")
     }

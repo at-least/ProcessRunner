@@ -774,10 +774,10 @@ func whatCannotBeReadBackWithNoFileLeftToOpenIsRefusedWithWhatFreesOneAndIsLeft(
     defer { try? FileManager.default.removeItem(atPath: left) }
     // the script among them is of many lines
     let words = try #require(
-      text.firstMatch(of: /its words are ((?s:.+?))\nrefused:/)?.output.1, "\(text)")
+      text.firstMatch(of: /its words are ((?s:.+?))\nwhy the processes/)?.output.1, "\(text)")
     #expect(
       text
-        == "its words are \(words)\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
+        == "its words are \(words)\n\(noCauseGiven)\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
         + "from \(left)/\(file): Too many open files: no file is left to open. Close files that this process holds open, or "
         + "raise its limit of open files (ulimit -n). The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")
@@ -934,6 +934,17 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
     )
     #expect(
       refused("exit 3", .file(output), .ofThisProcess) == "sh -c exit 3 ended with exit status 3")
+  }
+}
+
+/// The cause of its refusal is its end, so a caller that goes on where the processes could not be read does not go on here.
+@Test func theRefusalOfAProgramThatEndedWithAnotherStatusGivesNoCauseOfProcessesNotRead() {
+  for refused in [
+    #expect(throws: Refused.self) { try run(["false"], output: nowhere, errors: nowhere) },
+    #expect(throws: Refused.self) { _ = try answer(["false"]) },
+  ] {
+    #expect(refused?.end == .exited(1))
+    #expect(refused?.whyTheProcessesWereNotRead == nil)
   }
 }
 

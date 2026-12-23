@@ -185,7 +185,8 @@ private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
     throw Refused(
       "\(first.map { "\($0); and " } ?? "")\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): "
         + readingAndRemoving(folder),
-      end: refused?.end, notOnThePath: refused?.notOnThePath)
+      end: refused?.end, notOnThePath: refused?.notOnThePath,
+      whyTheProcessesWereNotRead: refused?.whyTheProcessesWereNotRead)
   }
   return try made.get()
 }
