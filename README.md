@@ -98,9 +98,14 @@ nobody sees it.
 
 What the programs started in groups of their own is read in the milliseconds before they are asked to end, so it is
 ended too where its program ends at once at that. Two are missed, as the system no longer names them as started by the
-program: a process whose parent had ended before that look, unless `askToEnd()` had asked the program while that parent
-still ran, and one started after the look whose parent has ended by the time the wait ends the program. To say something
-of a signal as it comes, give `setSignalReport` a `SignalReport` before the first program.
+program: a process whose parent had ended before that look, unless both it and that parent ran as `askToEnd()` asked the
+program, and one started after the look whose parent has ended by the time the wait ends the program. To say something of
+a signal as it comes, give `setSignalReport` a `SignalReport` before the first program.
+
+A shell that runs a script starts what the script runs by `&` with SIGINT ignored. At a SIGINT nothing asks such a
+process of your program's group to end, unless it takes that signal by itself, and it is killed once the program's
+seconds are over. No SIGTERM follows the SIGINT for it all the same: that would be a second signal to a program that
+handles them as this library does, and end it at once with its cleanup undone.
 
 Two force the end: a second SIGINT and a second SIGTERM, which is to say either of them after the first signal, whatever
 that was. Your process ends at once then, its cleanup undone, with its programs killed, but not what they started in

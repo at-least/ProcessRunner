@@ -256,13 +256,21 @@ func signalDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, outp
 /// it to end, where nothing had: so it says what its start sent it.
 func sayWhatEndedThenWait(for program: consuming Running) throws {
   let pid = program.processes()[0]
-  var status: Int32 = 0
-  // as a process that waits for every child of its own does
-  guard unsafe waitpid(pid, &status, 0) == pid else {
+  var end = unsafe siginfo_t()
+  // it is read and left, so that the library's wait takes the child and gives up a program that its start asked
+  guard unsafe waitid(P_PID, id_t(pid), &end, WEXITED | WNOWAIT) == 0 else {
     throw Refused("cannot wait for \(pid): \(errno)")
   }
-  // the signal's number in a wait's status, 0 for one that ended by itself
-  print("the start's program was ended by signal \(status & 0x7f)")
+  #if canImport(Darwin)
+    let number = unsafe end.si_status
+  #else
+    let number = unsafe end._sifields._sigchld.si_status
+  #endif
+  if unsafe end.si_code == CLD_EXITED {
+    print("the start's program ended by itself with exit status \(number)")
+  } else {
+    print("the start's program was ended by signal \(number)")
+  }
   _ = try program.wait()
 }
 

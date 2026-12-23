@@ -31,7 +31,11 @@ func theProgramsWereAskedToEndAtASignal() -> Bool {
 /// told is to end. A program may ignore either, as one does that reads the error of its writes or that nohup started,
 /// or read its settings anew at a SIGHUP, as a server does: sent that, it would run on until it is killed, with its
 /// cleanup undone. SIGINT asks to end, and is kept, as a program may clean up at that one alone: Python's default does,
-/// and ends at once at a SIGTERM.
+/// and ends at once at a SIGTERM. A shell without job control, as one that runs a script, starts what it runs by & with
+/// SIGINT ignored, so at a SIGINT nothing asks such a process of a program's group to end, unless it takes that signal
+/// by itself, and it is killed once the program's seconds are over. No SIGTERM follows the SIGINT for it all the same:
+/// that would be a second signal to a program that handles them as this library does, and end it at once with its
+/// cleanup undone.
 func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 { signal == SIGINT ? SIGINT : SIGTERM }
 
 /// What a start does where a signal has asked this process to end by the time it is about to make its program. At a
@@ -156,7 +160,9 @@ func tell(of program: EndedProgram) {
 /// signals are taken is not taken either, as a process does that reads the error of the write instead; the other three are
 /// taken though it ignores them. The signals are taken once, at the first start or the first call of this: what this
 /// process sets for one of them later takes the place of that. Each program starts with every signal ignored when this
-/// process began still ignored, and every other at its default, though this process ignores it.
+/// process began still ignored, and every other at its default, though this process ignores it. Where this process began
+/// with SIGTERM ignored its programs ignore it too, so neither a signal other than SIGINT nor letting go of one ends a
+/// program that does not take SIGTERM by itself: it is killed once its seconds are over.
 ///
 /// At the first signal the programs that run are asked to end, by SIGINT where the signal is that and by SIGTERM at
 /// any other, but none that `Running.askToEnd()` asked before, and each wait under way ends its program and throws. It

@@ -26,8 +26,8 @@ public enum OutputDestination: Equatable, Sendable {
 }
 
 /// A program under way. It is waited for by `wait` or `waitWithNoBound`, which consume it. One let go of is ended
-/// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, but where
-/// `askToEnd()` or a signal to this process had it asked already, and killed once its seconds are over, then each group
+/// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, unless
+/// `askToEnd()` or a signal to this process had asked it before, and is killed once its seconds are over. Then each group
 /// of what it started is asked and killed the same way. At the most, where each ignores SIGTERM, that takes some four
 /// times those seconds, and beside them as long as a start under way on another thread takes, which this waits for
 /// before it asks those other groups. On Linux, with no file left for this process to open, the processes cannot be
@@ -242,13 +242,14 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Waits for its end. One that runs past `seconds` is ended as one let go of is, and `.stopped` is its end. Throws
-  /// once a signal asks this process to end: when the program, asked to end as `handleSignals()` says unless
-  /// `askToEnd()` asked it before, has ended or is killed, and then each group of what it started, which is read before
-  /// the program is asked, as that may end it at once. Two are not found: a process whose parent had ended before that
-  /// look, unless `askToEnd()` had asked the program while that parent still ran, and one started after the look whose
-  /// parent has ended by the time the program is let go of. It throws also where the program had ended by itself before
-  /// the wait saw the signal, and its end is then not given. It does not throw for a program that the cleanup started
-  /// after the signal, as `AfterASignal.startsAsCleanup` says.
+  /// once a signal asks this process to end, but only after the program and what it started have ended or are killed. The
+  /// program is asked to, as `handleSignals()` says, unless `askToEnd()` asked it before, and is killed once its seconds
+  /// are over. Then each group of what it started is ended the same way. Those are read before the program is asked, as
+  /// it may end at once. Two are not found: a process whose parent had ended before that look, unless both it and that
+  /// parent ran as `askToEnd()` asked the program, and one started after the look whose parent has ended by the time the
+  /// program is let go of. It throws also where the program had ended by itself before the wait saw the signal, and its
+  /// end is then not given. It does not throw for a program that the cleanup started after the signal, as
+  /// `AfterASignal.startsAsCleanup` says.
   public consuming func wait(stoppingAfter seconds: Int = programBound) throws -> End {
     let waited = try wait(upTo: Double(seconds))
     switch consume waited {
@@ -371,12 +372,12 @@ public struct Running: ~Copyable, Sendable {
   /// started, in groups of their own, which are not asked, and in its group what does not end at the SIGTERM. Who wants
   /// that ended too lets go of the program instead, also once it has ended: what it had started as this asked it is
   /// ended then, in groups of their own too, but one whose parent had ended before, and one that was started between
-  /// that look at the processes and the SIGTERM and whose parent ends at the SIGTERM.
+  /// that look at the processes and the SIGTERM and whose parent has ended by the time the program is let go of.
   ///
   /// Of a program that had ended by itself before, what it left in its group is asked all the same. A program that runs
   /// as another user is sent nothing, which this does not say.
   ///
-  /// Where the program was asked before for a signal to this process, by SIGINT where the signal was that, this sends it
+  /// Where a signal to this process had the program asked before (by SIGINT at a SIGINT, else by SIGTERM), this sends it
   /// nothing. Where the first such signal comes after this, the program is sent nothing for it, and its wait throws as
   /// ever.
   public borrowing func askToEnd() {
