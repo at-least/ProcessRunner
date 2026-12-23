@@ -2,6 +2,16 @@ import Foundation
 import ProcessRunner
 import Testing
 
+// MARK: sorted
+
+/// `env` prints them as it was given them. One run in 20! would find them in this order by chance.
+@Test func aProgramIsGivenItsVariablesSortedByTheirNames() throws {
+  let names = (1...20).map { "V\($0)" }
+  let variables = Dictionary(uniqueKeysWithValues: names.map { ($0, "1") })
+  let printed = try answer(["/usr/bin/env"], environment: .only(variables))
+  #expect(printed.split(separator: "\n").map(String.init) == names.sorted().map { "\($0)=1" })
+}
+
 // MARK: by bytes
 
 /// What stands behind the "/" and behind the ":" is a mark that is one character of Swift's with it.
