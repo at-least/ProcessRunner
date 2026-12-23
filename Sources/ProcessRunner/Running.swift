@@ -217,15 +217,19 @@ public struct Running: ~Copyable, Sendable {
         let written = [output, errors].compactMap { destination -> String? in
           if case .file(let path) = destination { path } else { nil }
         }
-        let files = ([input] + written).filter { $0 != "/dev/null" }
-        let opened = files.isEmpty ? "" : " or open \(Set(files).sorted().joined(separator: " "))"
-        let cause = causeOfABusyFile(
-          status,
-          program: candidates(
-            program, on: "", in: folder, from: FileManager.default.currentDirectoryPath)[0],
-          writingInto: written)
+        let isBusy = isTheStatusOfABusyFile(status)
+        // no other file is busy to open: not the input, which is only read, nor one that cannot be run, as a log is or
+        // the file that attempt and answer give, of which their caller knows nothing
+        let files = Set(
+          isBusy
+            ? written.filter { FileManager.default.isExecutableFile(atPath: $0) }
+            : ([input] + written).filter { $0 != "/dev/null" }
+        ).sorted()
+        let opened = files.isEmpty ? "" : " or open \(files.joined(separator: " "))"
+        let causes =
+          isBusy ? causesOfABusyFile(ofTheProgram: program, in: folder, writingInto: files) : ""
         throw Refused(
-          unsafe "cannot start \(Self.firstWords(of: words))\(place)\(opened): \(String(cString: strerror(status)))\(cause)"
+          unsafe "cannot start \(Self.firstWords(of: words))\(place)\(opened): \(String(cString: strerror(status)))\(causes)"
         )
       }
       unsafe programs[slot].store(started, ordering: .sequentiallyConsistent)
@@ -588,31 +592,50 @@ private func scoredToDieFirst<Started>(_ start: () throws -> Started) rethrows -
   return try start()
 }
 
-/// What a refused start says after the system's words where they are Linux's "Text file busy", which name neither the file
-/// nor who holds it, and are easily taken for another program's start under way, which would soon be over: the causes and
-/// the fix. It looks for no holder. Empty for any other status, and on macOS, which starts a program whose file is held.
-/// `program` is a path from the root, as the one who runs fuser is in another folder than the program starts in.
-private func causeOfABusyFile(
-  _ status: Int32, program: String, writingInto files: [String]
-) -> String {
+/// Whether a start was refused as a process holds the program's file open for writing, or as a file that its output or its
+/// errors go to is a program that runs. macOS starts a program whose file is held, so its words are left as they are.
+private func isTheStatusOfABusyFile(_ status: Int32) -> Bool {
   #if os(Linux)
-    guard status == ETXTBSY else { return "" }
-    let held =
-      ": a process holds \(program) open for writing, or, where that is a script, the interpreter that its first line "
-      + "names. This library does not know which process: it is this one, where it has not closed the file, or one that "
-      + "was made, by another way than a start of this library, while the file was written, which has it open too and "
-      + "keeps it until it ends. fuser -v \(program) shows it while it is held; where that shows none, give it the "
-      + "interpreter's path. Have a program write the file, as in try run([\"cp\", from, to], output: …, errors: …): that "
-      + "program alone has it open then, and has ended once run returns"
-    let written = Set(files).subtracting(["/dev/null"]).sorted()
-    if written.isEmpty { return held }
-    return held
-      + ". Or the cause is another, and this library does not know which of the two it is: "
-      + "\(written.joined(separator: " or ")), which its output or its errors go to, is a program that runs, as fuser -v "
-      + "\(written.joined(separator: " ")) shows. Give another file, or end that program first"
+    status == ETXTBSY
   #else
-    return ""
+    false
   #endif
+}
+
+/// What a refused start says after the system's "Text file busy", which names neither the file nor who holds it, and is
+/// easily taken for another program's start under way, which would soon be over: how the holder is seen, and each cause
+/// with what to do for it. It looks for no holder itself. `outputs` are those of the files its output and its errors go to
+/// that can be run.
+private func causesOfABusyFile(
+  ofTheProgram program: String, in folder: String?, writingInto outputs: [String]
+) -> String {
+  let here = FileManager.default.currentDirectoryPath
+  // from the root, as who runs the command is in another folder than the program starts in, or than this process is in
+  let itsFile = quotedForAShell(candidates(program, on: "", in: folder, from: here)[0])
+  let ofTheProgram =
+    ": Linux starts no program while a process holds its file open for writing, or that of the interpreter which a "
+    + "script's first line names. fuser -v \(itsFile) shows the process as long as it holds the file, another user's only "
+    + "to root; where it shows none and the program is a script, give it the interpreter's path; where it shows none for "
+    + "that either, the process has let go: start again. This library does not know which process it is. The most "
+    + "frequent first: the program that writes the file, or what that left running, has not ended: wait for its end "
+    + "before this start. Or this process has the file open: close it before this start. Or a process that was made, by "
+    + "another way than a start of this library, while this process had the file open for writing has it open too: have "
+    + "a program write the file, as in try run([\"cp\", from, to], output: …, errors: …), to a path where no file is, as "
+    + "one that is there stays held as long as that process has it open"
+  if outputs.isEmpty { return ofTheProgram }
+  let theirFiles = outputs.map { quotedForAShell(candidates($0, on: "", in: nil, from: here)[0]) }
+  return ofTheProgram
+    + ". Or the cause is another: \(outputs.joined(separator: " or ")), which its output or its errors go to, is a "
+    + "program that runs, which fuser -v \(theirFiles.joined(separator: " ")) shows then: give another file, or end that "
+    + "program first"
+}
+
+/// The path as it is where a shell reads it as one word, and in quotes where it would take it apart.
+private func quotedForAShell(_ path: String) -> String {
+  let isPlain = path.allSatisfy {
+    $0.isASCII && ($0.isLetter || $0.isNumber || "/._-+:,@%=".contains($0))
+  }
+  return isPlain ? path : "'" + path.replacing("'", with: #"'\''"#) + "'"
 }
 
 func candidates(_ program: String, on path: String, in folder: String?, from here: String)

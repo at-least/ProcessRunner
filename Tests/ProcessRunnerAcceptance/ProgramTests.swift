@@ -444,14 +444,17 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 }
 
 #if os(Linux)
-  /// What a refusal says after the system's words, of the program's file at `path`.
-  private func causeOfABusyFile(at path: String) -> String {
-    "a process holds \(path) open for writing, or, where that is a script, the interpreter that its first line names. "
-      + "This library does not know which process: it is this one, where it has not closed the file, or one that was made, "
-      + "by another way than a start of this library, while the file was written, which has it open too and keeps it "
-      + "until it ends. fuser -v \(path) shows it while it is held; where that shows none, give it the interpreter's "
-      + "path. Have a program write the file, as in try run([\"cp\", from, to], output: …, errors: …): that program alone "
-      + "has it open then, and has ended once run returns"
+  /// What a refusal says after the system's words, of the program's file, `path` as a shell reads it.
+  private func causesOfABusyFile(at path: String) -> String {
+    "Linux starts no program while a process holds its file open for writing, or that of the interpreter which a "
+      + "script's first line names. fuser -v \(path) shows the process as long as it holds the file, another user's only "
+      + "to root; where it shows none and the program is a script, give it the interpreter's path; where it shows none "
+      + "for that either, the process has let go: start again. This library does not know which process it is. The most "
+      + "frequent first: the program that writes the file, or what that left running, has not ended: wait for its end "
+      + "before this start. Or this process has the file open: close it before this start. Or a process that was made, by "
+      + "another way than a start of this library, while this process had the file open for writing has it open too: have "
+      + "a program write the file, as in try run([\"cp\", from, to], output: …, errors: …), to a path where no file is, as "
+      + "one that is there stays held as long as that process has it open"
   }
 
   /// Written by a program, so that the test's process holds it only where the test opens it.
@@ -475,18 +478,46 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
           try run(["tool"], environment: onThePath, output: .ofThisProcess, errors: .ofThisProcess)
         }
         #expect(
-          found?.description == "cannot start tool: Text file busy: \(causeOfABusyFile(at: tool))")
+          found?.description == "cannot start tool: Text file busy: \(causesOfABusyFile(at: tool))")
         // the system reads the path in the folder the program starts in, and who runs fuser is in another
         let inItsFolder = #expect(throws: Refused.self) {
           try run(["./tool"], in: folder, output: .ofThisProcess, errors: .ofThisProcess)
         }
         #expect(
           inItsFolder?.description
-            == "cannot start ./tool in \(folder): Text file busy: \(causeOfABusyFile(at: "\(folder)/./tool"))"
+            == "cannot start ./tool in \(folder): Text file busy: \(causesOfABusyFile(at: "\(folder)/./tool"))"
         )
+        // its output goes into a file of the library's own, of which its caller knows nothing
+        let attempted = #expect(throws: Refused.self) {
+          try attempt(["tool"], environment: onThePath)
+        }
+        #expect(attempted?.description == found?.description)
         close(held)
         try run(["tool"], environment: onThePath, output: .ofThisProcess, errors: .ofThisProcess)
       }
+    }
+  }
+
+  /// The start opens the file for the program that writes it, so this process never has it open.
+  @Test func aProgramThatAnotherStillWritesIsRefusedWithThatCauseUntilTheOtherHasEnded() throws {
+    try inFolder { folder in
+      let tool = "\(folder)/tool"
+      let writing = try Running(
+        [
+          "sh", "-c",
+          #"echo '#!/bin/sh'; chmod +x "$1"; : > "$2.ready"; while [ ! -e "$2.may-end" ]; do sleep 0.01; done"#,
+          "sh", tool, "\(folder)/file",
+        ], output: .file(tool), errors: .ofThisProcess)
+      try waitForFile("\(folder)/file.ready")
+      let refused = #expect(throws: Refused.self) {
+        try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
+      }
+      #expect(
+        refused?.description
+          == "cannot start \(tool): Text file busy: \(causesOfABusyFile(at: tool))")
+      try Data().write(to: URL(fileURLWithPath: "\(folder)/file.may-end"))
+      #expect(try writing.wait(stoppingAfter: 60) == .exited(0))
+      try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
     }
   }
 
@@ -509,7 +540,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
         }
         #expect(
           refused?.description
-            == "cannot start \(tool): Text file busy: \(causeOfABusyFile(at: tool))")
+            == "cannot start \(tool): Text file busy: \(causesOfABusyFile(at: tool))")
         kill(holder, SIGKILL)
         #expect(waitpid(holder, nil, 0) == holder)
         try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
@@ -535,12 +566,46 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
       #expect(
         refused?.description
           == "cannot start true or open \(running): Text file busy: "
-          + causeOfABusyFile(at: try programOnPath("true"))
-          + ". Or the cause is another, and this library does not know which of the two it is: \(running), which its "
-          + "output or its errors go to, is a program that runs, as fuser -v \(running) shows. Give another file, or end "
-          + "that program first")
+          + causesOfABusyFile(at: try programOnPath("true"))
+          + outputThatRuns(running, asAShellReadsIt: running))
       #expect(try program.howItEnded() == nil)
     }
+  }
+
+  /// The errors go to a file that cannot be run, which gives no such status. In a process of its own, whose folder is the
+  /// one that the path is read in.
+  @Test func theCommandsOfARefusalWorkAsTheyArePrinted() async {
+    await #expect(processExitsWith: .success) {
+      try inFolder { folder in
+        let apart = "\(folder)/it's here"
+        try FileManager.default.createDirectory(atPath: apart, withIntermediateDirectories: false)
+        for name in ["sleep", "true"] {
+          try run(
+            ["cp", try programOnPath(name), "\(apart)/\(name)"], output: .ofThisProcess,
+            errors: .ofThisProcess)
+        }
+        let program = try Running(
+          ["\(apart)/sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+        try #require(FileManager.default.changeCurrentDirectoryPath(apart))
+        let here = FileManager.default.currentDirectoryPath
+        let refused = #expect(throws: Refused.self) {
+          try run(["./true"], output: .file("sleep"), errors: .file("log"))
+        }
+        let quoted = "'" + here.replacing("'", with: #"'\''"#)
+        #expect(
+          refused?.description
+            == "cannot start ./true or open sleep: Text file busy: "
+            + causesOfABusyFile(at: "\(quoted)/./true'")
+            + outputThatRuns("sleep", asAShellReadsIt: "\(quoted)/sleep'"))
+        #expect(try answer(["sh", "-c", "echo \(quoted)/sleep'"]) == "\(here)/sleep")
+        #expect(try program.howItEnded() == nil)
+      }
+    }
+  }
+
+  private func outputThatRuns(_ file: String, asAShellReadsIt path: String) -> String {
+    ". Or the cause is another: \(file), which its output or its errors go to, is a program that runs, which "
+      + "fuser -v \(path) shows then: give another file, or end that program first"
   }
 #endif
 
