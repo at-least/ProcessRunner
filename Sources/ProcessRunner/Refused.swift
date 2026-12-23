@@ -5,9 +5,9 @@ import Foundation
 /// nothing wrong, as this process was asked to end: it says what was not done, and no mend. Nor does one of a program
 /// that ended by itself otherwise than with exit status 0, as the library cannot know what mends that: it gives the
 /// program's own words, or names the files they went to, and says nothing of them where they went to this process's own
-/// errors, as they stand above it there. Nor does one of a program that was given 0 seconds, as its caller was done
-/// with it. Where the library cannot know what mends another thing, the refusal says that it is not known here, and
-/// what to look at.
+/// errors, as they stand above it there. Nor does one of a program that was stopped as it was given 0 seconds, as its
+/// caller was done with it, but for what kept the library from reading the processes. Where the library cannot know what
+/// mends another thing, the refusal says that it is not known here, and what to look at.
 public struct Refused: Error, CustomStringConvertible, Sendable {
   public let description: String
   /// Where a program's end is the cause.
@@ -30,9 +30,10 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// folder either, the description alone says so.
   ///
   /// Nil in the refusal of a signal, also in one that says what may still run: its cause is the signal, and a caller that
-  /// goes on where this value is there must not go on after that. But the value does not tell that no signal came, with
-  /// " as the signal came" or without: `Running.processes()` and `Running.killAlone()` throw for none, and no call for a
-  /// program of the cleanup's does, so each gives it after a signal too. Ask `isInterrupted` whether one came.
+  /// goes on where this value is there must not go on after that. That this value is there does not mean that no signal
+  /// came: `Running.processes()` and `Running.killAlone()` throw for no signal, nor does any call for a program of the
+  /// cleanup's, so each gives it after one too, and most often without " as the signal came". Ask `isInterrupted` whether
+  /// one came.
   public let whyTheProcessesWereNotRead: String?
 
   public struct NotOnThePath: Equatable, Sendable {
@@ -78,7 +79,7 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
     }
   }
 
-  /// For one whose bound is the argument of a call, which it names where its words are to give more.
+  /// For one whose bound is the argument of a call: it names that argument where the mend is to give it longer.
   var saidToTheCaller: String {
     switch self {
     case .exited, .signaled, .stopped(after: 0): "\(self)"

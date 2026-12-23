@@ -299,8 +299,9 @@ public struct Running: ~Copyable, Sendable {
   /// before, and this with 570, has had 600, and its end is `.stopped(after: 570)`. No end and no refusal gives the sum: a
   /// caller that waits in turns adds up its waits itself.
   ///
-  /// With 0 the program is ended at once, for a caller that is done with it, as with a server: its end is
-  /// `.stopped(after: 0)` then, and its own where it had ended before.
+  /// With 0 the program is asked to end at once, for a caller that is done with it, as with a server. It is killed once its
+  /// seconds to end are over, and what it started in groups of its own is ended the same way after it: this call holds until
+  /// all of that has ended or is killed. Its end is `.stopped(after: 0)`, and its own where it had ended before the call.
   ///
   /// A signal that asks this process to end ends no wait for a program of the cleanup's, as `AtASignal.runsAsCleanup`
   /// says. For one of the work's this throws once such a signal has come, but only after the program and what it
