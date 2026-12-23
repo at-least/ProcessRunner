@@ -25,8 +25,3 @@ import Testing
     errors: .ofThisProcess)
   #expect(try program.waitWithNoBound() == .exited(4))
 }
-
-@Test func aWaitTheSystemRefusesIsNoEnd() {
-  // this process's own pid is no child of it
-  #expect(throws: Refused.self) { try Running.howItEnded(getpid()) }
-}

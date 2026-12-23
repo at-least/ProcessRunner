@@ -24,8 +24,17 @@ func isRunning(_ pid: pid_t) throws -> Bool {
   return !state.isEmpty && !state.hasPrefix("Z")
 }
 
-func waitForFile(_ path: String) {
-  while !FileManager.default.fileExists(atPath: path) { usleep(10_000) }
+/// Holds until a program of the test's has written it. One that has not within 60 seconds fails the test, and is let go
+/// of as the test ends by that.
+func waitForFile(_ path: String) throws {
+  let limit = ContinuousClock.now + .seconds(60)
+  while !FileManager.default.fileExists(atPath: path) {
+    if ContinuousClock.now > limit {
+      throw Refused(
+        "\(path) is not there after 60 seconds: look at the program that is to write it")
+    }
+    usleep(10_000)
+  }
 }
 
 /// Its end once it has one, or nil where it still runs after 60 seconds.

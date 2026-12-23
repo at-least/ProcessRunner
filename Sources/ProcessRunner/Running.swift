@@ -29,7 +29,10 @@ public enum OutputDestination: Equatable, Sendable {
 /// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, but where
 /// `askToEnd()` or a signal to this process had it asked already, and killed once its seconds are over, then each group
 /// of what it started is asked and killed the same way. At the most, where each ignores SIGTERM, that takes some four
-/// times those seconds. Of one that ended by itself before it is let go of, `howItEnded()` says what is ended.
+/// times those seconds, and beside them as long as a start under way on another thread takes, which this waits for
+/// before it asks those other groups. On Linux, with no file left for this process to open, the processes cannot be
+/// read: what the program started in groups of their own is not known then and runs on, and neither this nor
+/// `askToEnd()` says so. Of one that ended by itself before it is let go of, `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
   /// Such a one runs to its end: it is not asked to end for the signal, which ends no wait for it.
@@ -236,10 +239,11 @@ public struct Running: ~Copyable, Sendable {
   /// Waits for its end. One that runs past `seconds` is ended as one let go of is, and `.stopped` is its end. Throws
   /// once a signal asks this process to end: when the program, asked to end as `handleSignals()` says unless
   /// `askToEnd()` asked it before, has ended or is killed, and then each group of what it started, which is read before
-  /// the program is asked, as that may end it at once. A process whose parent had ended by then is not found, nor one
-  /// started between the two. It throws also where the program had ended by itself before the wait saw the signal, and
-  /// its end is then not given. It does not throw for a program that the cleanup started after the signal, as
-  /// `AfterASignal.startsAsCleanup` says.
+  /// the program is asked, as that may end it at once. Two are not found: a process whose parent had ended before that
+  /// look, unless `askToEnd()` had asked the program while that parent still ran, and one started after the look whose
+  /// parent has ended by the time the program is let go of. It throws also where the program had ended by itself before
+  /// the wait saw the signal, and its end is then not given. It does not throw for a program that the cleanup started
+  /// after the signal, as `AfterASignal.startsAsCleanup` says.
   public consuming func wait(stoppingAfter seconds: Int = programBound) throws -> End {
     let waited = try wait(upTo: Double(seconds))
     switch consume waited {
@@ -274,11 +278,12 @@ public struct Running: ~Copyable, Sendable {
     if !startedAfterTheSignal, aSignalWasPassedOn() { throw refusalOfTheSignal() }
   }
 
-  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. Whether it has ended by now,
-  /// and how, is asked of `howItEnded()`, which leaves the program to the caller. Throws as `wait(stoppingAfter:)` does,
-  /// with 0 seconds too. It throws for a signal only once the program and what it started have ended or are killed, which
-  /// may take as long as letting go of the program does: a caller whose thread may not be held so long makes this call
-  /// on another.
+  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. Whether it has ended by
+  /// now, and how, is asked of `howItEnded()`, which leaves the program to the caller. Throws as `wait(stoppingAfter:)`
+  /// does, with 0 seconds too. It throws for a signal only once the program and what it started have ended or are
+  /// killed, which may take as long as letting go of the program does: a caller whose thread may not be held so long
+  /// makes this call on another. Once the program has ended this also waits for a start under way on another thread,
+  /// which `howItEnded()` does not.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let startedAfterTheSignal = self.startedAfterTheSignal
@@ -298,9 +303,10 @@ public struct Running: ~Copyable, Sendable {
         discard self
         // before its number is free to be given to another process
         forget(pid)
-        // it only gives the number back: refused where another thread of this process took the child since the look, and
-        // the end is known all the same
-        waitpid(pid, nil, 0)
+        // it only gives the number back, as the end is known. Another thread of this process may have taken the child
+        // since the look, and the number may be that of another child by now, whose end this does not wait for, but
+        // takes where that one has ended already
+        waitpid(pid, nil, WNOHANG)
         return .ended(end)
       case .failure(let error):
         // a refused wait is of no child of this process, none to end; its number may be given to another's, which
@@ -328,7 +334,8 @@ public struct Running: ~Copyable, Sendable {
   /// It throws also where this process waited for the program by another way: its end is gone then, and its number may be
   /// another's. Give such a one up by `wait(upTo: 0)`, which throws the same and sends nothing unless a signal to this
   /// process has come; letting go of it asks the group of that number to end, unless it was asked before, and kills it
-  /// once the program's seconds are over.
+  /// once the program's seconds are over, then asks and kills the same way each other group of what the process of that
+  /// number started.
   ///
   /// A wait that gives the end leaves what the program started running. Letting go of a program that has ended does not:
   /// what it left in its group is asked to end, unless it was asked before, and killed once the program's seconds are
@@ -358,7 +365,8 @@ public struct Running: ~Copyable, Sendable {
   /// A program that ends at this is as one that ended by itself: a wait that gives its end leaves running what it
   /// started, in groups of their own, which are not asked, and in its group what does not end at the SIGTERM. Who wants
   /// that ended too lets go of the program instead, also once it has ended: what it had started as this asked it is
-  /// ended then, in groups of their own too, but one whose parent had ended before.
+  /// ended then, in groups of their own too, but one whose parent had ended before, and one that was started between
+  /// that look at the processes and the SIGTERM and whose parent ends at the SIGTERM.
   ///
   /// Of a program that had ended by itself before, what it left in its group is asked all the same. A program that runs
   /// as another user is sent nothing, which this does not say.
@@ -376,10 +384,11 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Ends what the program started in groups of their own, asked first and killed once its seconds are over, and gives
-  /// the program the same seconds to end by itself, in which each it starts next is ended too, before it is ended as one
-  /// let go of is. One that passes on what another prints then writes what it still holds of it, as `swift test` does
-  /// with its tests' output, which is lost where the program itself is asked to end first; it runs the tests of one
-  /// target after another's. Throws as `wait` does.
+  /// the program the same seconds to end by itself, in which each it starts next is ended too, before it is ended as
+  /// one let go of is. One that passes on what another prints then writes what it still holds of it, as `swift test`
+  /// does with its tests' output, which is lost where the program itself is asked to end first; it runs the tests of
+  /// one target after another's. Throws as `wait` does. Of a program that `askToEnd()` asked and that ends within its
+  /// seconds, what lost its parent at the ask is left: let go of such a program instead.
   ///
   /// `isEndedFirst` chooses among the processes by their numbers, each with all it started: where the one that passes on
   /// what another prints was itself started in a group of its own, by a program between, it is to be left out. One that
@@ -423,15 +432,14 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Nil while it runs. Its number stays its own, as it is not waited for by this.
-  static func howItEnded(_ pid: pid_t) throws -> End? {
+  private static func howItEnded(_ pid: pid_t) throws -> End? {
     var end = ChildEnd()
-    guard unsafe readChildEnd(pid, &end) == 0 else { throw refusalOfTheWait(for: pid) }
+    guard unsafe readChildEnd(pid, &end) == 0 else {
+      throw Refused(
+        unsafe "cannot wait for the program \(pid): \(String(cString: strerror(errno)))")
+    }
     if end.hasEnded == 0 { return nil }
     return end.isBySignal == 1 ? .signaled(end.number) : .exited(end.number)
-  }
-
-  private static func refusalOfTheWait(for pid: pid_t) -> Refused {
-    Refused(unsafe "cannot wait for the program \(pid): \(String(cString: strerror(errno)))")
   }
 }
 

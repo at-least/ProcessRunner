@@ -192,7 +192,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
         [
           "sh", "-c", #"sleep 10 & echo "$$ $!" > "$1.part"; mv "$1.part" "$1"; wait"#, "sh", pids,
         ], output: .ofThisProcess, errors: .ofThisProcess)
-      while !FileManager.default.fileExists(atPath: pids) { usleep(10_000) }
+      try waitForFile(pids)
       _ = consume running
     }
     for pid in try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ") {
@@ -217,7 +217,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
       let running = try Running(
         ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
         output: .file("/dev/null"), errors: .file("/dev/null"))
-      while !FileManager.default.fileExists(atPath: pidFile) { usleep(10_000) }
+      try waitForFile(pidFile)
       _ = consume running
     }
     let child = try #require(pid_t(String(contentsOfFile: pidFile, encoding: .utf8)))
@@ -245,9 +245,8 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
       let running = try Running(
         ["perl", "-e", program, leaderFile, leftFile], output: .file("/dev/null"),
         errors: .file("/dev/null"))
-      while !FileManager.default.fileExists(atPath: leaderFile) { usleep(10_000) }
-      let leader = try String(contentsOfFile: leaderFile, encoding: .utf8)
-      while try !answer(["ps", "-o", "stat=", "-p", leader]).hasPrefix("Z") { usleep(10_000) }
+      try waitForFile(leaderFile)
+      try #require(try hasEndedOnceThere(processNamed(in: leaderFile)))
       _ = consume running
     }
     let left = try #require(pid_t(String(contentsOfFile: leftFile, encoding: .utf8)))
@@ -386,7 +385,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
         """#
       let running = try Running(
         ["sh", "-c", script, "sh", pid], output: .file("/dev/null"), errors: .file("/dev/null"))
-      while !FileManager.default.fileExists(atPath: pid) { usleep(10_000) }
+      try waitForFile(pid)
       _ = consume running
     }
     let program = try #require(
@@ -550,7 +549,7 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
       let running = try Running(
         ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
         output: .file("/dev/null"), errors: .file("/dev/null"), endingWithin: 1)
-      waitForFile(pidFile)
+      try waitForFile(pidFile)
       _ = consume running
     }
     let child = try processNamed(in: pidFile)
@@ -573,7 +572,7 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
         let running = try Running(
           ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
           output: .file("/dev/null"), errors: .file("/dev/null"))
-        waitForFile(pidFile)
+        try waitForFile(pidFile)
         _ = consume running
       }
       let child = try processNamed(in: pidFile)
@@ -679,7 +678,7 @@ func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) th
     let running = try Running(
       ["sh", "-c", atTheSignal + #"; : > "$1"; while :; do sleep 0.05; done"#, "sh", ready],
       output: .ofThisProcess, errors: .ofThisProcess)
-    waitForFile(ready)
+    try waitForFile(ready)
     running.askToEnd()
     #expect(try running.wait(stoppingAfter: 60) == wanted)
   }
@@ -695,7 +694,7 @@ func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) th
         #"trap 'echo asked >> "$1"' TERM; : > "$1.ready"; while :; do sleep 0.05; done"#,
         "sh", file,
       ], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 1)
-    waitForFile("\(file).ready")
+    try waitForFile("\(file).ready")
     running.askToEnd()
     // a second sent before the first is taken would be one with it. Bounded, as one never sent writes nothing
     let limit = ContinuousClock.now + .seconds(60)
@@ -817,7 +816,7 @@ func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(whyItStays: String)
     let running = try Running(
       ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
       output: .file("/dev/null"), errors: .file("/dev/null"))
-    waitForFile(pidFile)
+    try waitForFile(pidFile)
     let left = try processNamed(in: pidFile)
     defer { kill(left, SIGKILL) }
     running.askToEnd()
@@ -833,7 +832,7 @@ func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(whyItStays: String)
     let running = try Running(
       ["sh", "-c", #"sleep 300 & echo $! > "$1.part"; mv "$1.part" "$1"; wait"#, "sh", pidFile],
       output: .file("/dev/null"), errors: .file("/dev/null"))
-    waitForFile(pidFile)
+    try waitForFile(pidFile)
     let child = try processNamed(in: pidFile)
     defer { kill(child, SIGKILL) }
     running.askToEnd()
@@ -860,7 +859,7 @@ func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesO
             + "while :; do sleep 0.05; done", "sh", child, pidFile,
         ] : ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
       output: .file("/dev/null"), errors: .file("/dev/null"), endingWithin: 1)
-    waitForFile(pidFile)
+    try waitForFile(pidFile)
     let started = try processNamed(in: pidFile)
     defer { kill(started, SIGKILL) }
     running.askToEnd()
@@ -891,7 +890,7 @@ func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesO
     let running = try Running(
       ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pids], output: .ofThisProcess,
       errors: .ofThisProcess)
-    waitForFile(pids)
+    try waitForFile(pids)
     let started = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
       .compactMap { Int32($0) }
     try #require(started.count == 3)
@@ -916,7 +915,7 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
     let running = try Running(
       ["sh", "-c", #"x=$(perl -e "$1" "$2" "$3"); echo "$x""#, "sh", child, pids, ofTheSignal],
       output: .file(output), errors: .ofThisProcess, endingWithin: 2)
-    waitForFile(pids)
+    try waitForFile(pids)
     let started = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
       .compactMap { Int32($0) }
     defer { for process in started { kill(process, SIGKILL) } }
@@ -940,7 +939,7 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
         "sh", "-c", #"perl -e "$1" sh -c "$2" sh "$1" "$3"; echo last"#, "sh", ownGroup, holder,
         "\(folder)/pid",
       ], output: .file(output), errors: .ofThisProcess, endingWithin: 5)
-    waitForFile("\(folder)/pid")
+    try waitForFile("\(folder)/pid")
     let innermost = try processNamed(in: "\(folder)/pid")
     try running.endAfterWhatItStarted { $0 == innermost }
     #expect(try String(contentsOfFile: output, encoding: .utf8) == "held\nlast\n")
@@ -959,7 +958,7 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
         "sh", "-c", #"for n in 1 2 3; do x="$x$(perl -e "$1" "$2")"; done; echo "$x""#, "sh", child,
         "\(folder)/first",
       ], output: .file(output), errors: .ofThisProcess, endingWithin: 5)
-    waitForFile("\(folder)/first")
+    try waitForFile("\(folder)/first")
     try running.endAfterWhatItStarted()
     let written = try String(contentsOfFile: output, encoding: .utf8)
     // the later ones may be ended before they print
@@ -985,7 +984,7 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
       #"(sleep 0.3; echo rest > "$1") & : > "$1.ready"; while :; do sleep 0.05; done"#
     let running = try Running(
       ["sh", "-c", script, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
-    waitForFile("\(file).ready")
+    try waitForFile("\(file).ready")
     running.killAlone()
     #expect(try String(contentsOfFile: file, encoding: .utf8) == "rest\n")
   }

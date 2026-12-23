@@ -119,13 +119,27 @@ let writingToBothOutputs = [
   let filesALimitIsOf = __rlimit_resource_t(RLIMIT_NOFILE.rawValue)
 #endif
 
-func untilReady() {
-  while !FileManager.default.fileExists(atPath: "\(file).ready") { usleep(10_000) }
+/// Holds until the program has written the file, and refuses after 60 seconds.
+func waitForTheFile(_ path: String, _ isWritten: () -> Bool) throws {
+  let limit = ContinuousClock.now + .seconds(60)
+  while !isWritten() {
+    if ContinuousClock.now > limit {
+      throw Refused("\(path) is not written after 60 seconds: look at the program of \(place)")
+    }
+    usleep(10_000)
+  }
+}
+
+func untilReady() throws {
+  let ready = "\(file).ready"
+  try waitForTheFile(ready) { FileManager.default.fileExists(atPath: ready) }
 }
 
 /// The file is there before what is written into it is.
-func untilItsFileHoldsText() {
-  while (try? String(contentsOfFile: file, encoding: .utf8))?.isEmpty != false { usleep(10_000) }
+func untilItsFileHoldsText() throws {
+  try waitForTheFile(file) {
+    (try? String(contentsOfFile: file, encoding: .utf8))?.isEmpty == false
+  }
 }
 
 /// For each place that needs SIGINT, raised here or sent by the program it starts: where it is not taken, the place would
@@ -194,6 +208,19 @@ func pipesOfAStart() throws -> (input: String, output: String) {
   return (input, output)
 }
 
+/// Opens the other end of the pipe that holds a start, its program's output, once `isTime` is signalled, or after 60
+/// seconds where it is not: as long as a program is held in its start it holds every ps of a Mac. `say` is told which
+/// before the start goes on.
+func letAStartGoOn(
+  ofTheOutput output: String, once isTime: DispatchSemaphore,
+  _ say: @escaping @Sendable (_ isInTime: Bool) -> Void
+) {
+  Thread {
+    say(isTime.wait(timeout: .now() + 60) == .success)
+    _ = unsafe open(output, O_RDONLY)
+  }.start()
+}
+
 /// The files of a program whose start a signal comes during: the system opens a program's files as it starts it, and a
 /// pipe with a name once its other end is opened too, so the start is under way once the input opens, and until the
 /// output is.
@@ -201,10 +228,14 @@ func signalDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, outp
   let signal = try signalOfTheThirdWord()
   let (input, output) = try pipesOfAStart()
   handleSignals()
+  let isHandled = DispatchSemaphore(value: 0)
   try interruptOnAThreadOfItsOwn(
     by: signal,
     when: { unsafe open(input, O_WRONLY | O_NONBLOCK) != -1 },
-    then: { _ = unsafe open(output, O_RDONLY) })
+    then: { isHandled.signal() })
+  letAStartGoOn(ofTheOutput: output, once: isHandled) { isInTime in
+    if !isInTime { print("the signal was not handled before the start had to go on") }
+  }
   return (input, output)
 }
 
@@ -265,13 +296,13 @@ func work() throws {
   case "before-a-wait":
     let program = try Running(
       ["sh", "-c", trapping, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
-    untilReady()
+    try untilReady()
     try raiseSIGINT()
     _ = try program.wait()
   case "before-a-wait-with-no-bound":
     let program = try Running(
       ["sh", "-c", trapping, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
-    untilReady()
+    try untilReady()
     try raiseSIGINT()
     _ = try program.waitWithNoBound()
   case "before-a-wait-for-one-that-ignores-the-signal":
@@ -279,7 +310,7 @@ func work() throws {
     let program = try Running(
       ["sh", "-c", ignoringTheSignalAndCleaningUpAtSIGTERM, "sh", file, signal.name],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 60)
-    untilReady()
+    try untilReady()
     raise(signal.number)
     _ = try program.wait()
   case "before-a-wait-for-one-that-writes-its-signals":
@@ -287,16 +318,16 @@ func work() throws {
     let program = try Running(
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: 1)
-    untilReady()
+    try untilReady()
     raise(signal.number)
     // a second one sent while the first still waits would be taken as one with it, where both are the same
-    untilItsFileHoldsText()
+    try untilItsFileHoldsText()
     _ = try program.wait()
   case "ignored", "ignored-in-a-wait-of-no-time":
     let program = try Running(
       ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 60"#, "sh", file],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 1)
-    untilReady()
+    try untilReady()
     try raiseSIGINT()
     if place == "ignored" { _ = try program.wait() } else { _ = try program.wait(upTo: 0) }
   case "group":
@@ -337,7 +368,7 @@ func work() throws {
     let program = try Running(
       ["sh", "-c", script, "sh", file], output: .file("/dev/null"), errors: .file("/dev/null"),
       endingWithin: 1)
-    untilReady()
+    try untilReady()
     let pid = id_t(program.processes()[0])
     try raiseSIGINT()
     // the wait begins once the program has ended, which is not waited for yet
@@ -366,7 +397,7 @@ func work() throws {
   case "let-go-after-the-signal":
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
-    untilReady()
+    try untilReady()
     try raiseSIGINT()
     try refuseIfInterrupted()
     _ = try program.wait()
@@ -374,17 +405,17 @@ func work() throws {
     let program = try Running(
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: 1)
-    untilReady()
+    try untilReady()
     if place == "asked-to-end-before-the-signal" { program.askToEnd() } else { try raiseSIGINT() }
     // two signals that wait at once are taken in the order of their numbers, not in that they were sent in
-    untilItsFileHoldsText()
+    try untilItsFileHoldsText()
     if place == "asked-to-end-before-the-signal" { try raiseSIGINT() } else { program.askToEnd() }
     _ = try program.wait()
   case "asked-how-it-ended-after-the-signal":
     let program = try Running(
       ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 300"#, "sh", file],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 1)
-    untilReady()
+    try untilReady()
     try raiseSIGINT()
     do {
       print("asked how it ended: \(String(describing: try program.howItEnded()))")
@@ -423,13 +454,9 @@ func work() throws {
     }.start()
     while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
     let programEnded = DispatchSemaphore(value: 0)
-    // the other start goes on once its output has another end: also where the ask waits for it, as a program held in its
-    // start holds every ps of a Mac
-    Thread {
-      let isInTime = programEnded.wait(timeout: .now() + 60) == .success
+    letAStartGoOn(ofTheOutput: output, once: programEnded) { isInTime in
       print(isInTime ? "it ended during the other start" : "the other start had to end first")
-      _ = unsafe open(output, O_RDONLY)
-    }.start()
+    }
     program.askToEnd()
     while try program.howItEnded() == nil { usleep(10_000) }
     programEnded.signal()
@@ -461,27 +488,27 @@ func work() throws {
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,
       afterASignal: .startsAsCleanup)
-    untilReady()
+    try untilReady()
     _ = consume program
   case "as-one-let-go-of-ends":
     try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess)
-    untilReady()
+    try untilReady()
     _ = consume program
     try refuseIfInterrupted()
   case "as-one-past-its-time-ends":
     try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess)
-    untilReady()
+    try untilReady()
     _ = try program.wait(stoppingAfter: 0)
   case "as-one-ends-after-what-it-started":
     try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: 1)
-    untilReady()
+    try untilReady()
     try program.endAfterWhatItStarted()
   case "during-a-start":
     let (input, output) = try signalDuringTheStartOfAProgramOfTheseFiles()
