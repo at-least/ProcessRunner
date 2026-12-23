@@ -48,6 +48,16 @@ struct FileOfAStart {
   typealias FileActions = posix_spawn_file_actions_t
 #endif
 
+/// For `prepare` to fill. macOS takes nil for none, which a variable of the type gets by itself only where that is written
+/// with its question mark.
+func emptyFileActions() -> FileActions {
+  #if canImport(Darwin)
+    nil
+  #else
+    unsafe FileActions()
+  #endif
+}
+
 /// Has a start do the steps, each file opened with `added` too. Gives the system's number of its first error, or 0. The
 /// caller destroys the actions, also after an error.
 func prepare(_ actions: inout FileActions, toDo steps: [StepOfAStart], openingWith added: Int32 = 0)
@@ -91,11 +101,7 @@ func stepRefused(with error: Int32, of steps: [StepOfAStart]) -> StepOfAStart? {
   let tooLong = "/" + String(repeating: "a", count: Int(PATH_MAX))
   let (program, errorOfThePath) = error == ENAMETOOLONG ? ("", ENOENT) : (tooLong, ENAMETOOLONG)
   func errorOfAStart(doing steps: [StepOfAStart]) -> Int32 {
-    #if canImport(Darwin)
-      var actions: FileActions
-    #else
-      var actions = unsafe FileActions()
-    #endif
+    var actions = unsafe emptyFileActions()
     let failed = unsafe prepare(&actions, toDo: steps, openingWith: O_NONBLOCK | O_NOCTTY)
     defer { unsafe posix_spawn_file_actions_destroy(&actions) }
     if failed != 0 { return failed }

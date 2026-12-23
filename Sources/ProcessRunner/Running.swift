@@ -143,11 +143,7 @@ public struct Running: ~Copyable, Sendable {
     }
     handleSignals()
     let steps = StepOfAStart.all(input: input, output: output, errors: errors, folder: folder)
-    #if canImport(Darwin)
-      var actions: FileActions
-    #else
-      var actions = unsafe FileActions()
-    #endif
+    var actions = unsafe emptyFileActions()
     var results = unsafe [prepare(&actions, toDo: steps)]
     defer { unsafe posix_spawn_file_actions_destroy(&actions) }
     // on Linux the program has this process's own with nothing asked

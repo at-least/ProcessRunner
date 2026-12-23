@@ -182,9 +182,16 @@ extension FileOfAStart {
 /// Of the folder in which this library makes one for what a program prints, where the program's caller names no file.
 func lookAtTheTemporaryFolder() -> String {
   let folder = quotedForAShell(FileManager.default.temporaryDirectory.path)
+  // a Mac's user has one folder, which Foundation gives whatever TMPDIR says
+  #if canImport(Darwin)
+    let another =
+      "have the program print into files that you name, by run with output: .file(…) and errors: .file(…)"
+  #else
+    let another = "name another one in the variable TMPDIR"
+  #endif
   return
     "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at "
-    + "whether something removes what is made in it, and at this process's umask; or name another one in the variable TMPDIR"
+    + "whether something removes what is made in it, and at this process's umask; or \(another)"
 }
 
 /// The path from the root, with what a link in it names in its place where that is not there: mkdir makes nothing by such a

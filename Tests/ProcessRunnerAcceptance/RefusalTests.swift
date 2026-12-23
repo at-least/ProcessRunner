@@ -577,25 +577,35 @@ func anAttemptOrAnAnswerThatCannotMakeItsFilesNamesTheTemporaryFolder(isAnAttemp
   }
 }
 
-/// In a process of its own, whose temporary folder it is.
-@Test func anAttemptWhoseTemporaryFolderCannotBeUsedNamesIt() async {
-  await #expect(processExitsWith: .success) {
-    try inFolder { folder in
-      let temporary = "\(folder)/file/in it"
-      try Data().write(to: URL(fileURLWithPath: "\(folder)/file"))
-      unsafe setenv("TMPDIR", temporary, 1)
-      try #require(FileManager.default.temporaryDirectory.path == temporary)
-      #expect(
-        refusal { _ = try attempt(["true"]) }
-          == "cannot make a folder for what the program prints in the temporary folder \(temporary): Not a directory: "
-          + lookAtTheTemporaryFolder(quoted(temporary)))
+#if os(Linux)
+  /// In a process of its own, whose temporary folder it is. On Linux alone, as Foundation gives a Mac's user one folder
+  /// whatever TMPDIR says.
+  @Test func anAttemptWhoseTemporaryFolderCannotBeUsedNamesIt() async {
+    await #expect(processExitsWith: .success) {
+      try inFolder { folder in
+        let temporary = "\(folder)/file/in it"
+        try Data().write(to: URL(fileURLWithPath: "\(folder)/file"))
+        unsafe setenv("TMPDIR", temporary, 1)
+        try #require(FileManager.default.temporaryDirectory.path == temporary)
+        #expect(
+          refusal { _ = try attempt(["true"]) }
+            == "cannot make a folder for what the program prints in the temporary folder \(temporary): Not a directory: "
+            + lookAtTheTemporaryFolder(quoted(temporary)))
+      }
     }
   }
-}
+#endif
 
 private func lookAtTheTemporaryFolder(_ folder: String) -> String {
-  "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at whether "
-    + "something removes what is made in it, and at this process's umask; or name another one in the variable TMPDIR"
+  #if os(Linux)
+    let another = "name another one in the variable TMPDIR"
+  #else
+    let another =
+      "have the program print into files that you name, by run with output: .file(…) and errors: .file(…)"
+  #endif
+  return
+    "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at whether "
+    + "something removes what is made in it, and at this process's umask; or \(another)"
 }
 
 /// The system keeps the end of no program then. In a process of its own, as what it does at a signal holds for all of it.
