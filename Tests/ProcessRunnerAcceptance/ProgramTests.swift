@@ -736,6 +736,24 @@ func howAProgramEndedIsAskedAgainAndAgainAndLeftToTheWait(script: String, wanted
   }
 }
 
+/// Neither gives a made-up end, nor nil as of a program that runs.
+@Test func theEndOfAProgramThatThisProcessWaitedForByAnotherWayIsRefused() throws {
+  let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+  let pid = program.processes()[0]
+  try #require(waitpid(pid, nil, 0) == pid)
+  var refusals: [String] = []
+  do {
+    let end = try program.howItEnded()
+    refusals.append("none: \(String(describing: end))")
+  } catch { refusals.append("\(error)") }
+  do {
+    let end = end(of: try program.wait(upTo: 0))
+    refusals.append("none: \(String(describing: end))")
+  } catch { refusals.append("\(error)") }
+  let refusal = "cannot wait for the program \(pid): \(unsafe String(cString: strerror(ECHILD)))"
+  #expect(refusals == [refusal, refusal])
+}
+
 @Test func twoProgramsAreLookedAtInTurnUntilOneHasEnded() throws {
   try inFolder { folder in
     let file = "\(folder)/file"

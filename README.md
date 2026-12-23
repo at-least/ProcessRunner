@@ -67,8 +67,8 @@ After that signal `run`, `answer`, `attempt` and `Running` throw and start nothi
 program, also where the signal came between two; work that starts no program asks `refuseIfInterrupted()`, which throws
 then too. What has to start all the same is your cleanup: what removes, ends or gives back what the work made. Give
 each such start `afterASignal: .startsAsCleanup`: made after the signal, its program runs to its end. Before a signal
-the word changes nothing: a program that already runs as the signal comes is sent it, and its wait throws, one of the
-cleanup's too. A start of the cleanup's in a `defer`:
+the word changes nothing: a program that already runs as the signal comes is sent it, unless `askToEnd()` asked it
+before, and its wait throws either way, one of the cleanup's too. A start of the cleanup's in a `defer`:
 
 ```swift
 import ProcessRunner

@@ -62,9 +62,10 @@ public struct Running: ~Copyable, Sendable {
   /// as its standard files: the path of `input` is read in this process's folder, as that of `.file` is, and not in the
   /// one `in:` names. It leads a process group of its own, with no signal blocked, none ignored but those ignored when
   /// this process began, as `handleSignals()` says, and no other file of this process open, and on Linux what it runs is
-  /// the first the kernel kills for memory. Once it is to be ended it is asked to, and is killed `grace` seconds later
-  /// with its cleanup undone where that is not over: one that needs longer to delete what it made, or to end what it
-  /// started, is given its seconds here, as in `endingWithin: 60`.
+  /// the first the kernel kills for memory. Once it is let go of, its wait is past its time or a signal ends its wait, it
+  /// is asked to end, unless it was before, and is killed `grace` seconds later with its cleanup undone where that is not
+  /// over: one that needs longer to delete what it made, or to end what it started, is given its seconds here, as in
+  /// `endingWithin: 60`.
   ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
   /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the
@@ -315,15 +316,18 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
-  /// How the program ended, and nil while it runs. It waits for nothing, ends nothing and takes nothing away: asked again
-  /// it gives the same, and so does a wait after it. For a caller that looks at several programs in turn, or whose
-  /// thread may not be held.
+  /// How the program ended, and nil while it runs: `.stopped` is never its end. It waits for nothing, ends nothing and
+  /// takes nothing away: asked again it gives the same, and so does a wait after it. For a caller that looks at several
+  /// programs in turn, or whose thread may not be held.
   ///
   /// Once a signal has asked this process to end it throws as the waits do, also where the program has ended by itself,
   /// but it ends nothing, and holds no longer than until the signal was passed on. The program is still the caller's to
   /// let go of, which holds for the seconds that takes. For a program that the cleanup started after the signal it does
-  /// not throw for that. It throws also where this process waited for the program by another way, as its end is gone
-  /// then: `wait(upTo: 0)` gives such a one up and sends it nothing.
+  /// not throw for that.
+  ///
+  /// It throws also where this process waited for the program by another way: its end is gone then, and its number may be
+  /// another's. Give such a one up by `wait(upTo: 0)`, which throws the same and sends nothing unless a signal to this
+  /// process has come; letting go of it sends that number SIGTERM.
   ///
   /// A wait that gives the end leaves what the program started running. Letting go of a program that has ended does not:
   /// what it left in its group is asked to end, unless it was asked before, and killed once the program's seconds are
@@ -354,6 +358,9 @@ public struct Running: ~Copyable, Sendable {
   /// started, in groups of their own, which are not asked, and in its group what does not end at the SIGTERM. Who wants
   /// that ended too lets go of the program instead, also once it has ended: what it had started as this asked it is
   /// ended then, in groups of their own too.
+  ///
+  /// Of a program that had ended by itself before, what it left in its group is asked all the same. A program that runs
+  /// as another user is sent nothing, which this does not say.
   ///
   /// Where a signal to this process was passed on to the program before, this does nothing, as the program was asked
   /// already. Where the first such signal comes after this, it is not passed on to the program, and its wait throws as

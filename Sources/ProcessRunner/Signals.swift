@@ -27,11 +27,12 @@ func aSignalWasPassedOn() -> Bool {
 }
 
 /// What a start does where a signal has asked this process to end by the time it is about to make its program. A signal
-/// that comes later is sent to the program whichever is given, unless `Running.askToEnd()` asked it to end before, and the
-/// program's wait throws.
+/// that comes later is sent to the program whichever is given, but not to one that `Running.askToEnd()` asked to end
+/// before; the program's wait throws in either case.
 public enum AfterASignal: Sendable {
   /// The program is started, as the cleanup's: it is sent none of that signal, no wait for it and no `howItEnded()`
-  /// throws for the signal, and what it leaves running as it ends by itself is left. For a start of the cleanup's alone.
+  /// throws for the signal, and a wait that gives its end leaves what it left running. For a start of the cleanup's
+  /// alone.
   case startsAsCleanup
   /// The start throws, and starts nothing: its refusal names the signal, the program that was not started, and
   /// `afterASignal: .startsAsCleanup`, which a start of the cleanup's is given. A start given no `afterASignal` is
@@ -77,7 +78,8 @@ func signalsHandled() -> sigset_t {
   return set
 }
 
-/// A program that ran as a signal came, and that was ended for it.
+/// A program that this process had started and not given up as a signal came: one that ran, and was ended for it, or one
+/// that had ended before, as `Running.howItEnded()` finds it, and was let go of, or its wait threw, after the signal.
 public struct EndedProgram: Sendable {
   /// As `Running.firstWords(of:)` gives them.
   public let words: String
@@ -109,7 +111,7 @@ public struct EndedProgram: Sendable {
   ///     its start sends it the signal as soon as it is made. At the first signal every wait holds until this
   ///     returns, and so do `howItEnded()`, `refuseIfInterrupted()` and a start that comes to make its program meanwhile.
   ///   - passedOn: after the programs were sent it and, at a second signal, killed.
-  ///   - ended: later, in no handler, for each program the signal ended.
+  ///   - ended: later, in no handler, for each program as `EndedProgram` says.
   public init(
     came: @escaping Came, passedOn: @escaping PassedOn,
     ended: @escaping @Sendable (EndedProgram) -> Void
