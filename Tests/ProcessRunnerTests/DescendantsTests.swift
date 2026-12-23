@@ -44,7 +44,7 @@ import Testing
 
 #if os(Linux)
   /// glibc ends a thread that is to be cancelled as it opens or reads a file, in a signal's handler too, and every wait of
-  /// the process would then wait for good for the signal to be passed on.
+  /// the process would then wait for good for the programs to be asked to end.
   @Test func theProcessesAreReadOnAThreadThatIsToBeCancelled() {
     var thread = pthread_t()
     let status = unsafe pthread_create(

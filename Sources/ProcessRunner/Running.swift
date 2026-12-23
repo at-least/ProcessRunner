@@ -188,7 +188,7 @@ public struct Running: ~Copyable, Sendable {
     // flush, as the words on this start ask: fflush(nil) would wait for the lock of each stream there is, and one that
     // another thread reads would hold the start until its read ends
     flushStandardOutputAndErrors()
-    let startedAfterTheSignal = aSignalWasPassedOn()
+    let startedAfterTheSignal = theProgramsWereAskedToEndAtASignal()
     // looked for once: at a signal that comes after this look the program is asked to end by the handler, where it is
     // in the handler's list by then, and by this start, below, where it is not
     if startedAfterTheSignal, afterASignal == .isRefused {
@@ -275,7 +275,7 @@ public struct Running: ~Copyable, Sendable {
   private consuming func endNow() throws {
     let startedAfterTheSignal = self.startedAfterTheSignal
     _ = consume self
-    if !startedAfterTheSignal, aSignalWasPassedOn() { throw refusalOfTheSignal() }
+    if !startedAfterTheSignal, theProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
   }
 
   /// Its end, or the program itself where it still runs after `seconds`, to wait for again. Whether it has ended by
@@ -293,7 +293,7 @@ public struct Running: ~Copyable, Sendable {
     while true {
       let end = Result { try Self.howItEnded(pid) }
       // looked for after the program's end, which is the signal's then, also where it was waited for elsewhere
-      if !startedAfterTheSignal, aSignalWasPassedOn() {
+      if !startedAfterTheSignal, theProgramsWereAskedToEndAtASignal() {
         _ = consume self
         throw refusalOfTheSignal()
       }
@@ -346,7 +346,7 @@ public struct Running: ~Copyable, Sendable {
   public borrowing func howItEnded() throws -> End? {
     let end = Result { try Self.howItEnded(pid) }
     // looked for after the program's end, which is the signal's then, as in `wait(upTo:)`
-    if !startedAfterTheSignal, aSignalWasPassedOn() { throw refusalOfTheSignal() }
+    if !startedAfterTheSignal, theProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
     return try end.get()
   }
 

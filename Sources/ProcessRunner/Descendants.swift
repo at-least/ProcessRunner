@@ -86,16 +86,16 @@ func makeRoomForTheProcessesAtTheSignal() {
   _ = countAtTheSignal.load(ordering: .sequentiallyConsistent)
 }
 
-/// From the handler of the first signal, before it is passed on.
+/// From the handler of the first signal, before the programs are asked to end.
 func readTheProcessesAtTheSignal() {
   let read = unsafe readProcessTable(rowsAtTheSignal, Int32(rowsOfATable))
   countAtTheSignal.store(Int(read), ordering: .sequentiallyConsistent)
 }
 
-/// The system's processes as the first signal came, none where no signal was passed on. A program started after the signal
-/// may have the number of one that ran then.
+/// The system's processes as the first signal came, none where none came. A program started after the signal may have the
+/// number of one that ran then.
 func processesAtTheSignal() -> [ProcessRow] {
-  guard aSignalWasPassedOn() else { return [] }
+  guard theProgramsWereAskedToEndAtASignal() else { return [] }
   let read = countAtTheSignal.load(ordering: .sequentiallyConsistent)
   return unsafe Array(UnsafeBufferPointer(start: rowsAtTheSignal, count: max(read, 0)))
 }

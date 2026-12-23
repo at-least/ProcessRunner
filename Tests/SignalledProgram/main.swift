@@ -24,7 +24,7 @@ private func write(_ text: StaticString) {
   #endif
 }
 
-/// Whether the handler takes its time, for the main thread to go on while the signal is not passed on yet.
+/// Whether the handler takes its time, for the main thread to go on while the programs are not asked to end yet.
 let isHandledSlowly = [
   "ends-as-the-signal-comes", "cleanup-as-the-signal-comes", "refused-as-the-signal-comes",
   "refused-as-the-signal-comes-with-no-file-left-to-open",
@@ -40,7 +40,9 @@ if place != "with-no-report" {
         if isHandledSlowly { usleep(500_000) }
         if place == "asked-how-it-ended-as-the-signal-comes" { write("came is over\n") }
       },
-      passedOn: { _, isFirst in write(isFirst ? "passed on first\n" : "passed on again\n") },
+      programsSignaled: { _, isFirst in
+        write(isFirst ? "programs signaled first\n" : "programs signaled again\n")
+      },
       ended: {
         print("ended \($0.words), killed \($0.isKilled), still runs \($0.stillRuns)")
         startInTheEndedOfTheReport()
@@ -285,8 +287,8 @@ func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
   try work()
 }
 
-/// The work begins while the signal is not passed on yet, where it is handled slowly, and no file is left to open until
-/// it is handled, however soon the work ends.
+/// The work begins while the programs are not asked to end yet, where the signal is handled slowly, and no file is left to
+/// open until it is handled, however soon the work ends.
 func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
   handleSignals()
   try withNoFileLeftToOpen {

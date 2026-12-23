@@ -23,7 +23,7 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   let (end, lines, file) = try signalled(in: place)
   #expect(end == .exited(128 + SIGINT))
   #expect(file == "forwarded\n")
-  #expect(lines.prefix(2) == ["came first", "passed on first"], "\(lines)")
+  #expect(lines.prefix(2) == ["came first", "programs signaled first"], "\(lines)")
   // the program's words are a script of many lines
   #expect(lines.contains { $0.hasPrefix("ended sh -c ") }, "\(lines)")
   #expect(lines.contains { $0.hasSuffix("killed false, still runs false") }, "\(lines)")
@@ -78,7 +78,7 @@ func aProgramThatIgnoresTheSignalAndCleansUpAtSIGTERMHasDoneSo(name: String, sig
   #expect(end == .exited(128 + SIGHUP))
   #expect(file == "cleaned\n")
   // neither is the report told of the second
-  #expect(lines.prefix(2) == ["came first", "passed on first"], "\(lines)")
+  #expect(lines.prefix(2) == ["came first", "programs signaled first"], "\(lines)")
   #expect(!lines.contains("came again"), "\(lines)")
   #expect(lines.contains { $0.hasSuffix("killed false, still runs false") }, "\(lines)")
   #expect(lines.suffix(2) == ["refused: ended by signal 1", "cleaned up"], "\(lines)")
@@ -146,13 +146,14 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
-/// The signal is another thread's, which has not passed it on yet: the look holds until it has, and then throws.
-@Test func theLookAtAProgramAsASignalIsBeingPassedOnThrows() throws {
+/// The signal is another thread's, which has not asked the program to end yet: the look holds until it has, and then
+/// throws.
+@Test func theLookAtAProgramAsASignalIsBeingHandledThrows() throws {
   let (end, lines, _) = try signalled(
     in: "asked-how-it-ended-as-the-signal-comes", stoppingAfter: 60)
   #expect(end == .exited(128 + SIGINT))
-  // the thread of the signal says that it has passed it on only after the look may go on
-  let others = lines.filter { $0 != "passed on first" }
+  // the thread of the signal says that the programs were asked only after the look may go on
+  let others = lines.filter { $0 != "programs signaled first" }
   #expect(others.prefix(3) == ["came first", "came is over", "it threw"], "\(lines)")
   #expect(others.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
@@ -190,7 +191,8 @@ func aSignalThatComesWhileAProgramIsBeingEndedEndsTheWaitToo(place: String) thro
   #expect(lines.last == "cleaned up")
 }
 
-/// `swift test` starts the process that holds its tests in a group of its own, which the signal passed on does not reach.
+/// `swift test` starts the process that holds its tests in a group of its own, which no signal to the program's
+/// reaches.
 /// A program that has ended by then is no longer named as the parent of what it started.
 @Test(arguments: ["other-group", "other-group-of-one-that-ends-at-once"])
 func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
@@ -255,7 +257,7 @@ func aStartGivenNoAfterASignalThrowsAfterASignalAndStartsNothing(place: String) 
   #expect(end == .exited(128 + SIGTERM))
   #expect(file == nil)
   #expect(lines.count == 4, "\(lines)")
-  #expect(lines.prefix(2) == ["came first", "passed on first"], "\(lines)")
+  #expect(lines.prefix(2) == ["came first", "programs signaled first"], "\(lines)")
   #expect(lines.contains { $0.hasPrefix("refused: ended by signal 15: ") }, "\(lines)")
   #expect(lines.last == "cleaned up", "\(lines)")
 }
@@ -280,16 +282,17 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
   #expect(end == .exited(128 + SIGTERM))
   #expect(file == "ran\n")
   #expect(
-    lines == ["came first", "passed on first", "the work went on", "cleaned up"], "\(lines)")
+    lines == ["came first", "programs signaled first", "the work went on", "cleaned up"], "\(lines)"
+  )
 }
 
-/// The signal is another thread's, which has not passed it on yet. That thread says that it has only after the start
-/// may go on, so the place of that line among the others is not looked at.
-@Test func aStartGivenNoAfterASignalIsRefusedAsASignalIsBeingPassedOn() throws {
+/// The signal is another thread's, which has not asked the programs to end yet. That thread says that it has only after
+/// the start may go on, so the place of that line among the others is not looked at.
+@Test func aStartGivenNoAfterASignalIsRefusedAsASignalIsBeingHandled() throws {
   let (end, lines, file) = try signalled(in: "refused-as-the-signal-comes")
   #expect(end == .exited(128 + SIGINT))
   #expect(file == nil)
-  let others = lines.filter { $0 != "passed on first" }
+  let others = lines.filter { $0 != "programs signaled first" }
   #expect(others.count == 3, "\(lines)")
   #expect(others.first == "came first", "\(lines)")
   #expect(others.contains { $0.hasPrefix("refused: ended by signal 2: ") }, "\(lines)")
@@ -306,7 +309,7 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
     ),
     ("asks-as-the-signal-comes-with-no-file-left-to-open", "refused: ended by signal 2"),
   ])
-  func aRefusalAsASignalIsBeingPassedOnSaysThatWhatTheProgramsStartedMayRunOn(
+  func aRefusalAsASignalIsBeingHandledSaysThatWhatTheProgramsStartedMayRunOn(
     place: String, before: String
   ) throws {
     let (end, lines, file) = try signalled(in: place)
@@ -335,13 +338,14 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
   #expect(lines.contains("refused: ended by signal 2"), "\(lines)")
 }
 
-/// The signal is another thread's, which has not passed it on yet: the cleanup's program is not one that ran as it came.
+/// The signal is another thread's, which has not asked the programs to end yet: the cleanup's program is not one that ran
+/// as it came.
 @Test func aProgramOfTheCleanupIsNotSentTheSignalItIsStartedAfter() throws {
   let (end, lines, _) = try signalled(in: "cleanup-as-the-signal-comes")
   #expect(end == .exited(128 + SIGINT))
   #expect(
     lines == [
-      "came first", "passed on first", "the cleanup's program ended with exit status 0",
+      "came first", "programs signaled first", "the cleanup's program ended with exit status 0",
       "the work went on", "cleaned up",
     ])
 }
@@ -398,7 +402,7 @@ func aSecondSignalKillsTheProgramAndEndsTheProcessAtOnce(
       try besideTheTests("signalled-program"), "twice", "\(folder)/pid", first, second.name,
     ])
     #expect(end == .signaled(second.number))
-    #expect(text == "came first\npassed on first\ncame again\npassed on again")
+    #expect(text == "came first\nprograms signaled first\ncame again\nprograms signaled again")
     // the program it waited for ignores both signals, and is given 10 seconds after one
     #expect(ContinuousClock.now - began < .seconds(5))
     #expect(try !isRunning(processNamed(in: "\(folder)/pid")))
@@ -409,14 +413,14 @@ func aSecondSignalKillsTheProgramAndEndsTheProcessAtOnce(
   let (end, lines, _) = try signalled(in: "between-programs")
   #expect(end == .exited(128 + SIGTERM))
   #expect(
-    lines == ["came first", "passed on first", "refused: ended by signal 15", "cleaned up"])
+    lines == ["came first", "programs signaled first", "refused: ended by signal 15", "cleaned up"])
 }
 
 @Test func aReaderGoneAfterASignalDoesNotCutTheCleanupShort() throws {
   let (end, lines, _) = try signalled(in: "reader-gone")
   #expect(end == .exited(128 + SIGTERM))
   #expect(
-    lines == ["came first", "passed on first", "refused: ended by signal 15", "cleaned up"])
+    lines == ["came first", "programs signaled first", "refused: ended by signal 15", "cleaned up"])
 }
 
 @Test func aReaderGoneAfterASignalEndsNoProgramOfTheCleanup() throws {

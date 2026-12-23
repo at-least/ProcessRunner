@@ -2,10 +2,10 @@ public import Foundation
 import SignalsAtTheStart
 import Synchronization
 
-/// Written by the signal handler and read between programs, each set once for good: the first signal, and whether it was
-/// passed on, which is to say that the programs that ran were asked to end for it.
+/// Written by the signal handler and read between programs, each set once for good: the first signal, and whether the
+/// programs that ran were asked to end for it.
 private let interruption = Atomic<Int32>(0)
-private let interruptionIsPassedOn = Atomic<Bool>(false)
+private let programsWereAskedToEndAtTheSignal = Atomic<Bool>(false)
 
 public var isInterrupted: Bool { interruptingSignal != nil }
 
@@ -18,9 +18,9 @@ public var interruptingSignal: Int32? {
 /// Whether a signal came, and the programs that ran were asked to end for it. Where another thread is still in its
 /// handler this holds until they were, as that may ask a program started now too, and as the refusal says whether the
 /// processes could be read, which is known by then.
-func aSignalWasPassedOn() -> Bool {
+func theProgramsWereAskedToEndAtASignal() -> Bool {
   while isInterrupted {
-    if interruptionIsPassedOn.load(ordering: .sequentiallyConsistent) { return true }
+    if programsWereAskedToEndAtTheSignal.load(ordering: .sequentiallyConsistent) { return true }
     usleep(1_000)
   }
   return false
@@ -54,7 +54,7 @@ public enum AfterASignal: Sendable {
 /// before it: after the signal a start is refused by itself, unless it is the cleanup's, and the wait for a program
 /// that was started before the signal throws.
 public func refuseIfInterrupted() throws(Refused) {
-  if aSignalWasPassedOn() { throw refusalOfTheSignal() }
+  if theProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
 }
 
 /// With `words` for a start alone: those of the program it did not start, for a cleanup that prints the refusal to say
@@ -107,10 +107,10 @@ public struct EndedProgram: Sendable {
     @convention(c) (
       _ signal: Int32, _ isFirst: Bool, _ info: UnsafeMutablePointer<siginfo_t>?
     ) -> Void
-  public typealias PassedOn = @convention(c) (_ signal: Int32, _ isFirst: Bool) -> Void
+  public typealias ProgramsSignaled = @convention(c) (_ signal: Int32, _ isFirst: Bool) -> Void
 
   fileprivate let came: Came
-  fileprivate let passedOn: PassedOn
+  fileprivate let programsSignaled: ProgramsSignaled
   fileprivate let ended: @Sendable (EndedProgram) -> Void
 
   /// - Parameters:
@@ -119,14 +119,15 @@ public struct EndedProgram: Sendable {
   ///     here. A program whose start was under way on another thread as the signal came may be asked while this still
   ///     runs, as its start asks it as soon as it is made. At the first signal every wait holds until this returns, and
   ///     so do `howItEnded()`, `refuseIfInterrupted()` and a start that comes to make its program meanwhile.
-  ///   - passedOn: after the programs were asked to end or, at a second signal, sent that signal and killed.
+  ///   - programsSignaled: after the programs were asked to end at the first signal, and after they were killed at a
+  ///     second one.
   ///   - ended: later, in no handler, for each program as `EndedProgram` says.
   public init(
-    came: @escaping Came, passedOn: @escaping PassedOn,
+    came: @escaping Came, programsSignaled: @escaping ProgramsSignaled,
     ended: @escaping @Sendable (EndedProgram) -> Void
   ) {
     unsafe self.came = unsafe came
-    self.passedOn = passedOn
+    self.programsSignaled = programsSignaled
     self.ended = ended
   }
 }
@@ -186,7 +187,7 @@ private let handlersInstalled: Void = {
   makeProgramSlots()
   makeRoomForTheProcessesAtTheSignal()
   _ = isInterrupted
-  _ = interruptionIsPassedOn.load(ordering: .sequentiallyConsistent)
+  _ = programsWereAskedToEndAtTheSignal.load(ordering: .sequentiallyConsistent)
   _ = unsafe reportNow()
   var action = sigaction()
   let handler:
@@ -205,13 +206,13 @@ private let handlersInstalled: Void = {
         // a program may end at once as it is asked, and nothing names what it had started then
         readTheProcessesAtTheSignal()
         signalProgramsOnce(signalThatAsksToEnd(atTheFirst: signal))
-        interruptionIsPassedOn.store(true, ordering: .sequentiallyConsistent)
-        unsafe report?.pointee.passedOn(signal, true)
+        programsWereAskedToEndAtTheSignal.store(true, ordering: .sequentiallyConsistent)
+        unsafe report?.pointee.programsSignaled(signal, true)
         return
       }
       signalPrograms(signal)
       signalPrograms(SIGKILL)
-      unsafe report?.pointee.passedOn(signal, false)
+      unsafe report?.pointee.programsSignaled(signal, false)
       var none = sigaction()
       unsafe sigaction(signal, &none, nil)
       raise(signal)
