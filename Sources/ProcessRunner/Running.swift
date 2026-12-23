@@ -285,7 +285,7 @@ public struct Running: ~Copyable, Sendable {
     // short at first, as most programs (git, a version) end in a few milliseconds
     var pause: useconds_t = 1_000
     while true {
-      let end = Result { try Self.endByNow(of: pid) }
+      let end = Result { try Self.howItEnded(pid) }
       // looked for after the program's end, which is the signal's then, also where it was waited for elsewhere
       if !startedAfterTheSignal, aSignalWasPassedOn() {
         _ = consume self
@@ -297,7 +297,9 @@ public struct Running: ~Copyable, Sendable {
         discard self
         // before its number is free to be given to another process
         forget(pid)
-        guard waitpid(pid, nil, 0) == pid else { throw Self.refusalOfTheWait(for: pid) }
+        // it only gives the number back: refused where another thread of this process took the child since the look, and
+        // the end is known all the same
+        waitpid(pid, nil, 0)
         return .ended(end)
       case .failure(let error):
         // a refused wait is of no child of this process, none to end; its number may be given to another's, which a
@@ -330,7 +332,7 @@ public struct Running: ~Copyable, Sendable {
   /// started then ended too. A caller that has the end and is to leave what runs gives the program up by
   /// `wait(upTo: 0)`, which leaves it unless such a signal has come by then.
   public borrowing func howItEnded() throws -> End? {
-    let end = Result { try Self.endByNow(of: pid) }
+    let end = Result { try Self.howItEnded(pid) }
     // looked for after the program's end, which is the signal's then, as in `wait(upTo:)`
     if !startedAfterTheSignal, aSignalWasPassedOn() { throw refusalOfTheSignal() }
     return try end.get()
@@ -413,7 +415,7 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Nil while it runs. Its number stays its own, as it is not waited for by this.
-  static func endByNow(of pid: pid_t) throws -> End? {
+  static func howItEnded(_ pid: pid_t) throws -> End? {
     var end = ChildEnd()
     guard unsafe readChildEnd(pid, &end) == 0 else { throw refusalOfTheWait(for: pid) }
     if end.hasEnded == 0 { return nil }
