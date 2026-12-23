@@ -58,6 +58,21 @@ func hasEndedOnceThere(_ pid: pid_t) throws -> Bool {
   return true
 }
 
+/// Whether a process that is to be gone ends, as `hasEndedOnceThere` looks. It is killed only where it was seen to run at
+/// the last look: the number of one that has ended may be another process's.
+func hasEndedOrIsKilled(_ pid: pid_t) throws -> Bool {
+  let hasEnded = try hasEndedOnceThere(pid)
+  if !hasEnded { kill(pid, SIGKILL) }
+  return hasEnded
+}
+
+/// Whether a process that is to be left running does, which is killed then, and only then, as for `hasEndedOrIsKilled`.
+func wasRunningAndIsKilled(_ pid: pid_t) throws -> Bool {
+  let wasRunning = try isRunning(pid)
+  if wasRunning { kill(pid, SIGKILL) }
+  return wasRunning
+}
+
 func besideTheTests(_ program: String) throws -> String {
   var folder = Bundle(for: Marker.self).bundleURL
   while folder.path != "/" {

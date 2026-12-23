@@ -117,6 +117,33 @@ let writingItsSignals = #"""
   exit 4;
   """#
 
+/// Runs the program of its first word, in perl, on the file of its second, in a group of its own, and ends with 4 once that
+/// has ended. It writes each signal that it is sent itself beside that file.
+let startingAnotherGroup = #"""
+  my ($program, $file) = @ARGV;
+  for my $name ("INT", "TERM", "HUP", "PIPE") {
+    $SIG{$name} = sub { open(F, ">>$file.itself"); print F "$name\n"; close F };
+  }
+  defined(my $child = fork) or exit 5;
+  if ($child == 0) { setpgrp(0, 0); exec("perl", "-e", $program, $file) or exit 5 }
+  # a signal cuts the wait short
+  until (waitpid($child, 0) == $child) { exit 5 if $!{ECHILD} }
+  exit 4;
+  """#
+
+/// Lets a program that writes its signals end once it has written what it was sent, so that nothing hangs on how long that
+/// takes.
+func letItEndOnceItsFileHoldsText() {
+  Thread {
+    do {
+      try untilItsFileHoldsText()
+      try letItEnd()
+    } catch {
+      print("it was sent nothing: \(error)")
+    }
+  }.start()
+}
+
 func letItEnd() throws { try Data().write(to: URL(fileURLWithPath: "\(file).may-end")) }
 
 /// Asked by a program of the cleanup's, as a signal has come by then.
@@ -690,38 +717,50 @@ func work() throws {
     try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
   case "ends-the-cleanups-program-that-ran-as-the-signal-came":
     let signal = try signalOfTheThirdWord()
+    let call = try fourthWord()
     let program = try Running(
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: 60, atASignal: .runsAsCleanup)
     try untilReady()
+    if call == "askToEnd-before-the-signal" {
+      program.askToEnd()
+      // two signals that wait at once are taken in the order of their numbers, not in that they were sent in
+      try untilItsFileHoldsText()
+    }
     raise(signal.number)
-    // it ends by itself once it has written what it was sent, so that nothing hangs on how long that takes
-    Thread {
-      do {
-        try untilItsFileHoldsText()
-        try letItEnd()
-      } catch {
-        print("it was sent nothing: \(error)")
-      }
-    }.start()
-    switch try fourthWord() {
+    letItEndOnceItsFileHoldsText()
+    switch call {
     case "let-go": _ = consume program
     case "killAlone": program.killAlone()
     case "askToEnd":
       program.askToEnd()
       print("the cleanup's program ended with \(try program.wait(stoppingAfter: 180))")
+    case "askToEnd-before-the-signal":
+      print("the cleanup's program ended with \(try program.wait(stoppingAfter: 180))")
     case "wait-past-its-time":
       print("the cleanup's program ended with \(try program.wait(stoppingAfter: 0))")
     case let other:
       throw Refused(
-        "the fourth word of \(place) is \(other): give let-go, killAlone, askToEnd or wait-past-its-time"
+        "the fourth word of \(place) is \(other): give let-go, killAlone, askToEnd, askToEnd-before-the-signal or "
+          + "wait-past-its-time"
       )
     }
+  case "ends-the-cleanups-program-after-what-it-started":
+    try refuseWhereSIGINTIsNotTaken()
+    let program = try Running(
+      ["perl", "-e", startingAnotherGroup, writingItsSignals, file], output: .ofThisProcess,
+      errors: .ofThisProcess, endingWithin: 60, atASignal: .runsAsCleanup)
+    try untilReady()
+    try raiseSIGINT()
+    letItEndOnceItsFileHoldsText()
+    try program.endAfterWhatItStarted()
+    let sent = try? String(contentsOfFile: "\(file).itself", encoding: .utf8)
+    print("the program itself was sent: \(sent ?? "nothing")")
   case "the-cleanups-program-ends-by-itself-and-leaves-another-group":
     try refuseWhereSIGINTIsNotTaken()
     let script = """
       perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
-        exec("sleep", "60")' "$1" &
+        exec("sleep", "3600")' "$1" &
       i=0; while [ ! -e "$1.may-end" ] && [ $i -lt 2400 ]; do sleep 0.05; i=$((i + 1)); done
       """
     // its output goes nowhere, so that the one left running holds no pipe of the tests open
@@ -761,7 +800,7 @@ func work() throws {
     handleSignals()
     raise(SIGTERM)
     let end = try Running(
-      ["sh", "-c", #"sleep 60 & echo $! > "$1""#, "sh", file], output: .file("/dev/null"),
+      ["sh", "-c", #"sleep 3600 & echo $! > "$1""#, "sh", file], output: .file("/dev/null"),
       errors: .file("/dev/null"), atASignal: .runsAsCleanup
     ).wait()
     print("the cleanup's program ended with \(end)")

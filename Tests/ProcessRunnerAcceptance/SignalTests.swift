@@ -292,10 +292,11 @@ func atASignalAProgramOfTheWorksIsAskedToEndAndOneOfTheCleanupRunsToItsEnd(
 }
 
 /// By SIGTERM at a SIGINT too, as what asks it then is not the signal, and the report is not told of it. One killed at once
-/// is asked nothing.
+/// is asked nothing, and one that `askToEnd()` asked before the signal is asked nothing more at it.
 @Test(arguments: [
   ("let-go", "TERM\n", String?.none), ("killAlone", nil, nil),
   ("askToEnd", "TERM\n", "the cleanup's program ended with exit status 4"),
+  ("askToEnd-before-the-signal", "TERM\n", "the cleanup's program ended with exit status 4"),
   (
     "wait-past-its-time", "TERM\n", "the cleanup's program ended with \(End.stopped(after: 0))"
   ),
@@ -313,21 +314,36 @@ func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(
       + ["the work went on", "cleaned up"], "\(lines)")
 }
 
+/// As with no signal: what it started in a group of its own is asked, once, and the program is sent nothing and ends by
+/// itself, once that has.
+@Test func aProgramOfTheCleanupThatRanAsTheSignalCameIsEndedAfterWhatItStarted() throws {
+  let (end, lines, file) = try signalled(
+    in: "ends-the-cleanups-program-after-what-it-started", stoppingAfter: 240)
+  #expect(end == .exited(128 + SIGINT))
+  #expect(file == "TERM\n")
+  #expect(
+    lines == [
+      "came first", "programs signaled first", "the program itself was sent: nothing",
+      "the work went on", "cleaned up",
+    ], "\(lines)")
+}
+
 /// As with no signal: what it started had not lost its link to it by the signal, so nothing it left is looked for among
 /// the processes that ran as that came.
 @Test func aProgramOfTheCleanupThatRanAsTheSignalCameAndEndedByItselfLeavesWhatItStarted() throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    let (end, text) = try attempt([
-      try besideTheTests("signalled-program"),
-      "the-cleanups-program-ends-by-itself-and-leaves-another-group", pid,
-    ])
+    // shorter than the hour after which what it leaves ends by itself, so that one waited for fails this
+    let (end, text) = try attempt(
+      [
+        try besideTheTests("signalled-program"),
+        "the-cleanups-program-ends-by-itself-and-leaves-another-group", pid,
+      ], stoppingAfter: 120)
     let left = try processNamed(in: pid)
-    defer { kill(left, SIGKILL) }
     #expect(end == .exited(128 + SIGINT))
     #expect(
       text == "came first\nprograms signaled first\nthe work went on\ncleaned up", "\(text)")
-    #expect(try isRunning(left))
+    #expect(try wasRunningAndIsKilled(left))
   }
 }
 
@@ -470,15 +486,14 @@ func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
 @Test func aProgramOfTheCleanupMayLeaveAProcessRunning() throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    let (end, text) = try attempt([
-      try besideTheTests("signalled-program"), "cleanup-leaves-a-program", pid,
-    ])
+    // shorter than the hour after which what it leaves ends by itself, so that one waited for fails this
+    let (end, text) = try attempt(
+      [try besideTheTests("signalled-program"), "cleanup-leaves-a-program", pid],
+      stoppingAfter: 120)
     #expect(end == .exited(128 + SIGTERM))
     #expect(text.contains("the cleanup's program ended with exit status 0"), "\(text)")
     let left = try processNamed(in: pid)
-    defer { kill(left, SIGKILL) }
-    // it ends by itself after 60 seconds, so it was not waited for either
-    #expect(try isRunning(left))
+    #expect(try wasRunningAndIsKilled(left))
   }
 }
 
@@ -496,12 +511,11 @@ func aSecondSignalKillsTheProgramAndEndsTheProcessAtOnce(
       [try besideTheTests("signalled-program"), "twice", pid, first, second.name],
       stoppingAfter: 90)
     let program = try processNamed(in: pid)
-    defer { kill(program, SIGKILL) }
     // by the signal itself, and with no word of the program's end or of a cleanup
     #expect(end == .signaled(second.number))
     #expect(text == "came first\nprograms signaled first\ncame again\nprograms signaled again")
     // a busy machine may take a while to end what was killed
-    #expect(try hasEndedOnceThere(program))
+    #expect(try hasEndedOrIsKilled(program))
   }
 }
 
@@ -520,10 +534,9 @@ func aSecondSignalKillsAProgramOfTheCleanupThatRanAsTheFirstCame(
         first.name, second.name,
       ], stoppingAfter: 90)
     let program = try processNamed(in: pid)
-    defer { kill(program, SIGKILL) }
     #expect(end == .signaled(second.number))
     #expect(text == "came first\nprograms signaled first\ncame again\nprograms signaled again")
-    #expect(try hasEndedOnceThere(program))
+    #expect(try hasEndedOrIsKilled(program))
   }
 }
 
@@ -575,6 +588,7 @@ private let placesThatNeedASignal:
       "cleanup-as-the-signal-comes", "during-a-start-of-the-cleanup",
       "one-of-each-kind-runs-as-the-signal-comes",
       "ends-the-cleanups-program-that-ran-as-the-signal-came",
+      "ends-the-cleanups-program-after-what-it-started",
       "the-cleanups-program-ends-by-itself-and-leaves-another-group",
       "the-works-program-runs-where-one-of-the-cleanups-did", "twice-as-the-cleanups-program-runs",
     ].map { (place: $0, second: nil, signal: "INT", said: "SIGINT") }
