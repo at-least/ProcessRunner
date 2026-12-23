@@ -674,12 +674,15 @@ private var theEndsOfProgramsAreLost: String {
   #if os(Linux)
     let how =
       "ignores SIGCHLD, by itself or as it was started so, or has it handled with SA_NOCLDWAIT"
+    let orByWhoStartsIt = "; or have this process started by one that does not ignore SIGCHLD"
   #else
     let how = "ignores SIGCHLD by itself, or has it handled with SA_NOCLDWAIT"
+    let orByWhoStartsIt = ""
   #endif
   return
-    "this process \(how), and the system keeps the end of no program for it then: call signal(SIGCHLD, SIG_DFL) before the "
-    + "first program"
+    "this process \(how), and the system keeps the end of no program for it then: call signal(SIGCHLD, SIG_DFL) before this "
+    + "start and after whatever ignores SIGCHLD; or, where this process is to handle SIGCHLD, give it a handler without "
+    + "SA_NOCLDWAIT\(orByWhoStartsIt)"
 }
 
 /// macOS keeps the ends of the programs of such a process, and Linux does not. It is started by perl, as the sh of Debian
@@ -700,14 +703,20 @@ private var theEndsOfProgramsAreLost: String {
   #endif
 }
 
-/// The system keeps the end of no program then. In a process of its own, as what it does at a signal holds for all of it.
+/// The system keeps the end of no program then. Each is mended as the refusal says. In a process of its own, as what it does
+/// at a signal holds for all of it.
 @Test(arguments: [true, false])
 func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgnored: Bool) async {
   await #expect(processExitsWith: .success) { [isIgnored] in
+    let handler: @convention(c) (Int32) -> Void = { _ in }
+    // a start before it finds nothing to refuse, and does not keep the next from it
+    try run(["true"], output: nowhere, errors: .ofThisProcess)
     if isIgnored {
       _ = signal(SIGCHLD, SIG_IGN)
     } else {
+      _ = signal(SIGCHLD, handler)
       var action = sigaction()
+      try #require(unsafe sigaction(SIGCHLD, nil, &action) == 0)
       action.sa_flags = Int32(SA_NOCLDWAIT)
       try #require(unsafe sigaction(SIGCHLD, &action, nil) == 0)
     }
@@ -718,7 +727,7 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
         refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
           == "cannot start true: \(theEndsOfProgramsAreLost)")
       #expect(try String(contentsOfFile: output, encoding: .utf8) == "before")
-      _ = signal(SIGCHLD, SIG_DFL)
+      _ = signal(SIGCHLD, isIgnored ? SIG_DFL : handler)
       try run(["true"], output: .file(output), errors: .ofThisProcess)
     }
   }

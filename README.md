@@ -66,7 +66,8 @@ cannot name them. Letting go of a program and `askToEnd()` cannot throw, and do 
 Where your process ignores SIGCHLD or handles it with SA_NOCLDWAIT, the system keeps the end of no program for it: every
 start is refused then. On Linux that is so too where your process was started with SIGCHLD ignored; on macOS one that was
 started so, and does nothing of its own about it, runs its programs as ever. Call `signal(SIGCHLD, SIG_DFL)` before the
-first program.
+start and after whatever ignores SIGCHLD; or, where your process is to handle SIGCHLD, give it a handler without
+SA_NOCLDWAIT; or, on Linux, have your process started by one that does not ignore SIGCHLD.
 
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH` of the variables it starts
 with; where they hold none, a program named without a `/` is refused. They are your process's own, unless the call says
