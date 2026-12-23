@@ -370,7 +370,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     }
   }
 
-  /// The file may be opened to be written, and not to be emptied, as the start opens it.
+  /// The file may be opened to be written, and not to be emptied, as the start opens it. The start did not come to the errors.
   @Test func anOutputThatMayNotBeEmptiedIsNamedAndTheErrorsFileIsNotMade() throws {
     try inFolder { folder in
       // Swift's Glibc has no name of it, nor of its numbers: MFD_CLOEXEC | MFD_ALLOW_SEALING, F_ADD_SEALS, F_SEAL_SHRINK
@@ -383,10 +383,15 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
       try #require(unsafe write(sealed, "text", 4) == 4)
       try #require(fcntl(sealed, 1033, 2) == 0)
       let (output, errors) = ("/proc/\(getpid())/fd/\(sealed)", "\(folder)/errors")
+      let program = quoted(try programOnPath("true"))
       #expect(
         refusal { try run(["true"], output: .file(output), errors: .file(errors)) }
-          == "cannot start true or open \(output): Operation not permitted: it is the file of its output that cannot be "
-          + "opened: what mends it is not known here: look at it with ls -ld \(output), or give another file in output:"
+          == "cannot start true or open \(output): Operation not permitted: it has one of two causes, and which one is not "
+          + "known here. Either the file of its output may be opened and not be emptied, as one that may only be appended to "
+          + "(lsattr \(output) shows an a for it): give another file in output:. Or the system refused the program, and "
+          + "something has written to that file since this start emptied it: look at the program with ls -l \(program) and "
+          + "file \(program), at what the system's manual says of this error (man 2 execve), and at who writes to the file "
+          + "with fuser -v \(output)"
       )
       #expect(!FileManager.default.fileExists(atPath: errors))
     }

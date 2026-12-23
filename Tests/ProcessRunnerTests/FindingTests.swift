@@ -40,6 +40,74 @@ func aPathIsOneWordOfAShellAsARefusalShowsIt(path: String) throws {
   #expect(Array(read.text.utf8) == Array("<\(path)>".utf8))
 }
 
+/// What it says of a program that the system refused with EPERM, which no program at hand is refused with.
+private func refusalWithEPERM(output: OutputDestination, errors: OutputDestination) -> String {
+  RefusedStart(
+    words: ["tool"], program: "/bin/sh", folder: nil,
+    steps: StepOfAStart.all(input: "/dev/null", output: output, errors: errors, folder: nil),
+    scratch: nil, error: EPERM
+  ).refusal().description
+}
+
+private let causeNotKnown =
+  "what mends it is not known here. Look at the program with ls -l /bin/sh and file /bin/sh, at whether "
+private let manual = "at what the system's manual says of this error (man 2 execve)"
+
+/// The system says the same of a file that may not be emptied. Something written to the output since the start emptied it
+/// looks the same, so neither is said to be the cause.
+@Test(arguments: ["output", "errors"])
+func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(use: String) throws {
+  let folder = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let (written, empty) = (
+    folder.appending(path: "it's written").path, folder.appending(path: "empty").path
+  )
+  try Data("since".utf8).write(to: URL(fileURLWithPath: written))
+  try Data().write(to: URL(fileURLWithPath: empty))
+  let file = quotedForAShell(written)
+  #if canImport(Darwin)
+    let (showsIt, whoWrites) = ("ls -lO \(file) shows uappnd or sappnd for it", "lsof \(file)")
+  #else
+    let (showsIt, whoWrites) = ("lsattr \(file) shows an a for it", "fuser -v \(file)")
+  #endif
+  #expect(
+    refusalWithEPERM(
+      output: .file(use == "output" ? written : empty),
+      errors: .file(use == "output" ? empty : written))
+      == "cannot start tool or open \(written): Operation not permitted: it has one of two causes, and which one is not "
+      + "known here. Either the file of its \(use) may be opened and not be emptied, as one that may only be appended to "
+      + "(\(showsIt)): give another file in \(use):. Or the system refused the program, and something has written to that "
+      + "file since this start emptied it: look at the program with ls -l /bin/sh and file /bin/sh, \(manual), and at who "
+      + "writes to the file with \(whoWrites)")
+  #expect(try String(contentsOfFile: written, encoding: .utf8) == "since")
+  // no file holds anything where nothing was written since
+  #expect(
+    refusalWithEPERM(output: .file(empty), errors: .file(empty))
+      == "cannot start tool: Operation not permitted: \(causeNotKnown)\(quotedForAShell(empty)) and "
+      + "\(quotedForAShell(empty)) may be emptied and written, and \(manual)")
+}
+
+/// The program has another file by that name than this process, whose own output holds text. In a process of its own, as it
+/// changes that.
+@Test func aFileNamedByItsDescriptorIsNotTakenForOneThatWasNotEmptied() async {
+  await #expect(processExitsWith: .success) {
+    let file = FileManager.default.temporaryDirectory.appending(
+      path: "process-runner-tests-\(UUID().uuidString)")
+    try Data("of this process".utf8).write(to: file)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let (own, opened) = (dup(1), unsafe open(file.path, O_WRONLY | O_APPEND))
+    dup2(opened, 1)
+    let refused = refusalWithEPERM(output: .ofThisProcess, errors: .file("/dev/stdout"))
+    dup2(own, 1)
+    #expect(
+      refused
+        == "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/stdout may be emptied and written, and "
+        + manual)
+  }
+}
+
 /// A turn that is over does not end the wait.
 @Test func aWaitWithNoBoundOutlastsATurnOfItsOwn() throws {
   let program = try Running(

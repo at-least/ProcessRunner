@@ -24,10 +24,10 @@ struct RefusedStart {
     // refused as no process could be made, so that the start opened no file: a look, made as one can be again, would make
     // those that are not there
     let isOfNoStep = [EAGAIN, ENOMEM].contains(error)
-    switch isOfNoStep ? nil : stepRefused(with: error, of: steps) {
-    case .opens(let file):
+    switch isOfNoStep ? .theProgram : causeOfAStartRefused(with: error, of: steps) {
+    case .step(.opens(let file)):
       return Refused("\(start) or open \(file.path): \(systemsWords): \(causeAndMend(in: file))")
-    case .enters(let folder):
+    case .step(.enters(let folder)):
       let path = fromTheRoot(folder)
       let look = "ls -ld \(quotedForAShell(path))"
       let mend =
@@ -36,7 +36,11 @@ struct RefusedStart {
       return Refused(
         "\(start): \(systemsWords): it is the folder it is to start in that this process cannot enter: \(mend), or name "
           + "another in in:\(whereTheCommandsAreRun(path))")
-    case nil:
+    case .emptyingItOrTheProgram(let file):
+      return Refused(
+        "\(start) or open \(file.path): \(systemsWords): \(bothCausesAndTheirMends(ofEmptying: file))"
+      )
+    case .theProgram:
       // the mend of these holds no command
       let holdsNone = isOfNoStep || error == E2BIG
       return Refused(
@@ -106,6 +110,18 @@ struct RefusedStart {
         "what mends it is not known here. Look at the program with ls -l \(file) and file \(file)\(andTheFiles), and at "
         + "what the system's manual says of this error (man 2 execve)"
     }
+  }
+
+  private func bothCausesAndTheirMends(ofEmptying file: FileOfAStart) -> String {
+    let (its, itsProgram) = (fromTheRoot(file.path), fromTheRoot(program, in: folder))
+    let (written, run) = (quotedForAShell(its), quotedForAShell(itsProgram))
+    return
+      "it has one of two causes, and which one is not known here. Either the file of its \(file.use.rawValue) may be opened "
+      + "and not be emptied, as one that may only be appended to (\(showingThatItIsAppendedTo(written)) for it): give another "
+      + "file in \(file.use.rawValue):. Or the system refused the program, and something has written to that file since this "
+      + "start emptied it: look at the program with ls -l \(run) and file \(run), at what the system's manual says of this "
+      + "error (man 2 execve), and at who writes to the file with \(showingWhoHoldsAFile) \(written)"
+      + whereTheCommandsAreRun(its) + whereTheCommandsAreRun(itsProgram)
   }
 
   private func causeAndMend(in file: FileOfAStart) -> String {
@@ -244,8 +260,14 @@ extension String {
 
 #if canImport(Darwin)
   private let showingWhoHoldsAFile = "lsof"
+  private func showingThatItIsAppendedTo(_ file: String) -> String {
+    "ls -lO \(file) shows uappnd or sappnd"
+  }
 #else
   private let showingWhoHoldsAFile = "fuser -v"
+  private func showingThatItIsAppendedTo(_ file: String) -> String {
+    "lsattr \(file) shows an a"
+  }
 #endif
 
 /// Nil where the system gives none, as for one that is not there.

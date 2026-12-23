@@ -19,20 +19,6 @@ enum StepOfAStart {
   }
 }
 
-extension StepOfAStart {
-  /// After a refused start: whether it is of a file that the start was to empty and that holds something. A file that may be
-  /// opened and not be emptied, as one that may only be appended to, is refused with EPERM. So are a few programs, as one
-  /// with capabilities that a container does not give, but the start has emptied the file by then. One that may only be
-  /// appended to and is empty is not told from an emptied one.
-  fileprivate var isOfAFileNotEmptied: Bool {
-    guard case .opens(let file) = self, file.use != .input, let status = fileStatus(file.path)
-    else {
-      return false
-    }
-    return status.st_mode & S_IFMT == S_IFREG && status.st_size > 0
-  }
-}
-
 /// A file that a program is given as it is started.
 struct FileOfAStart {
   /// Each named as the argument of the start is.
@@ -59,6 +45,15 @@ struct FileOfAStart {
   /// and what the file holds by now another program has written since. And it waits for no pipe with a name, as who had its
   /// other end may be gone by now.
   var flagsOfALook: Int32 { flags & ~O_TRUNC | O_NONBLOCK | O_NOCTTY }
+
+  /// After a refused start: whether it is a file that the start was to empty and that holds something. A path that names a
+  /// descriptor is of another file in the program than in this process, which finds nothing out about that one.
+  fileprivate var holdsSomethingThoughItWasToBeEmptied: Bool {
+    guard use != .input, descriptorItNames == nil, let status = fileStatus(path) else {
+      return false
+    }
+    return status.st_mode & S_IFMT == S_IFREG && status.st_size > 0
+  }
 }
 
 #if canImport(Darwin)
@@ -110,12 +105,23 @@ func prepare(
   return results.first { $0 != 0 } ?? 0
 }
 
-/// Which step a start was refused for, or nil where it was none, by starts of a program that cannot be: each does one
-/// step more than the one before, and the first that is refused as the start was names the step.
+/// What a look finds after a refused start.
+enum CauseOfARefusedStart {
+  case step(StepOfAStart)
+  /// The file may be opened, and holds something though the start was to empty it. Either it may not be emptied, or the
+  /// system refused the program, and something has written to the file since the start emptied it: both are refused with
+  /// EPERM, and look the same afterwards. A file that may not be emptied and holds nothing is not seen.
+  case emptyingItOrTheProgram(FileOfAStart)
+  /// Each step can be done, so that it is the program or what the system runs it by.
+  case theProgram
+}
+
+/// Which of them a start was refused for, by starts of a program that cannot be: each does one step more than the one before,
+/// and the first that is refused as the start was names the step.
 ///
 /// The files are opened together, as the program has them, and by a process of the system's own: were it this one, it
 /// would lose its locks (fcntl, lockf) of each file as it closes it.
-func stepRefused(with error: Int32, of steps: [StepOfAStart]) -> StepOfAStart? {
+func causeOfAStartRefused(with error: Int32, of steps: [StepOfAStart]) -> CauseOfARefusedStart {
   // what such a start is refused with once all its steps are done, which has to be another error than the one looked for
   let tooLong = "/" + String(repeating: "a", count: Int(PATH_MAX))
   let (program, errorOfThePath) = error == ENAMETOOLONG ? ("", ENOENT) : (tooLong, ENAMETOOLONG)
@@ -130,15 +136,22 @@ func stepRefused(with error: Int32, of steps: [StepOfAStart]) -> StepOfAStart? {
     return unsafe posix_spawn(&started, program, &actions, nil, [name, nil], [nil])
   }
   var done: [StepOfAStart] = []
+  var notEmptied: FileOfAStart?
   for step in steps {
+    // a start that could not empty the file came to none after it, and the look would make this one
+    if notEmptied != nil, case .opens(let file) = step, fileStatus(file.path) == nil { break }
     switch errorOfAStart(doing: done + [step]) {
-    case error: return step
+    case error: return .step(step)
     case errorOfThePath:
-      if error == EPERM, step.isOfAFileNotEmptied { return step }
       done.append(step)
+      if error == EPERM, notEmptied == nil, case .opens(let file) = step,
+        file.holdsSomethingThoughItWasToBeEmptied
+      {
+        notEmptied = file
+      }
     // one that fails otherwise by now, as a pipe that nobody reads any more, would hide those after it
     default: break
     }
   }
-  return nil
+  return notEmptied.map { .emptyingItOrTheProgram($0) } ?? .theProgram
 }
