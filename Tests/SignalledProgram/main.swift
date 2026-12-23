@@ -11,7 +11,8 @@ import SignalsAtTheStart
 /// `says-who-locks` (`.input`, `.output` and `.errors`) and for
 /// `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The third word of
 /// `starts-a-script-of-no-interpreter-whose-first-pipe-has-no-other-end-left` is what the program has the first pipe as,
-/// input or output. The third word of
+/// input or output. The second word of `names-a-path-that-is-read-in-the-folder-it-runs-in` is what the path is of, as
+/// `nameAPathReadInThisFolder` names it. The third word of
 /// `ignored-from-the-start`, `before-a-wait-for-one-that-ignores-the-signal`,
 /// `before-a-wait-for-one-that-writes-its-signals`, `before-a-wait-as-the-terminal-is-closed`, `during-a-start`,
 /// `during-a-start-of-the-cleanup`, `one-of-each-kind-runs-as-the-signal-comes` and
@@ -20,11 +21,11 @@ import SignalsAtTheStart
 /// `one-of-each-kind-runs-as-the-signal-comes` and of `ends-the-cleanups-program-that-ran-as-the-signal-came` is the
 /// call that the place makes, as its `switch` names them. The third of
 /// `lets-go-of-one-that-leaves-what-nobody-waits-for` is what the program does first in perl, as setpgrp(0, 0), or
-/// empty. That of `ends-one-with-no-file-left-to-open` and
-/// of `refused-after-a-signal-with-still-no-file-left-to-open` and of `reads-back-with-no-file-left-to-open` is the call that the place makes, as the `switch` of each names it; the fourth of
-/// the last is the exit status of its program, and the fifth a script in perl by which that writes the path of the folder it
-/// prints into, to the second word with `.folder` after it. The third of `attempts-one-that-sends-the-signal` is the script
-/// in perl of its program, which is given the second. The third of
+/// empty. That of `ends-one-with-no-file-left-to-open` and of `refused-after-a-signal-with-still-no-file-left-to-open`
+/// and of `reads-back-with-no-file-left-to-open` is the call that the place makes, as the `switch` of each names it;
+/// the fourth of the last is the exit status of its program, and the fifth a script in perl by which that writes the
+/// path of the folder it prints into, to the second word with `.folder` after it. The third of
+/// `attempts-one-that-sends-the-signal` is the script in perl of its program, which is given the second. The third of
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
@@ -532,6 +533,39 @@ func writeScriptOfNoInterpreter() throws {
 func sayWhyTheProcessesWereNotRead(_ error: any Error) {
   let why = (error as? Refused)?.whyTheProcessesWereNotRead.map { "\"\($0)\"" } ?? "nil"
   print("why the processes were not read: \(why)")
+}
+
+/// The second word says what the path is of. With / put before it, "bin" and "bin/sh" would name what is there.
+func nameAPathReadInThisFolder() throws {
+  let nowhere = OutputDestination.file("/dev/null")
+  let ending = ["sh", "-c", "exit 0"]
+  switch file {
+  case "program": try run(["./tool"], output: nowhere, errors: nowhere)
+  case "program-of-bin": try run(["bin/sh", "-c", "exit 0"], output: nowhere, errors: nowhere)
+  case "PATH":
+    try run(ending, environment: .only(["PATH": "bin"]), output: nowhere, errors: nowhere)
+  case "empty-PATH":
+    try run(ending, environment: .only(["PATH": ""]), output: nowhere, errors: nowhere)
+  case "programOnPath": print("it is \(try programOnPath("sh", path: "bin"))")
+  case "empty-input":
+    _ = try Running(ending, input: "", output: nowhere, errors: nowhere)
+  case "input":
+    let program = try Running(ending, input: "input", output: nowhere, errors: nowhere)
+    print("it ended with \(try program.wait())")
+  case "output": try run(ending, output: .file("output"), errors: nowhere)
+  case "output-that-is-a-folder": try run(ending, output: .file("folder"), errors: nowhere)
+  case "output-in-a-closed-folder": try run(ending, output: .file("closed/output"), errors: nowhere)
+  case "closed-folder": try run(ending, in: "closed", output: nowhere, errors: nowhere)
+  case "folder": try run(ending, in: "folder", output: nowhere, errors: nowhere)
+  case "program-of-no-interpreter": try run(["./of-none"], output: nowhere, errors: nowhere)
+  case "no-program-in-a-folder":
+    try run(["./none"], in: "folder", output: nowhere, errors: nowhere)
+  case "program-in-a-folder": try run(["./tool"], in: "folder", output: nowhere, errors: nowhere)
+  case "errors-of-a-refused-end":
+    try run(["sh", "-c", "exit 3"], output: nowhere, errors: .file("errors"))
+  case let other:
+    throw Refused("the second word of \(place) is \(other): name a case of its switch")
+  }
 }
 
 func work() throws {
@@ -1213,6 +1247,7 @@ func work() throws {
     try run(
       ["true"], in: FileManager.default.currentDirectoryPath, output: .ofThisProcess,
       errors: .ofThisProcess)
+  case "names-a-path-that-is-read-in-the-folder-it-runs-in": try nameAPathReadInThisFolder()
   case "ends-one-after-a-child-that-it-does-not-wait-for":
     let startingOneAndNotWaitingForIt = #"""
       defined(my $child = fork) or exit 5;

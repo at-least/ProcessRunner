@@ -35,16 +35,21 @@ struct RefusedStart {
         : "look at it with ls -ld \(path)"
       return Refused(
         "\(start): \(systemsWords): it is the folder it is to start in that this process cannot enter: \(mend), or name "
-          + "another in in:")
+          + "another in in:\(andWhereItIsRead(folder))")
     case nil:
-      return Refused("\(start): \(systemsWords): \(causeAndMendInTheProgram())")
+      // no path has to do with these
+      let isOfNoPath = isOfNoStep || error == E2BIG
+      return Refused(
+        "\(start): \(systemsWords): \(causeAndMendInTheProgram())"
+          + (isOfNoPath ? "" : andWhereItIsRead(fromTheRoot(program, in: folder))))
     }
   }
 
   /// For a program that was found and may be run, given files that could be opened.
   private func causeAndMendInTheProgram() -> String {
     let path = fromTheRoot(program, in: folder)
-    // from the root, as who runs a command is in another folder than the program starts in, or than this process is in
+    // from the root, as who runs a command is in another folder than the program starts in, or than this process is in.
+    // Where that one has no path, `andWhereItIsRead` says so after the commands
     let file = quotedForAShell(path)
     let interpreter =
       "the interpreter that its first line names, which head -n 1 \(file) | cat -v shows"
@@ -107,7 +112,12 @@ struct RefusedStart {
       return
         "\(its), which this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
     }
-    return "\(its): \(file.mendWhereTheCallerNamesIt(of: error))"
+    if error == ENOENT, !file.path.isEmpty, !file.path.hasSuffix("/"),
+      let read = readInAFolderWithNoPath(fromTheRoot(file.path))
+    {
+      return "\(its): its path \(read) in \(file.use.rawValue):"
+    }
+    return "\(its): \(file.mendWhereTheCallerNamesIt(of: error))\(andWhereItIsRead(file.path))"
   }
 }
 
@@ -214,7 +224,9 @@ private func withWhatItsLinksName(_ path: String) -> String {
 extension String {
   /// The one that a path is in.
   fileprivate var folder: String {
-    URL(fileURLWithPath: self).deletingLastPathComponent().path
+    // a URL would put / before one that is not from the root, where this process's folder has no path
+    let folder = (self as NSString).deletingLastPathComponent
+    return folder.isEmpty ? "." : folder
   }
 }
 
@@ -264,11 +276,31 @@ func quotedForAShell(_ path: String) -> String {
   return isPlain ? path : "'" + path.replacing("'", with: #"'\''"#) + "'"
 }
 
-/// A path that is not from the root is read in `folder`, and that one, or with none the path, in this process's.
+/// A path that is not from the root is read in `folder`, and that one, or with none the path, in this process's. That one
+/// has no path where it was removed, and Foundation gives none where that is longer than some 1000 bytes, or where one above
+/// it may not be read: the path is given as it was written then, as the system reads it so, and / put before it would name
+/// another.
 func fromTheRoot(
   _ path: String, in folder: String? = nil,
   from here: String = FileManager.default.currentDirectoryPath
 ) -> String {
   if path.hasPrefix("/") { return path }
-  return "\(folder.map { fromTheRoot($0, from: here) } ?? here)/\(path)"
+  let start = folder.map { fromTheRoot($0, from: here) } ?? here
+  return start.isEmpty ? path : "\(start)/\(path)"
+}
+
+/// What a refusal says of a path, or of an entry of the PATH, that `fromTheRoot` could give no path from the root. Nil for
+/// any other.
+func readInAFolderWithNoPath(_ fromTheRoot: String) -> String? {
+  if fromTheRoot.hasPrefix("/") { return nil }
+  return
+    "is read in the folder that this process runs in, which has no path any more, as where it was removed, or "
+    + "none that this process is given, as where that is too long: start this process in a folder that is there and has "
+    + "one, or, in the code of this call, give a path from the root"
+}
+
+/// For a refusal of another cause than that: its commands name the path as it was written. An empty one is read in no folder.
+private func andWhereItIsRead(_ path: String) -> String {
+  if path.isEmpty { return "" }
+  return readInAFolderWithNoPath(fromTheRoot(path)).map { ". The path \(path) \($0)" } ?? ""
 }

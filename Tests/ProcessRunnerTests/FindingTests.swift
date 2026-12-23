@@ -18,6 +18,17 @@ import Testing
       == ["/there/one/tool", "/two/tool", "/there/tool"])
 }
 
+/// Where this process's folder has no path, what is read in it is given as it was written, and never from /. An entry of the
+/// PATH is passed over there.
+@Test func inAFolderWithNoPathNoCandidateIsMadeFromTheRoot() {
+  #expect(candidates("./x", on: "/two", in: nil, from: "") == ["./x"])
+  #expect(candidates("./x", on: "/two", in: "sub", from: "") == ["sub/./x"])
+  #expect(candidates("tool", on: "one:/two:", in: nil, from: "") == ["/two/tool"])
+  #expect(candidates("tool", on: "one:/two:", in: "sub", from: "") == ["/two/tool"])
+  #expect(
+    candidates("tool", on: "one:", in: "/there", from: "") == ["/there/one/tool", "/there/tool"])
+}
+
 /// A turn that is over does not end the wait.
 @Test func aWaitWithNoBoundOutlastsATurnOfItsOwn() throws {
   let program = try Running(
