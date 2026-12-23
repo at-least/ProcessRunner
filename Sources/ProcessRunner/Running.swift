@@ -191,9 +191,10 @@ public struct Running: ~Copyable, Sendable {
         throw Refused(
           "cannot start \(Self.firstWords(of: words)): the path of the folder it is to start in is empty. "
             + "FileManager.default.currentDirectoryPath is empty where the system gives no path of the folder that this "
-            + "process runs in, as it was removed or its path is too long, and most often such a path comes from there. Where "
-            + "it was removed, start this process in a folder that is there. Where it is still there, leave in: out, and the "
-            + "program starts in it. Or, in the code of this start, name one in in:")
+            + "process runs in, as it was removed, its path is too long, or a folder above it may not be entered, and most often "
+            + "such a path comes from there. Where it was removed, start this process in a folder that is there. Where it is "
+            + "still there, leave in: out, and the program starts in it. Or, in the code of this start, name one in in:"
+        )
       }
       var isFolder: ObjCBool = false
       guard unsafe FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder),
@@ -201,7 +202,7 @@ public struct Running: ~Copyable, Sendable {
       else {
         let mend =
           readInAFolderWithNoPath(
-            fromTheRoot(folder), whereThatIsThere: "that path has to name a folder"
+            fromTheRoot(folder), whereThatIsThere: "\(folder) has to name a folder"
           ).map { "its path \($0) in in:" }
           ?? "make it before this start, or name another in in:"
         throw Refused(
@@ -835,7 +836,7 @@ private func found(_ program: String, on path: String, startingIn folder: String
   if program.contains("/") {
     let file = fromTheRoot(program, in: folder)
     if let read = readInAFolderWithNoPath(
-      file, whereThatIsThere: "that path has to name a file that this process may run")
+      file, whereThatIsThere: "\(file) has to name a file that this process may run")
     {
       throw Refused("\(file) is no file that runs: its path \(read)")
     }

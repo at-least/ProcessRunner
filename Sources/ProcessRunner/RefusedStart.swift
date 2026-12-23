@@ -117,7 +117,7 @@ struct RefusedStart {
     if error == ENOENT, !file.path.isEmpty, !file.path.hasSuffix("/"),
       let read = readInAFolderWithNoPath(
         fromTheRoot(file.path),
-        whereThatIsThere: "make what is missing of that path, or of the one it links to")
+        whereThatIsThere: "make what is missing of \(file.path), or of the path it links to")
     {
       return "\(its): its path \(read) in \(file.use.rawValue):"
     }
@@ -294,8 +294,9 @@ func asReadHere(_ path: String, in folder: String?) -> String {
 
 /// That path for the words of a refusal, whose reader is in another folder, and for `programOnPath`, whose caller may hand it
 /// on to one. No file is looked at by it, as it may name nothing that this process finds where a folder above may not be
-/// read. Foundation gives no path of this process's folder where that was removed, and none where it is longer than some
-/// 1000 bytes: it stays as `asReadHere` gives it then, as / put before it would name another file.
+/// entered. Foundation gives no path of this process's folder where that was removed, where it is longer than some 1000
+/// bytes, and on macOS also where a folder above it may not be entered: it stays as `asReadHere` gives it then, as / put
+/// before it would name another file.
 func fromTheRoot(_ path: String, in folder: String? = nil) -> String {
   let path = asReadHere(path, in: folder)
   let here = FileManager.default.currentDirectoryPath
@@ -303,13 +304,14 @@ func fromTheRoot(_ path: String, in folder: String? = nil) -> String {
 }
 
 /// What a refusal says of a path that `fromTheRoot` could give no path from the root. Nil for any other. `mend` is what is
-/// to be done where the folder it is read in is there, and has to fit each cause of that refusal.
+/// to be done where the folder it is read in is there. It has to fit each cause of that refusal, and names the path, as
+/// "that path" would be taken for the folder's.
 func readInAFolderWithNoPath(_ path: String, whereThatIsThere mend: String) -> String? {
   if path.hasPrefix("/") { return nil }
   return
-    "is read in the folder that this process runs in, and the system gives no path of that folder, as it was removed or "
-    + "its path is too long. Where it was removed, start this process in a folder that is there. Where it is still there, "
-    + "\(mend). Or, in the code of this call, give a path from the root"
+    "is read in the folder that this process runs in, and the system gives no path of that folder, as it was removed, its "
+    + "path is too long, or a folder above it may not be entered. Where it was removed, start this process in a folder that "
+    + "is there. Where it is still there, \(mend). Or, in the code of this call, give a path from the root"
 }
 
 /// Behind a mend of another cause whose commands name such a path: who runs them is in another folder. Nothing for any other

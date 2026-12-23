@@ -123,7 +123,7 @@ struct ProcessesNotRead: Error {
     #if os(Linux)
       if error == ESRCH || error == ENOENT {
         return
-          "That /proc is not the system's: where this process runs in a container or by chroot, give that the system's "
+          "This process has no /proc of the system's: where it runs in a container or by chroot, give that the system's "
           + "/proc; else mount it, as by mkdir -p /proc && mount -t proc proc /proc run as root. ps reads the same /proc, "
           + "and finds nothing before that"
       }

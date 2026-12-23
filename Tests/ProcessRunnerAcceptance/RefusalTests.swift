@@ -450,7 +450,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     let given = "why the processes were not read: \"/proc held no process\""
     let notLookedFor =
       ", as the system's processes could not be read (/proc held no process): look for it with ps -eo "
-      + "pid,ppid,pgid,args. That /proc is not the system's: where this process runs in a container or by chroot, give "
+      + "pid,ppid,pgid,args. This process has no /proc of the system's: where it runs in a container or by chroot, give "
       + "that the system's /proc; else mount it, as by mkdir -p /proc && mount -t proc proc /proc run as root. ps "
       + "reads the same /proc, and finds nothing before that"
     #expect(

@@ -583,7 +583,8 @@ func nameAPathReadInThisFolder() throws {
     try run(["./none"], in: "folder", output: nowhere, errors: nowhere)
   case "program-in-a-folder": try run(["./tool"], in: "folder", output: nowhere, errors: nowhere)
   case "errors-of-a-refused-end":
-    try run(["sh", "-c", "exit 3"], output: nowhere, errors: .file("errors"))
+    // a shell there may say that it cannot find where it is
+    try run(["false"], output: nowhere, errors: .file("errors"))
   case let other:
     throw Refused("the second word of \(place) is \(other): name a case of its switch")
   }
