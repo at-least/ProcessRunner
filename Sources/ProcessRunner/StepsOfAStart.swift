@@ -110,7 +110,8 @@ enum CauseOfARefusedStart {
   case step(StepOfAStart)
   /// The file may be opened, and holds something though the start was to empty it. Either it may not be emptied, or the
   /// system refused the program, and something has written to the file since the start emptied it: both are refused with
-  /// EPERM, and look the same afterwards. A file that may not be emptied and holds nothing is not seen.
+  /// EPERM, and look the same afterwards. It is the first such file: one behind it that may not be emptied is not told of where
+  /// something has written to this one since. A file that may not be emptied and holds nothing is not seen.
   case emptyingItOrTheProgram(FileOfAStart)
   /// Each step can be done, so that it is the program or what the system runs it by.
   case theProgram

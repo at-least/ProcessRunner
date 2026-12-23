@@ -49,7 +49,7 @@ func refuseWhatTheSystemReadsAsAnother(
         ? refusalOfANUL(
           in: "\(which) \(counted(word)),", read: counted(read), whole: "word", before: words)
         : refusalOfANUL(
-          in: "\(which) of \(bytes(of: word)),", read: "the first \(bytes(of: read)) of it",
+          in: "\(which) of \(bytes(of: word)),", read: "\(beginning(read)) of it",
           whole: "word",
           before: words)
     }
@@ -76,7 +76,7 @@ func refuseWhatTheSystemReadsAsAnother(
     if let read = value.bytesBeforeANUL {
       throw refusalOfANUL(
         in: "the value of its variable \"\(PartOfAText(of: name).shown)\", of \(bytes(of: value)),",
-        read: "the first \(bytes(of: read)) of it. The value is not shown, as it may be a secret",
+        read: "\(beginning(read)) of it. The value is not shown, as it may be a secret",
         whole: "value",
         before: words)
     }
@@ -151,15 +151,18 @@ private struct NameOfAVariable {
 
   /// `read` is what stands before the NUL.
   func refusalOfItsNUL(read: String, before words: [String]) -> Refused {
-    let noneOfItsValue = "\(counted(read)), and none of its value"
+    let noneOfItsValue =
+      read.isEmpty ? "no variable of it" : "\(counted(read)), and none of its value"
     guard let behind = behindTheEquals else {
       return refusalOfANUL(
         in: "the name of its variable, \(counted(whole)),", read: noneOfItsValue, whole: "name",
         before: words)
     }
     let itIs = upToTheEquals.isEmpty ? "has nothing before" : "is \(counted(upToTheEquals)) up to"
-    let which =
-      "the name of its variable, which \(itIs) its first \"=\" and goes on behind that (\(notShown(behind))),"
+    let goesOn =
+      behind.isEmpty
+      ? ", with nothing behind that" : " and goes on behind that (\(notShown(behind)))"
+    let which = "the name of its variable, which \(itIs) its first \"=\"\(goesOn),"
     if upToTheEquals.isEmpty {
       return refusalOfANUL(
         in: which, read: "no variable of it", whole: "name", before: words, mend: Self.mendOfNone)
@@ -168,10 +171,11 @@ private struct NameOfAVariable {
     guard let value = behind.bytesBeforeANUL, upToTheEquals.bytesBeforeANUL == nil else {
       return refusalOfANUL(in: which, read: noneOfItsValue, whole: "name", before: words)
     }
+    let itsValue =
+      value.isEmpty
+      ? "an empty value" : "\(beginning(value)) behind that \"=\" as its value"
     return refusalOfANUL(
-      in: which,
-      read:
-        "the variable \(counted(upToTheEquals)), with the first \(bytes(of: value)) behind that \"=\" as its value",
+      in: which, read: "the variable \(counted(upToTheEquals)), with \(itsValue)",
       whole: "name", before: words,
       mend: "\(mendOfTheEquals), and that split at its NULs or as it was meant")
   }
@@ -183,6 +187,15 @@ private func counted(_ text: String) -> String {
 
 private func bytes(of text: String) -> String {
   text.utf8.count == 1 ? "1 byte" : "\(text.utf8.count) bytes"
+}
+
+/// What the system would have read of a text that is not shown.
+private func beginning(_ read: String) -> String {
+  switch read.utf8.count {
+  case 0: "nothing"
+  case 1: "the first byte"
+  default: "the first \(bytes(of: read))"
+  }
 }
 
 /// What a refusal shows of a text that may be of any length, as a list of files that was not split at its NULs is.

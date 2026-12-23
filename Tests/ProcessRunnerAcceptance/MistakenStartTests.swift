@@ -202,6 +202,20 @@ func aPathThatHoldsANULIsRefusedAndTheOneBeforeItIsNeitherReadNorEmptied(use: St
         + "may be a secret: \(splitOrGive("value"))"
     ),
     (
+      .ofThisProcess(adding: ["A": "b\0"]),
+      "the value of its variable \"A\", of 2 bytes, \(endsAtANUL)the first byte of it. The value is not shown, as it may be a "
+        + "secret: \(splitOrGive("value"))"
+    ),
+    (
+      .ofThisProcess(adding: ["A": "\0b"]),
+      "the value of its variable \"A\", of 2 bytes, \(endsAtANUL)nothing of it. The value is not shown, as it may be a "
+        + "secret: \(splitOrGive("value"))"
+    ),
+    (
+      .ofThisProcess(adding: ["\0C": "1"]),
+      "the name of its variable, \"\\0C\" (2 bytes), \(endsAtANUL)no variable of it: \(splitOrGive("name"))"
+    ),
+    (
       .only(["AB\0C": "1", "PATH": "/usr/bin:/bin"]),
       "the name of its variable, \"AB\\0C\" (4 bytes), \(endsAtANUL)\"AB\" (2 bytes), and none of its value: "
         + splitOrGive("name")
@@ -284,9 +298,20 @@ private let refusalsOfANULInANameWithAnEquals: [(name: String, wanted: String)] 
     "the name of its variable, which is \"AB\\0C\" (4 bytes) up to its first \"=\" and goes on behind that (1 byte, not shown, as "
       + "it may be a secret), \(endsAtANUL)\"AB\" (2 bytes), and none of its value: \(splitOrGive("name"))"
   ),
+  (
+    "\0=",
+    "the name of its variable, which is \"\\0\" (1 byte) up to its first \"=\", with nothing behind that, \(endsAtANUL)no "
+      + "variable of it: \(splitOrGive("name"))"
+  ),
+  (
+    "A=\0",
+    "the name of its variable, which is \"A\" (1 byte) up to its first \"=\" and goes on behind that (1 byte, not shown, as it "
+      + "may be a secret), \(endsAtANUL)the variable \"A\" (1 byte), with an empty value: give \"A\" "
+      + "\(giveWhatStandsBehindTheEquals), and that split at its NULs or as it was meant"
+  ),
 ]
 
-/// The last holds the "=" behind the NUL, where the system never comes to it.
+/// Two of them hold the "=" behind the NUL, where the system never comes to it.
 @Test(arguments: refusalsOfANULInANameWithAnEquals)
 func aNULInANameThatHoldsAnEqualsSignIsRefusedAndWhatStandsBehindThatIsNotShown(
   name: String, wanted: String
