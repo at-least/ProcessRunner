@@ -2,13 +2,14 @@ import Foundation
 import ProcessRunner
 import Testing
 
-private func signalled(in place: String, stoppingAfter seconds: Int = programBound) throws
-  -> (end: End, lines: [String], file: String?)
-{
+private func signalled(
+  in place: String, by signal: String? = nil, stoppingAfter seconds: Int = programBound
+) throws -> (end: End, lines: [String], file: String?) {
   try inFolder { folder in
     let file = "\(folder)/file"
     let (end, text) = try attempt(
-      [try besideTheTests("signalled-program"), place, file], stoppingAfter: seconds)
+      [try besideTheTests("signalled-program"), place, file] + (signal.map { [$0] } ?? []),
+      stoppingAfter: seconds)
     return (
       end, text.split(separator: "\n").map(String.init),
       try? String(contentsOfFile: file, encoding: .utf8)
@@ -55,6 +56,34 @@ func aProgramLetGoOfIsSentOneSignalToEnd(place: String) throws {
   #expect(end == .exited(128 + SIGINT))
   #expect(file == "cleaned\n")
   #expect(lines.contains { $0.hasSuffix("killed false, still runs false") }, "\(lines)")
+}
+
+/// SIGPIPE and SIGHUP are of this process's reader and terminal, and its programs are to end. One sent the signal itself
+/// would be killed once its 60 seconds are over, with nothing cleaned up.
+@Test(arguments: [("PIPE", SIGPIPE), ("HUP", SIGHUP)])
+func aProgramThatIgnoresTheSignalAndCleansUpAtSIGTERMHasDoneSo(name: String, signal: Int32) throws {
+  let (end, lines, file) = try signalled(
+    in: "before-a-wait-for-one-that-ignores-the-signal", by: name, stoppingAfter: 180)
+  #expect(end == .exited(128 + signal))
+  #expect(file == "cleaned\n")
+  #expect(lines.contains { $0.hasSuffix("killed false, still runs false") }, "\(lines)")
+  #expect(lines.suffix(2) == ["refused: ended by signal \(signal)", "cleaned up"], "\(lines)")
+}
+
+/// The program goes on at each signal, so it is killed: what it was sent before that is in the file.
+@Test(arguments: [
+  ("INT", SIGINT, "INT\n"), ("TERM", SIGTERM, "TERM\n"), ("HUP", SIGHUP, "TERM\n"),
+  ("PIPE", SIGPIPE, "TERM\n"),
+])
+func aProgramIsSentSIGINTAtOneAndSIGTERMAtAnyOtherAndOnce(
+  name: String, signal: Int32, sent: String
+) throws {
+  let (end, lines, file) = try signalled(
+    in: "before-a-wait-for-one-that-writes-its-signals", by: name, stoppingAfter: 60)
+  #expect(end == .exited(128 + signal))
+  #expect(file == sent)
+  #expect(
+    lines.suffix(2) == ["refused: ended by signal \(signal)", "cleaned up"], "\(lines)")
 }
 
 /// Whichever of the two came first is the one the program is sent, and the wait throws for the signal all the same.
@@ -183,25 +212,22 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
   }
 #endif
 
-/// It is in no list yet as the handler passes the signal on. SIGTERM is ignored from the start, so the signal alone ends
-/// the program at once: one that was not sent it would be asked by SIGTERM as its wait lets go of it, and killed 10
-/// seconds after.
-@Test(arguments: ["during-a-start", "during-a-start-of-the-cleanup"])
-func aProgramIsSentTheSignalThatComesDuringItsStartWhateverItsStartDoesAfterOne(place: String)
-  throws
-{
-  try inFolder { folder in
-    let (end, text) = try attempt([
-      "sh", "-c", "trap '' TERM; exec \"$@\"", "sh", try besideTheTests("signalled-program"),
-      place, "\(folder)/file",
-    ])
-    #expect(end == .exited(128 + SIGINT))
-    #expect(
-      text.split(separator: "\n").dropFirst(2) == [
-        "ended sleep 60, killed false, still runs false", "refused: ended by signal 2",
-        "cleaned up",
-      ], "\(text)")
-  }
+/// It is in no list yet as the handler asks the programs to end, so its start asks it, by what the handler asks by. The
+/// place waits for the end of the program before the library does, which would ask one that was not asked.
+@Test(
+  arguments: ["during-a-start", "during-a-start-of-the-cleanup"],
+  [("INT", SIGINT, SIGINT), ("PIPE", SIGPIPE, SIGTERM)])
+func aProgramIsAskedToEndAtASignalThatComesDuringItsStartWhateverItsStartDoesAfterOne(
+  place: String, signal: (name: String, number: Int32, sent: Int32)
+) throws {
+  let (end, lines, _) = try signalled(in: place, by: signal.name)
+  #expect(end == .exited(128 + signal.number))
+  #expect(
+    lines.dropFirst(2) == [
+      "the start's program was ended by signal \(signal.sent)",
+      "ended sleep 60, killed false, still runs false",
+      "refused: ended by signal \(signal.number)", "cleaned up",
+    ], "\(lines)")
 }
 
 /// The program would write the file. The refusal goes on with what was not started, which
@@ -397,7 +423,7 @@ func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: S
 }
 
 /// By the signal that each needs, as `trap` names it, and as the refusal does. `second` is the place's second word, nil
-/// where that names a file.
+/// where that names a file. The signal is its third word too, which a place that takes none leaves unread.
 private let placesThatNeedASignal:
   [(place: String, second: String?, signal: String, said: String)] =
     [
@@ -411,6 +437,12 @@ private let placesThatNeedASignal:
       "reader-gone-where-its-signal-was-ignored-after-the-first-start",
       "reader-gone", "reader-gone-in-the-cleanup",
     ].map { (place: $0, second: nil, signal: "PIPE", said: "SIGPIPE") }
+    + ["PIPE", "HUP"].flatMap { signal in
+      [
+        "before-a-wait-for-one-that-ignores-the-signal",
+        "before-a-wait-for-one-that-writes-its-signals", "during-a-start",
+      ].map { (place: $0, second: nil, signal: signal, said: "SIG\(signal)") }
+    }
     + [
       (place: "ignored-by-itself", second: "PIPE", signal: "PIPE", said: "SIGPIPE"),
       (
@@ -431,6 +463,7 @@ func aPlaceThatNeedsASignalRefusesWhereThatWasIgnoredWhenItsProcessBegan(
       [
         "sh", "-c", "trap '' \(signal); exec \"$@\"", "sh",
         try besideTheTests("signalled-program"), place, second ?? "\(folder)/file",
+        signal,
       ], stoppingAfter: 60)
     #expect(end == .exited(0), "\(text)")
     // the shell that let-go-after-the-signal started may say, before the refusal, that its sleep was ended

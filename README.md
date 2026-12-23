@@ -59,15 +59,16 @@ refused by `Refused`, whose description says why and what to do.
 ## Signals
 
 The first program started takes SIGINT, SIGTERM, SIGHUP and SIGPIPE for your whole process, as the programs lead groups
-of their own, which a key of the terminal does not reach. The first signal is passed on to them, but to none that
-`askToEnd()` asked to end before, and the wait under way ends them, then what they started in groups of their own, and
-throws, so your process can clean up and end by itself: `interruptingSignal` is that signal.
+of their own, which a key of the terminal does not reach. At the first signal they are asked to end, by SIGINT where the
+signal is that and by SIGTERM at any other, but none that `askToEnd()` asked before. The wait under way ends them, then
+what they started in groups of their own, and throws, so your process can clean up and end by itself:
+`interruptingSignal` is that signal.
 
 After that signal `run`, `answer`, `attempt` and `Running` throw and start nothing, so your work ends at its next
 program, also where the signal came between two; work that starts no program asks `refuseIfInterrupted()`, which throws
-then too. What has to start all the same is your cleanup: what removes, ends or gives back what the work made. Give
-each such start `afterASignal: .startsAsCleanup`: made after the signal, its program runs to its end. Before a signal
-the word changes nothing: a program that already runs as the signal comes is sent it, unless `askToEnd()` asked it
+then too. What has to start all the same is your cleanup: what removes, ends or gives back what the work made. Give each
+such start `afterASignal: .startsAsCleanup`: made after the signal, its program runs to its end. Before a signal the
+word changes nothing: a program that already runs as the signal comes is asked to end, unless `askToEnd()` asked it
 before, and its wait throws either way, one of the cleanup's too. A start of the cleanup's in a `defer`:
 
 ```swift
@@ -95,12 +96,12 @@ A helper that your work calls too takes the word from its caller, by a parameter
 skipped after a signal: its refusal names the program that was not started, but where the start is written with `try?`
 nobody sees it.
 
-What the programs started is read in the milliseconds before the signal is passed on, so it is ended too where the
-signal ends its program at once; but not a process whose parent had ended by then, as the system no longer names it as
-started by the program, nor one started in those milliseconds. A second signal ends your process at once, with its
-programs killed, but not what they started in groups of their own; a SIGPIPE after the first signal does nothing, as
-each line your cleanup writes once its reader is gone raises one. To say something of a signal as it comes, give
-`setSignalReport` a `SignalReport` before the first program.
+What the programs started is read in the milliseconds before they are asked to end, so it is ended too where its program
+ends at once at that; but not a process whose parent had ended by then, as the system no longer names it as started by
+the program, nor one started in those milliseconds. A second signal ends your process at once, with its programs killed,
+but not what they started in groups of their own; a SIGPIPE after the first signal does nothing, as each line your
+cleanup writes once its reader is gone raises one. To say something of a signal as it comes, give `setSignalReport` a
+`SignalReport` before the first program.
 
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a
 shell SIGINT for a program it starts in the background): of the four it is not taken, and each program starts with it

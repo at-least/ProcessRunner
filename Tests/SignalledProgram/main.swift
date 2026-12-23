@@ -2,14 +2,15 @@ import Foundation
 import ProcessRunner
 import SignalsAtTheStart
 
-/// What a process of its own does for a test, by the first word: each starts a program, which the second word names a file
-/// to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for `ignored-by-itself`,
-/// its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with for `during-a-start`,
-/// `during-a-start-of-the-cleanup` and `asked-to-end-during-another-start` (`.input` and `.output` follow it) and for
-/// `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). `ignored-from-the-start` takes a
-/// signal as its third word.
-/// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
-/// Package.swift says why it is a process of its own.
+/// What a process of its own does for a test, by the first word: each starts a program, which the second word names a
+/// file to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for
+/// `ignored-by-itself`, its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with
+/// for `during-a-start`, `during-a-start-of-the-cleanup` and `asked-to-end-during-another-start` (`.input` and
+/// `.output` follow it) and for `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The
+/// third word of `ignored-from-the-start`, `before-a-wait-for-one-that-ignores-the-signal`,
+/// `before-a-wait-for-one-that-writes-its-signals`, `during-a-start` and `during-a-start-of-the-cleanup` is a signal's
+/// name, as INT. `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it
+/// runs in. Package.swift says why it is a process of its own.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
 let file = words.dropFirst().first ?? "/dev/null"
@@ -61,10 +62,19 @@ let cleaningUp = """
   while :; do sleep 0.05; done
   """
 
+/// Ignores the signal of its second word, as one started by nohup does a SIGHUP and one that reads the error of its
+/// writes a SIGPIPE, and cleans up at SIGTERM.
+let ignoringTheSignalAndCleaningUpAtSIGTERM = """
+  trap '' "$2"
+  trap 'echo cleaned > "$1"; exit 0' TERM
+  : > "$1.ready"
+  while :; do sleep 0.05; done
+  """
+
 /// Writes each signal it is sent and goes on, so that a second one is seen. In perl, as a shell that waits for a program
 /// takes a SIGINT by how that one ended.
 let writingItsSignals = #"""
-  for my $name ("INT", "TERM") {
+  for my $name ("INT", "TERM", "HUP", "PIPE") {
     $SIG{$name} = sub { open(F, ">>$ARGV[0]"); print F "$name\n"; close F };
   }
   open(F, ">$ARGV[0].ready"); close F;
@@ -139,24 +149,39 @@ func raiseSIGINT() throws {
   raise(SIGINT)
 }
 
-/// Raises SIGINT once `isTime` says so, on a thread of its own, which alone takes it: the main thread, that starts and
-/// waits for the program, goes on while it is handled.
+/// Refused where it is one that the library does not take here, as `refuseWhereIsNotTaken` says.
+func signalOfTheThirdWord() throws -> (number: Int32, name: String) {
+  let name = words.dropFirst(2).first ?? ""
+  let signals = ["INT": SIGINT, "TERM": SIGTERM, "HUP": SIGHUP, "PIPE": SIGPIPE]
+  guard let number = signals[name] else {
+    throw Refused(
+      "the third word of \(place) is \(name): give one of \(signals.keys.sorted().joined(separator: ", "))"
+    )
+  }
+  try refuseWhereIsNotTaken(number, named: "SIG\(name)")
+  return (number, name)
+}
+
+/// Raises the signal once `isTime` says so, on a thread of its own, which alone takes it: the main thread, that starts
+/// and waits for the program, goes on while it is handled.
 func interruptOnAThreadOfItsOwn(
+  by signal: (number: Int32, name: String) = (SIGINT, "INT"),
   when isTime: @escaping @Sendable () -> Bool = { true },
   then after: @escaping @Sendable () -> Void = {}
 ) throws {
-  try refuseWhereSIGINTIsNotTaken()
-  var interrupt = sigset_t()
-  unsafe sigemptyset(&interrupt)
-  unsafe sigaddset(&interrupt, SIGINT)
-  unsafe pthread_sigmask(SIG_BLOCK, &interrupt, nil)
+  try refuseWhereIsNotTaken(signal.number, named: "SIG\(signal.name)")
+  let number = signal.number
+  var raised = sigset_t()
+  unsafe sigemptyset(&raised)
+  unsafe sigaddset(&raised, number)
+  unsafe pthread_sigmask(SIG_BLOCK, &raised, nil)
   Thread {
-    var interrupt = sigset_t()
-    unsafe sigemptyset(&interrupt)
-    unsafe sigaddset(&interrupt, SIGINT)
-    unsafe pthread_sigmask(SIG_UNBLOCK, &interrupt, nil)
+    var raised = sigset_t()
+    unsafe sigemptyset(&raised)
+    unsafe sigaddset(&raised, number)
+    unsafe pthread_sigmask(SIG_UNBLOCK, &raised, nil)
     while !isTime() { usleep(1_000) }
-    raise(SIGINT)
+    raise(number)
     after()
   }.start()
 }
@@ -172,13 +197,29 @@ func pipesOfAStart() throws -> (input: String, output: String) {
 /// The files of a program whose start a signal comes during: the system opens a program's files as it starts it, and a
 /// pipe with a name once its other end is opened too, so the start is under way once the input opens, and until the
 /// output is.
-func interruptDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, output: String) {
+func signalDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, output: String) {
+  let signal = try signalOfTheThirdWord()
   let (input, output) = try pipesOfAStart()
   handleSignals()
   try interruptOnAThreadOfItsOwn(
+    by: signal,
     when: { unsafe open(input, O_WRONLY | O_NONBLOCK) != -1 },
     then: { _ = unsafe open(output, O_RDONLY) })
   return (input, output)
+}
+
+/// Waits for a program whose start the signal came during, and says which signal ended it before the library's wait asks
+/// it to end, where nothing had: so it says what its start sent it.
+func sayWhatEndedThenWait(for program: consuming Running) throws {
+  let pid = program.processes()[0]
+  var status: Int32 = 0
+  // as a process that waits for every child of its own does
+  guard unsafe waitpid(pid, &status, 0) == pid else {
+    throw Refused("cannot wait for \(pid): \(errno)")
+  }
+  // the signal's number in a wait's status, 0 for one that ended by itself
+  print("the start's program was ended by signal \(status & 0x7f)")
+  _ = try program.wait()
 }
 
 func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
@@ -233,6 +274,24 @@ func work() throws {
     untilReady()
     try raiseSIGINT()
     _ = try program.waitWithNoBound()
+  case "before-a-wait-for-one-that-ignores-the-signal":
+    let signal = try signalOfTheThirdWord()
+    let program = try Running(
+      ["sh", "-c", ignoringTheSignalAndCleaningUpAtSIGTERM, "sh", file, signal.name],
+      output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 60)
+    untilReady()
+    raise(signal.number)
+    _ = try program.wait()
+  case "before-a-wait-for-one-that-writes-its-signals":
+    let signal = try signalOfTheThirdWord()
+    let program = try Running(
+      ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
+      endingWithin: 1)
+    untilReady()
+    raise(signal.number)
+    // a second one sent while the first still waits would be taken as one with it, where both are the same
+    untilItsFileHoldsText()
+    _ = try program.wait()
   case "ignored", "ignored-in-a-wait-of-no-time":
     let program = try Running(
       ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 60"#, "sh", file],
@@ -425,15 +484,15 @@ func work() throws {
     untilReady()
     try program.endAfterWhatItStarted()
   case "during-a-start":
-    let (input, output) = try interruptDuringTheStartOfAProgramOfTheseFiles()
-    _ = try Running(["sleep", "60"], input: input, output: .file(output), errors: .ofThisProcess)
-      .wait()
+    let (input, output) = try signalDuringTheStartOfAProgramOfTheseFiles()
+    try sayWhatEndedThenWait(
+      for: Running(["sleep", "60"], input: input, output: .file(output), errors: .ofThisProcess))
   case "during-a-start-of-the-cleanup":
-    let (input, output) = try interruptDuringTheStartOfAProgramOfTheseFiles()
-    _ = try Running(
-      ["sleep", "60"], input: input, output: .file(output), errors: .ofThisProcess,
-      afterASignal: .startsAsCleanup
-    ).wait()
+    let (input, output) = try signalDuringTheStartOfAProgramOfTheseFiles()
+    try sayWhatEndedThenWait(
+      for: Running(
+        ["sleep", "60"], input: input, output: .file(output), errors: .ofThisProcess,
+        afterASignal: .startsAsCleanup))
   case "running-refused-after-a-signal":
     handleSignals()
     raise(SIGTERM)

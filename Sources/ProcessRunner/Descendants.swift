@@ -76,7 +76,7 @@ private nonisolated(unsafe) let rowsAtTheSignal: UnsafeMutablePointer<ProcessRow
 /// Below 0 where they could not be read.
 private let countAtTheSignal = Atomic<Int>(0)
 
-/// Then what the programs had started is known no more where the signal ended them at once.
+/// Then what the programs had started is known no more where they ended at once as they were asked to.
 func theProcessesCouldNotBeReadAtTheSignal() -> Bool {
   countAtTheSignal.load(ordering: .sequentiallyConsistent) < 0
 }
