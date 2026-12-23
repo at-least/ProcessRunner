@@ -47,8 +47,10 @@ func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 { signal == SIGINT ?
 public enum AtASignal: Sendable {
   /// The program is the work's, as that of a start given no `atASignal` is. Where it runs as the signal comes it is asked
   /// to end, unless `Running.askToEnd()` asked it before, every wait for it ends it and throws, and `howItEnded()` throws.
-  /// After the signal the start throws, and starts nothing: its refusal names the signal, the program that was not
-  /// started, and `atASignal: .runsAsCleanup`, which a start of the cleanup's is given.
+  /// After the signal the start throws, and starts nothing: its refusal names the signal and the program that was not
+  /// started. That is as it should be for a program of the work's. Where the refusal names a program of the cleanup's,
+  /// what that was to do is left undone, as its start did not say whose it is: give that start
+  /// `atASignal: .runsAsCleanup`.
   case endsAsWork
   /// The program is the cleanup's, and runs to its end: it is started after the signal too, it is sent nothing for the
   /// signal, no wait for it and no `howItEnded()` throws for that, a wait that gives its end leaves what it left running,
@@ -89,8 +91,7 @@ func refusalOfTheSignal(toStart words: [String]? = nil) -> Refused {
   let signal = interruption.load(ordering: .sequentiallyConsistent)
   let notStarted =
     words.map {
-      ": \(Running.firstWords(of: $0)) was not started, as no work is begun after a signal: where this start is the "
-        + "cleanup's, give it atASignal: .runsAsCleanup"
+      ": \(Running.firstWords(of: $0)) was not started, as no work is begun after a signal"
     } ?? ""
   return Refused(
     "ended by signal \(signal)\(notStarted)"

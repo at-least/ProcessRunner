@@ -304,8 +304,7 @@ func atASignalAProgramOfTheWorksIsAskedToEndAndOneOfTheCleanupRunsToItsEnd(
       "the work's wait threw: ended by signal \(signal.number)",
     ] + looks + [
       "the cleanup's program ended with exit status 4",
-      "refused: ended by signal \(signal.number): true was not started, as no work is begun after a signal: where "
-        + "this start is the cleanup's, give it atASignal: .runsAsCleanup",
+      "refused: ended by signal \(signal.number): true was not started, as no work is begun after a signal",
       "cleaned up",
     ], "\(lines)")
 }
@@ -375,7 +374,7 @@ func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(
 }
 
 /// The program would write the file. The refusal goes on with what was not started, which
-/// `aRefusedStartNamesTheProgramNotStartedAndWhatACleanupsStartIsGiven` compares.
+/// `aStartRefusedAfterASignalNamesTheProgramNotStartedAndNoMend` compares.
 @Test(arguments: [
   "running-refused-after-a-signal", "run-refused-after-a-signal", "attempt-refused-after-a-signal",
   "answer-refused-after-a-signal",
@@ -390,13 +389,14 @@ func aStartOfTheWorksThrowsAfterASignalAndStartsNothing(place: String) throws {
   #expect(lines.last == "cleaned up", "\(lines)")
 }
 
-/// The program is of more words than a refusal names.
-@Test func aRefusedStartNamesTheProgramNotStartedAndWhatACleanupsStartIsGiven() throws {
+/// The whole of it, as a program prints it to the people who run it: nothing is wrong that they, or who writes the
+/// program, would mend. The program not started is of more words than a refusal names.
+@Test func aStartRefusedAfterASignalNamesTheProgramNotStartedAndNoMend() throws {
   let (_, lines, _) = try signalled(in: "many-words-refused-after-a-signal")
   #expect(
     lines.dropFirst(2) == [
       "refused: ended by signal 15: echo 1 2 3 4 5 6 7 8 9 10 11 and 2 more words was not started, as no "
-        + "work is begun after a signal: where this start is the cleanup's, give it atASignal: .runsAsCleanup",
+        + "work is begun after a signal",
       "cleaned up",
     ], "\(lines)")
 }
@@ -433,7 +433,7 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
   @Test(arguments: [
     (
       "refused-as-the-signal-comes-with-no-file-left-to-open",
-      ", give it atASignal: .runsAsCleanup"
+      " was not started, as no work is begun after a signal"
     ),
     ("asks-as-the-signal-comes-with-no-file-left-to-open", "refused: ended by signal 2"),
   ])

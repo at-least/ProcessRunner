@@ -1,4 +1,6 @@
-/// Why something was not done, in the words its reader acts on.
+/// Why something was not done, in the words its reader acts on. A refusal of something that is wrong says what is wrong
+/// and how it is mended, for whoever has to mend it, also where that is in the call. A refusal after a signal is of
+/// nothing wrong, as this process was asked to end: it says what was not done, and no mend.
 public struct Refused: Error, CustomStringConvertible, Sendable {
   public let description: String
   /// Where a program's end is the cause.
