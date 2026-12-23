@@ -101,8 +101,9 @@ func refuseWhereSIGINTIsNotTaken() throws { try refuseWhereIsNotTaken(SIGINT, na
 func refuseWhereIsNotTaken(_ signal: Int32, named name: String) throws {
   guard signalWasIgnoredWhenTheProcessBegan(signal) == 0 else {
     throw Refused(
-      "\(name) was ignored as this process began, as nohup leaves SIGHUP and a shell without job control SIGINT for what "
-        + "it starts by &, so the library does not take it: start the tests in the foreground, and not by nohup"
+      "\(name) was ignored as this process began, so the library does not take it. nohup leaves SIGHUP (\(SIGHUP)) so, and "
+        + "a shell without job control SIGINT (\(SIGINT)) for what it starts by &: start the tests in the foreground, and "
+        + "not by nohup. systemd leaves SIGPIPE (\(SIGPIPE)) so for a service: write IgnoreSIGPIPE=no in its unit"
     )
   }
 }

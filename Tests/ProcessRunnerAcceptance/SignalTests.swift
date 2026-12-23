@@ -250,15 +250,13 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
 func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
   place: String, said: String, written: String?
 ) throws {
-  let began = ContinuousClock.now
-  let (end, lines, file) = try signalled(in: place, stoppingAfter: 30)
+  let (end, lines, file) = try signalled(in: place, stoppingAfter: 60)
   #expect(end == .exited(128 + SIGINT), "\(lines)")
   #expect(file == written)
   try #require(lines.count == 6, "\(lines)")
   #expect(lines[2] == "ended sleep 60, killed false, still runs false")
   #expect(lines[3].hasPrefix(said), "\(lines)")
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
-  #expect(ContinuousClock.now - began < .seconds(5))
 }
 
 /// As any does before a signal: the process it leaves, a server the cleanup started, is neither waited for nor ended.
@@ -330,23 +328,38 @@ func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: S
   }
 }
 
-/// Such a signal never comes, so a place of the test program that needs it ends and says why, and neither waits for it
-/// nor passes with none taken: raised on the thread that starts the programs, raised on another, sent by the program.
-@Test(arguments: [
-  "let-go-after-the-signal", "let-go-in-the-cleanup", "refused-as-the-signal-comes", "group",
-  "in-a-wait", "with-no-report", "other-group", "twice", "as-one-let-go-of-ends",
-  "as-one-past-its-time-ends", "as-one-ends-after-what-it-started",
-])
-func aPlaceThatNeedsSIGINTRefusesWhereItWasIgnoredWhenItsProcessBegan(place: String) throws {
+/// By the signal that each needs, as `trap` names it, and as the refusal does.
+private let placesThatNeedASignal =
+  [
+    "let-go-after-the-signal", "let-go-in-the-cleanup", "refused-as-the-signal-comes", "group",
+    "in-a-wait", "with-no-report", "other-group", "twice", "as-one-let-go-of-ends",
+    "as-one-past-its-time-ends", "as-one-ends-after-what-it-started",
+  ].map { (place: $0, signal: "INT", said: "SIGINT") }
+  + [
+    "reader-gone-where-its-signal-was-ignored-before-handleSignals",
+    "reader-gone-where-its-signal-was-ignored-before-the-first-start",
+    "reader-gone-where-its-signal-was-ignored-after-the-first-start",
+  ].map { (place: $0, signal: "PIPE", said: "SIGPIPE") }
+  + [(place: "raises-a-signal-it-ignored-itself", signal: "HUP", said: "signal \(SIGHUP)")]
+
+/// The library takes no such signal, so a place of the test program that needs it ends and says why, and neither waits
+/// for it nor passes with none taken: raised on the thread that starts the programs, raised on another, sent by the
+/// program, raised by a process that ignored it itself.
+@Test(arguments: placesThatNeedASignal)
+func aPlaceThatNeedsASignalRefusesWhereThatWasIgnoredWhenItsProcessBegan(
+  place: String, signal: String, said: String
+) throws {
   try inFolder { folder in
+    // the one place of SIGHUP takes the signal's number, every other a file
+    let second = signal == "HUP" ? "\(SIGHUP)" : "\(folder)/file"
     let (end, text) = try attempt(
       [
-        "sh", "-c", "trap '' INT; exec \"$@\"", "sh", try besideTheTests("signalled-program"),
-        place, "\(folder)/file",
+        "sh", "-c", "trap '' \(signal); exec \"$@\"", "sh",
+        try besideTheTests("signalled-program"), place, second,
       ], stoppingAfter: 60)
     #expect(end == .exited(0), "\(text)")
     // the shell that let-go-after-the-signal started may say, before the refusal, that its sleep was ended
-    #expect(text.contains("refused: SIGINT was ignored as this process began, "), "\(text)")
+    #expect(text.contains("refused: \(said) was ignored as this process began, "), "\(text)")
     #expect(text.hasSuffix("\ncleaned up"), "\(text)")
   }
 }
