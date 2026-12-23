@@ -594,6 +594,53 @@ func anAttemptOrAnAnswerThatCannotMakeItsFilesNamesTheTemporaryFolder(isAnAttemp
       }
     }
   }
+
+  /// Its program removes the file it prints into, which the system names to it.
+  @Test(arguments: [true, false])
+  func whatAnAttemptOrAnAnswerCannotReadBackIsRefusedWithTheFile(isAnAttempt: Bool) throws {
+    try inFolder { folder in
+      let named = "\(folder)/named"
+      let words = [
+        "sh", "-c", #"f=$(readlink /proc/self/fd/2); echo "$f" > "$1"; rm "$f"; exit 3"#, "sh",
+        named,
+      ]
+      let refused = #expect(throws: Refused.self) {
+        if isAnAttempt { _ = try attempt(words) } else { _ = try answer(words) }
+      }
+      let file = try String(contentsOfFile: named, encoding: .utf8)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      #expect(
+        refused?.description
+          == "\(Running.firstWords(of: words)) ended with exit status 3, but what it printed cannot be read from "
+          + "\(file): No such file or directory: it is a file that this library makes in the temporary folder: "
+          + lookAtTheTemporaryFolder(quoted(FileManager.default.temporaryDirectory.path)))
+      // the end that an answer is refused for in any case is given as ever
+      #expect(refused?.end == (isAnAttempt ? nil : .exited(3)))
+    }
+  }
+
+  @Test(arguments: [
+    (call: "attempt", ended: "true ended with exit status 0", file: "output"),
+    (call: "answer", ended: "false ended with exit status 1", file: "errors"),
+  ])
+  func whatCannotBeReadBackWithNoFileLeftToOpenIsRefusedWithWhatFreesOne(
+    call: String, ended: String, file: String
+  ) throws {
+    let (_, text) = try attempt(
+      [
+        try besideTheTests("signalled-program"), "reads-back-with-no-file-left-to-open",
+        "/dev/null",
+        call,
+      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+    let left = String(
+      try #require(text.firstMatch(of: /; and (.+) cannot be removed:/)?.output.1, "\(text)"))
+    #expect(
+      text
+        == "refused: \(ended), but what it printed cannot be read from \(left)/\(file): Too many open files: no file is "
+        + "left to open. Close files that this process holds open, or raise its limit of open files (ulimit -n), before "
+        + "the next call; and \(cannotBeRemoved(left, "Too many open files"))\ncleaned up")
+    try FileManager.default.removeItem(atPath: left)
+  }
 #endif
 
 private func lookAtTheTemporaryFolder(_ folder: String) -> String {
@@ -606,6 +653,21 @@ private func lookAtTheTemporaryFolder(_ folder: String) -> String {
   return
     "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at whether "
     + "something removes what is made in it, and at this process's umask; or \(another)"
+}
+
+/// The program looks at the folder of the file it prints into: by its name, which Linux gives as a link and a Mac by
+/// F_GETPATH, 50.
+@Test(arguments: [true, false])
+func theFolderOfWhatAProgramPrintsIsOpenToThisUserAloneWhileItRuns(isAnAttempt: Bool) throws {
+  let script = #"""
+    my $file = "\0" x 1024;
+    if ($^O eq "darwin") { fcntl(STDOUT, 50, $file) or die "$!"; $file =~ s/\0.*//s }
+    else { $file = readlink("/proc/self/fd/1") or die "$!" }
+    $file =~ m{^(/.+/process-runner-[^/]+)/output$} or die $file;
+    printf("%o\n", (stat($1))[2] & 07777);
+    """#
+  let words = ["perl", "-e", script]
+  #expect(try isAnAttempt ? attempt(words).text == "700" : answer(words) == "700")
 }
 
 /// The system keeps the end of no program then. In a process of its own, as what it does at a signal holds for all of it.
@@ -630,6 +692,24 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
       #expect(try String(contentsOfFile: output, encoding: .utf8) == "before")
       _ = signal(SIGCHLD, SIG_DFL)
       try run(["true"], output: .file(output), errors: .ofThisProcess)
+    }
+  }
+}
+
+/// By this process after the start, which the start could not refuse. The program runs until then, as the system keeps the
+/// end of one that ended before. In a process of its own, as above.
+@Test func theWaitForAProgramWhoseEndWasLostAsSIGCHLDIsIgnoredSinceItsStartNamesThat() async {
+  await #expect(processExitsWith: .success) {
+    try inFolder { folder in
+      let file = "\(folder)/file"
+      let program = try Running(
+        runningUntilThere(file, then: "exit 0"), output: nowhere, errors: nowhere)
+      let pid = program.pid
+      _ = signal(SIGCHLD, SIG_IGN)
+      try Data().write(to: URL(fileURLWithPath: file))
+      var refused = "none"
+      do { refused = "none: \(try program.wait())" } catch { refused = "\(error)" }
+      #expect(refused == refusalOfTheEndTakenElsewhere(pid))
     }
   }
 }

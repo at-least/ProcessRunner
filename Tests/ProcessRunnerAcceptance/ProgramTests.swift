@@ -962,9 +962,10 @@ func howAProgramEndedIsAskedAgainAndAgainAndLeftToTheWait(script: String, wanted
   }
 }
 
-private func refusalOfTheEndTakenElsewhere(_ pid: Int32) -> String {
+func refusalOfTheEndTakenElsewhere(_ pid: Int32) -> String {
   "cannot wait for the program \(pid): No child processes: this process took its end by another way, as by a wait of its own "
-    + "for any child (waitpid(-1, …)): leave the wait for the programs of this library to the library"
+    + "for any child (waitpid(-1, …)), or ignores SIGCHLD since the start: leave the wait for the programs of this "
+    + "library to the library, and SIGCHLD at its default"
 }
 
 /// Neither gives a made-up end, nor nil as of a program that runs.

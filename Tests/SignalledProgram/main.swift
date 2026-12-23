@@ -20,7 +20,8 @@ import SignalsAtTheStart
 /// `one-of-each-kind-runs-as-the-signal-comes` and of `ends-the-cleanups-program-that-ran-as-the-signal-came` is the
 /// call that the place makes, as its `switch` names them. The third of
 /// `lets-go-of-one-that-leaves-what-nobody-waits-for` is what the program does first in perl, as setpgrp(0, 0), or
-/// empty. That of `ends-one-with-no-file-left-to-open` is the call that the place makes, as its `switch` names it. That of
+/// empty. That of `ends-one-with-no-file-left-to-open` and
+/// of `reads-back-with-no-file-left-to-open` is the call that the place makes, as the `switch` of each names it. That of
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
@@ -1241,6 +1242,15 @@ func work() throws {
       } catch let refused as Refused {
         print("its end is given as its stop: \(refused.end == .stopped(after: 1))")
         throw refused
+      }
+    case "reads-back-with-no-file-left-to-open":
+      try withNoFileLeftToOpen {
+        switch words.dropFirst(2).first ?? "" {
+        case "attempt": print("it gave \(try attempt(["true"]))")
+        case "answer": print("it gave \(try answer(["false"]))")
+        case let other:
+          throw Refused("the third word of \(place) is \(other): give attempt or answer")
+        }
       }
     case "attempts-two-at-once-with-no-file-left-to-open":
       let script =

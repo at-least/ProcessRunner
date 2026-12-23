@@ -215,12 +215,13 @@ func tell(of program: EndedProgram) {
 /// Letting go of a program, a wait past its time and `Running.askToEnd()` send SIGTERM there too: one that does not take
 /// it by itself is not asked by it, and is killed once its seconds are over.
 ///
-/// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs, the cleanup's too, and ends
-/// this process at once, with its cleanup undone; what they started in groups of their own runs on, and so does a
-/// program that another thread is just starting, whose number is not known yet. A SIGPIPE or a SIGHUP after the first
-/// signal does nothing, and the report is not told of it, as nobody asks by either for the end to be forced: each line
-/// a cleanup writes after the reader is gone raises a SIGPIPE, and as its terminal is closed a program of an
-/// interactive bash is sent two SIGHUP, one by the system and one by bash.
+/// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs, the cleanup's too, and ends this
+/// process at once, with its cleanup undone. A folder of `attempt` or `answer` stays then, with what the program printed:
+/// it is process-runner-…, in the temporary folder, and open to this user alone. What the programs started in groups of
+/// their own runs on, and so does a program that another thread is just starting, whose number is not known yet. A
+/// SIGPIPE or a SIGHUP after the first signal does nothing, and the report is not told of it, as nobody asks by either
+/// for the end to be forced: each line a cleanup writes after the reader is gone raises a SIGPIPE, and as its terminal is
+/// closed a program of an interactive bash is sent two SIGHUP, one by the system and one by bash.
 public func handleSignals() { _ = handlersInstalled }
 
 /// The signals a program starts at their default: all but those ignored when this process began, which a program

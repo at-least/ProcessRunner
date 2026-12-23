@@ -598,8 +598,9 @@ public struct Running: ~Copyable, Sendable {
       let error = errno
       let mend =
         error == ECHILD
-        ? "this process took its end by another way, as by a wait of its own for any child (waitpid(-1, …)): leave the "
-          + "wait for the programs of this library to the library"
+        ? "this process took its end by another way, as by a wait of its own for any child (waitpid(-1, …)), or "
+          + "ignores SIGCHLD since the start: leave the wait for the programs of this library to the library, and SIGCHLD "
+          + "at its default"
         : "what mends it is not known here: look at the program with ps -o pid,ppid,stat,args -p \(pid)"
       throw Refused(
         unsafe "cannot wait for the program \(pid): \(String(cString: strerror(error))): \(mend)")
