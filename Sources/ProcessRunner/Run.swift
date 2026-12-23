@@ -57,7 +57,7 @@ private func whereItsWordsAre(
 /// program started runs on after that end; where the program runs past `seconds`, it is ended together with what it
 /// started, and refused, with nothing of what it printed, where that could not be looked for, as
 /// `Running.wait(stoppingAfter:)` says. Refused so too where what it printed cannot be read back, and where the folder
-/// it printed into cannot be removed, which holds that still. The first call takes four signals for this process: see
+/// it printed into cannot be removed, which may hold that still. The first call takes four signals for this process: see
 /// `handleSignals()`. The program is the work's: after one of them it is not started, and one that runs then is ended.
 /// The form that takes `atASignal:` starts one of the cleanup's.
 public func attempt(
@@ -88,8 +88,8 @@ public func attempt(
 /// program runs past `seconds`, it is ended together with what it started. Refused where it ended otherwise than with
 /// exit status 0, with the last of its errors, or of its output where it wrote no error; but without them where what it
 /// started could not be looked for past `seconds`, as `Running.wait(stoppingAfter:)` says. Refused too, with nothing of
-/// what it printed, where that cannot be read back, and where the folder it printed into cannot be removed, which holds
-/// that still. The first call takes four signals for this process: see `handleSignals()`. The program is the work's:
+/// what it printed, where that cannot be read back, and where the folder it printed into cannot be removed, which may
+/// hold that still. The first call takes four signals for this process: see `handleSignals()`. The program is the work's:
 /// after one of them it is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of
 /// the cleanup's.
 public func answer(
@@ -167,12 +167,19 @@ private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
     if case .failure(let error) = made { first = error }
     let refused = first as? Refused
     throw Refused(
-      "\(first.map { "\($0); and " } ?? "")\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): whatever the "
-        + "program printed is in it, to be read there if it is needed: then rm -rf \(quotedForAShell(folder)) removes it, run as "
-        + "root where that is refused too",
+      "\(first.map { "\($0); and " } ?? "")\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): "
+        + readingAndRemoving(folder),
       end: refused?.end, notOnThePath: refused?.notOnThePath)
   }
   return try made.get()
+}
+
+/// Of a folder of a program's output that is left. Some of it may be gone, as by a removal that came no further.
+private func readingAndRemoving(_ folder: String) -> String {
+  let folder = quotedForAShell(folder)
+  return
+    "what the program printed may still be in it: chmod -R u+rwx \(folder) lets it be read there, and rm -rf \(folder) after "
+    + "that removes it; where that is refused too, rm -rf \(folder) run as root does"
 }
 
 private func makeScratch() throws(Refused) -> String {

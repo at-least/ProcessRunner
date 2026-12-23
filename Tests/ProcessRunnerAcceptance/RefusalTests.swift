@@ -16,9 +16,30 @@ private func refusal(of work: () throws -> Void) -> String? {
 }
 
 func cannotBeRemoved(_ folder: String, _ systemsWords: String) -> String {
-  "\(folder) cannot be removed: \(systemsWords): whatever the program printed is in it, to be read there if it is needed: then "
-    + "rm -rf \(quoted(folder)) removes it, run as root where that is refused too"
+  "\(folder) cannot be removed: \(systemsWords): \(whatIsLeft(in: folder))"
 }
+
+private func whatIsLeft(in folder: String) -> String {
+  let (giveTheRight, remove) = commandsThatRemove(folder)
+  return
+    "what the program printed may still be in it: \(giveTheRight) lets it be read there, and \(remove) after that removes it; "
+    + "where that is refused too, \(remove) run as root does"
+}
+
+private func commandsThatRemove(_ folder: String) -> (giveTheRight: String, remove: String) {
+  ("chmod -R u+rwx \(quoted(folder))", "rm -rf \(quoted(folder))")
+}
+
+/// For a program in perl: `$file`, the path of the file that its errors go to, by the file's name, and `$folder`, the one it
+/// is in. Linux gives that as a link, and a Mac by F_GETPATH, 50, there with what the links in it name in their place, so not
+/// as the library writes it.
+private let findingTheFileOfItsErrors = #"""
+  my $file = "\0" x 1024;
+  if ($^O eq "darwin") { fcntl(STDERR, 50, $file) or die "$!"; $file =~ s/\0.*//s }
+  else { $file = readlink("/proc/self/fd/2") or die "$!" }
+  (my $folder = $file) =~ s{/[^/]+$}{};
+
+  """#
 
 /// The rights of files and folders hold for no root, as in a container.
 private let isNotRoot = geteuid() != 0
@@ -418,37 +439,52 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
       #expect(try program.howItEnded() == nil)
     }
   }
-
-  /// Its program closes a folder beside its own output, which the system names to it. The text of an attempt is given by
-  /// nothing else then, and that of an answer that was refused stands before it.
-  @Test(
-    .enabled(if: isNotRoot, "root may remove what is in every folder"), arguments: [true, false])
-  func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommand(isAnAttempt: Bool)
-    throws
-  {
-    try inFolder { folder in
-      let named = "\(folder)/named"
-      let closing =
-        #"d=$(dirname "$(readlink /proc/self/fd/2)"); echo "$d" > "$1"; mkdir "$d/in"; "#
-        + #": > "$d/in/file"; chmod 500 "$d/in"; exit 3"#
-      let words = ["sh", "-c", closing, "sh", named]
-      let refused = refusal {
-        if isAnAttempt { _ = try attempt(words) } else { _ = try answer(words) }
-      }
-      let left = try String(contentsOfFile: named, encoding: .utf8)
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-      defer {
-        unsafe chmod("\(left)/in", 0o700)
-        try? FileManager.default.removeItem(atPath: left)
-      }
-      #expect(FileManager.default.fileExists(atPath: "\(left)/in/file"))
-      let before =
-        isAnAttempt
-        ? "" : "\(Running.firstWords(of: words)) ended with exit status 3; it printed no text; and "
-      #expect(refused == before + cannotBeRemoved(left, "Permission denied (\(left)/in/file)"))
-    }
-  }
 #endif
+
+/// Its program closes a folder beside its own output, whose path it writes. The text of an attempt is given by nothing else
+/// then, and that of an answer that was refused stands before it. The folder is removed by the commands of the refusal.
+@Test(
+  .enabled(if: isNotRoot, "root may remove what is in every folder"), arguments: [true, false])
+func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommands(isAnAttempt: Bool)
+  throws
+{
+  try inFolder { folder in
+    let named = "\(folder)/named"
+    let closing =
+      findingTheFileOfItsErrors + #"""
+        open(F, ">$ARGV[0]"); print F $folder; close F;
+        mkdir "$folder/in" or die "$!";
+        open(F, ">$folder/in/file") or die "$!"; close F;
+        chmod 0500, "$folder/in" or die "$!";
+        exit 3;
+        """#
+    let words = ["perl", "-e", closing, named]
+    let refused =
+      refusal { if isAnAttempt { _ = try attempt(words) } else { _ = try answer(words) } }
+      ?? "none"
+    let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
+    #expect(FileManager.default.fileExists(atPath: "\(itsFolder)/in/file"))
+    let before =
+      isAnAttempt
+      ? "" : "\(Running.firstWords(of: words)) ended with exit status 3; it printed no text; and "
+    let found = refused.firstMatch(
+      of: /(?:^|; and )(\/.+) cannot be removed: Permission denied( \(.+?\))?:/)
+    let left = String(found?.output.1 ?? "no folder")
+    let deepIn = String(found?.output.2 ?? "")
+    #expect(refused == before + cannotBeRemoved(left, "Permission denied\(deepIn)"))
+    #expect(
+      URL(fileURLWithPath: left).lastPathComponent
+        == URL(fileURLWithPath: itsFolder).lastPathComponent)
+    #if os(Linux)
+      // what Foundation names on macOS of what is deep in the folder is its own
+      #expect(deepIn == " (\(left)/in/file)")
+    #endif
+    let (giveTheRight, remove) = commandsThatRemove(itsFolder)
+    try run(["sh", "-c", giveTheRight], output: nowhere, errors: .ofThisProcess)
+    try run(["sh", "-c", remove], output: nowhere, errors: .ofThisProcess)
+    #expect(!FileManager.default.fileExists(atPath: itsFolder))
+  }
+}
 
 /// The start opens both pipes, and its program then cannot be run. By the time the library looks for the cause nobody has
 /// the other end of the first, for which an open that waits would hold it for good.
@@ -655,17 +691,13 @@ private func lookAtTheTemporaryFolder(_ folder: String) -> String {
     + "something removes what is made in it, and at this process's umask; or \(another)"
 }
 
-/// The program looks at the folder of the file it prints into: by its name, which Linux gives as a link and a Mac by
-/// F_GETPATH, 50.
 @Test(arguments: [true, false])
 func theFolderOfWhatAProgramPrintsIsOpenToThisUserAloneWhileItRuns(isAnAttempt: Bool) throws {
-  let script = #"""
-    my $file = "\0" x 1024;
-    if ($^O eq "darwin") { fcntl(STDOUT, 50, $file) or die "$!"; $file =~ s/\0.*//s }
-    else { $file = readlink("/proc/self/fd/1") or die "$!" }
-    $file =~ m{^(/.+/process-runner-[^/]+)/output$} or die $file;
-    printf("%o\n", (stat($1))[2] & 07777);
-    """#
+  let script =
+    findingTheFileOfItsErrors + #"""
+      $file =~ m{/process-runner-[^/]+/(output|errors)$} or die $file;
+      printf("%o\n", (stat($folder))[2] & 07777);
+      """#
   let words = ["perl", "-e", script]
   #expect(try isAnAttempt ? attempt(words).text == "700" : answer(words) == "700")
 }
