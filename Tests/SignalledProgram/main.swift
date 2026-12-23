@@ -103,7 +103,8 @@ func refuseWhereIsNotTaken(_ signal: Int32, named name: String) throws {
     throw Refused(
       "\(name) was ignored as this process began, so the library does not take it. nohup leaves SIGHUP (\(SIGHUP)) so, and "
         + "a shell without job control SIGINT (\(SIGINT)) for what it starts by &: start the tests in the foreground, and "
-        + "not by nohup. systemd leaves SIGPIPE (\(SIGPIPE)) so for a service: write IgnoreSIGPIPE=no in its unit"
+        + "not by nohup. systemd leaves SIGPIPE (\(SIGPIPE)) so for a service: write IgnoreSIGPIPE=no in its unit. "
+        + "Otherwise what started this process ignored it: look there."
     )
   }
 }
@@ -415,6 +416,8 @@ func work() throws {
     raise(SIGTERM)
     try refuseIfInterrupted()
   case "reader-gone":
+    // where it is ignored nothing is raised, and the place would end as it does where the library is right
+    try refuseWhereIsNotTaken(SIGPIPE, named: "SIGPIPE")
     // no program has been started, which would do it
     handleSignals()
     raise(SIGTERM)
@@ -422,6 +425,8 @@ func work() throws {
     raise(SIGPIPE)
     try refuseIfInterrupted()
   case "reader-gone-in-the-cleanup":
+    // as in reader-gone
+    try refuseWhereIsNotTaken(SIGPIPE, named: "SIGPIPE")
     handleSignals()
     raise(SIGTERM)
     let program = try Running(
@@ -460,6 +465,8 @@ func work() throws {
       ["sh", "-c", #"kill -$2 $PPID; kill -$2 $$; echo survived > "$1""#, "sh", file, signal],
       output: .ofThisProcess, errors: .ofThisProcess)
   case "ignored-by-itself":
+    // one ignored as this process began is ignored in the program too, which would go on
+    if file == "PIPE" { try refuseWhereIsNotTaken(SIGPIPE, named: "SIGPIPE") }
     // before the first start, which leaves SIGPIPE ignored in this process then
     _ = signal(file == "PIPE" ? SIGPIPE : SIGUSR1, SIG_IGN)
     let (end, _) = try attempt(["sh", "-c", #"kill -$1 $$; echo survived"#, "sh", file])
