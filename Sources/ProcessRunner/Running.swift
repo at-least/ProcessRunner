@@ -111,6 +111,10 @@ public struct Running: ~Copyable, Sendable {
   /// Once one of them has asked this process to end the start is refused, unless `atASignal` says that it is the
   /// cleanup's, which holds for as long as the program runs: see `AtASignal`. A start of no words, in no such folder or
   /// of no such program says that first.
+  ///
+  /// A start is refused too, before any file is emptied, where SIGCHLD is ignored, by this process or as it was started,
+  /// or handled with SA_NOCLDWAIT: the system then keeps the end of no program. `signal(SIGCHLD, SIG_DFL)` before the
+  /// first start mends that.
   public init(
     _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
     input: String = "/dev/null",
@@ -222,6 +226,13 @@ public struct Running: ~Copyable, Sendable {
       for unsafe pointer in unsafe argv + envp {
         unsafe free(pointer)
       }
+    }
+    // asked at each start, as nothing tells the library when it is set
+    if endsOfProgramsAreLostNow() == 1 {
+      throw Refused(
+        "cannot start \(Self.firstWords(of: words)): this process ignores SIGCHLD, by itself or as it was started so, or "
+          + "has it handled with SA_NOCLDWAIT, and the system keeps the end of no program for it then: call "
+          + "signal(SIGCHLD, SIG_DFL) before the first program")
     }
     // what this process printed stays before what the program prints. A stream of the caller's own is the caller's to
     // flush, as the words on this start ask: fflush(nil) would wait for the lock of each stream there is, and one that
@@ -592,8 +603,8 @@ public struct Running: ~Copyable, Sendable {
       let error = errno
       let mend =
         error == ECHILD
-        ? "this process took its end by another way, as by a wait of its own for any child (waitpid(-1, …)), or as it "
-          + "ignores SIGCHLD: leave the wait for the programs of this library to the library"
+        ? "this process took its end by another way, as by a wait of its own for any child (waitpid(-1, …)): leave the "
+          + "wait for the programs of this library to the library"
         : "what mends it is not known here: look at the program with ps -o pid,ppid,stat,args -p \(pid)"
       throw Refused(
         unsafe "cannot wait for the program \(pid): \(String(cString: strerror(error))): \(mend)")

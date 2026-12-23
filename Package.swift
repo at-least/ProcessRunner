@@ -19,8 +19,8 @@ let package = Package(
       name: "ProcessRunner", dependencies: ["ProcessTable", "SignalsAtTheStart"],
       swiftSettings: strict + [.treatWarning("ExplicitSendable", as: .error)]
     ),
-    // the signals ignored when the process began, read before main, whether one is ignored now, and the flush of the
-    // process's standard output and errors
+    // the signals ignored when the process began, read before main, whether one is ignored now, whether the ends of
+    // programs are lost by that, and the flush of the process's standard output and errors
     .target(name: "SignalsAtTheStart"),
     // the processes that run, read in the signal handler too, where Swift's runtime may allocate or take a lock, and how
     // a child ended, which Swift names otherwise on macOS than on Linux

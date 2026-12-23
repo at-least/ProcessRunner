@@ -368,19 +368,29 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   }
 }
 
-/// In a process of its own, as what it ignores holds for all of it.
-@Test func theEndOfAProgramWhereThisProcessIgnoresSIGCHLDIsRefusedWithThatCause() async {
-  await #expect(processExitsWith: .success) {
-    _ = signal(SIGCHLD, SIG_IGN)
-    let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
-    let pid = program.pid
-    var refused = "none"
-    do { refused = "none: \(try program.wait())" } catch { refused = "\(error)" }
-    #expect(
-      refused
-        == "cannot wait for the program \(pid): No child processes: this process took its end by another way, as by a wait "
-        + "of its own for any child (waitpid(-1, …)), or as it ignores SIGCHLD: leave the wait for the programs of this "
-        + "library to the library")
+/// The system keeps the end of no program then. In a process of its own, as what it does at a signal holds for all of it.
+@Test(arguments: [true, false])
+func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgnored: Bool) async {
+  await #expect(processExitsWith: .success) { [isIgnored] in
+    if isIgnored {
+      _ = signal(SIGCHLD, SIG_IGN)
+    } else {
+      var action = sigaction()
+      action.sa_flags = Int32(SA_NOCLDWAIT)
+      try #require(unsafe sigaction(SIGCHLD, &action, nil) == 0)
+    }
+    try inFolder { folder in
+      let output = "\(folder)/output"
+      try Data("before".utf8).write(to: URL(fileURLWithPath: output))
+      #expect(
+        refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
+          == "cannot start true: this process ignores SIGCHLD, by itself or as it was started so, or has it handled with "
+          + "SA_NOCLDWAIT, and the system keeps the end of no program for it then: call signal(SIGCHLD, SIG_DFL) before "
+          + "the first program")
+      #expect(try String(contentsOfFile: output, encoding: .utf8) == "before")
+      _ = signal(SIGCHLD, SIG_DFL)
+      try run(["true"], output: .file(output), errors: .ofThisProcess)
+    }
   }
 }
 

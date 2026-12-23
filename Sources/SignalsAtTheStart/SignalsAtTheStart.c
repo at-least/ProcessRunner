@@ -12,6 +12,12 @@ int signalIsIgnoredNow(int signal) {
   return sigaction(signal, NULL, &now) == 0 && now.sa_handler == SIG_IGN;
 }
 
+int endsOfProgramsAreLostNow(void) {
+  struct sigaction now;
+  return sigaction(SIGCHLD, NULL, &now) == 0 &&
+         (now.sa_handler == SIG_IGN || (now.sa_flags & SA_NOCLDWAIT) != 0);
+}
+
 // Before main, as Swift has no code of a library that runs at the start: it reads, and changes nothing.
 __attribute__((constructor)) static void readTheSignalsIgnoredAtTheStart(void) {
   for (int signal = 1; signal < NSIG; signal++) {

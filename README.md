@@ -62,6 +62,9 @@ groups of its own is not found and runs on. Each call that looks for it throws t
 and says what may still run: `processes()`, `killAlone()`, `endAfterWhatItStarted()` and each wait past its bound, that of
 `run`, `answer` and `attempt` too. Letting go of a program and `askToEnd()` cannot throw, and do not say it.
 
+Where your process ignores SIGCHLD, or was started so, the system keeps the end of no program for it: every start is
+refused then. Call `signal(SIGCHLD, SIG_DFL)` before the first program.
+
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH` of the variables it starts
 with; where they hold none, a program named without a `/` is refused. They are your process's own, unless the call says
 otherwise: `environment: .ofThisProcess(adding: ["LANG": "C"], leavingOut: ["TOKEN"])` changes them, and

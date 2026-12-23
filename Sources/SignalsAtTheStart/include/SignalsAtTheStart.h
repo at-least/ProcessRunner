@@ -11,6 +11,10 @@ int signalWasIgnoredWhenTheProcessBegan(int signal);
 /// 1 where the signal is ignored as this is called, whoever made it so, else 0.
 int signalIsIgnoredNow(int signal);
 
+/// 1 where the system keeps the end of no child of this process as this is called: where SIGCHLD is ignored, or handled
+/// with SA_NOCLDWAIT, else 0.
+int endsOfProgramsAreLostNow(void);
+
 /// The first number past the system's signals, NSIG.
 int signalNumbersEnd(void);
 
