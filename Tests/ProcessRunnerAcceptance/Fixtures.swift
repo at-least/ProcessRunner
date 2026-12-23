@@ -94,7 +94,9 @@ func hasEndedOrIsKilled(_ pid: pid_t) throws -> Bool {
   return hasEnded
 }
 
-/// Whether a process that is to be left running does, which is killed then, and only then, as for `hasEndedOrIsKilled`.
+/// Whether a process runs as this is called, by one look: for one that is to be left running, and by `!` for one that is to
+/// be gone by now, where `hasEndedOrIsKilled` would give it time to end. It is killed where it runs, and only then, as
+/// there. It is the last look at a process: after one that saw it gone the number may be another's.
 func wasRunningAndIsKilled(_ pid: pid_t) throws -> Bool {
   let wasRunning = try isRunning(pid)
   if wasRunning { kill(pid, SIGKILL) }

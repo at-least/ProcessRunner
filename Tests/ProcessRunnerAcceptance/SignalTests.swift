@@ -226,9 +226,8 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
       [try besideTheTests("signalled-program"), place, pid], stoppingAfter: boundOfAPlace)
     #expect(end == .exited(128 + SIGINT), "\(text)")
     let started = try processNamed(in: pid)
-    defer { kill(started, SIGKILL) }
     // for `other-group` the library waits a second for its end, and as long again once it is killed, and then no more
-    #expect(try hasEndedOnceThere(started))
+    #expect(try hasEndedOrIsKilled(started))
   }
 }
 
@@ -350,7 +349,7 @@ func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(
 @Test func aProgramOfTheCleanupThatRanAsTheSignalCameAndEndedByItselfLeavesWhatItStarted() throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    // shorter than the hour after which what it leaves ends by itself, so that one waited for fails this
+    // shorter than the 300 seconds after which what it leaves ends by itself, so that one waited for fails this
     let (end, text) = try attempt(
       [
         try besideTheTests("signalled-program"),
@@ -504,7 +503,7 @@ func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
 @Test func aProgramOfTheCleanupMayLeaveAProcessRunning() throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    // shorter than the hour after which what it leaves ends by itself, so that one waited for fails this
+    // shorter than the 300 seconds after which what it leaves ends by itself, so that one waited for fails this
     let (end, text) = try attempt(
       [try besideTheTests("signalled-program"), "cleanup-leaves-a-program", pid],
       stoppingAfter: boundOfAPlace)

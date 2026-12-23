@@ -235,8 +235,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
       _ = consume running
     }
     let child = try #require(pid_t(String(contentsOfFile: pidFile, encoding: .utf8)))
-    defer { kill(child, SIGKILL) }
-    #expect(try !isRunning(child))
+    #expect(try !wasRunningAndIsKilled(child))
   }
 }
 
@@ -264,8 +263,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
       _ = consume running
     }
     let left = try #require(pid_t(String(contentsOfFile: leftFile, encoding: .utf8)))
-    defer { kill(left, SIGKILL) }
-    #expect(try !isRunning(left))
+    #expect(try !wasRunningAndIsKilled(left))
   }
 }
 
@@ -796,8 +794,7 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
       _ = consume running
     }
     let child = try processNamed(in: pidFile)
-    defer { kill(child, SIGKILL) }
-    #expect(try hasEndedOnceThere(child))
+    #expect(try hasEndedOrIsKilled(child))
   }
 }
 
@@ -820,8 +817,7 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
         _ = consume running
       }
       let child = try processNamed(in: pidFile)
-      defer { kill(child, SIGKILL) }
-      #expect(try !isRunning(child))
+      #expect(try !wasRunningAndIsKilled(child))
     }
   }
 #endif
@@ -1030,17 +1026,19 @@ func aProgramThatHasEndedAndIsLetGoOfTakesWhatItLeftInItsGroupWithIt(group: Stri
       + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
     let program = try Running(
       [
-        "sh", "-c", #"perl -e "$1" "$2" & while [ ! -e "$2" ]; do sleep 0.05; done"#, "sh", child,
-        pidFile,
+        "sh", "-c",
+        #"perl -e "$1" "$2" & i=0; "#
+          + #"while [ ! -e "$2" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done"#,
+        "sh", child, pidFile,
       ],
       output: nowhere, errors: nowhere,
       endingWithin: secondsThatOnlyAFaultTakes)
     try #require(try endOnceThere(of: program) == .exited(0))
     let left = try processNamed(in: pidFile)
-    defer { kill(left, SIGKILL) }
-    #expect(try isRunning(left))
+    // one that is gone here is not looked for again: its number may be another process's by then
+    try #require(try isRunning(left))
     _ = consume program
-    #expect(try isRunning(left) == isLeft)
+    #expect(try wasRunningAndIsKilled(left) == isLeft)
   }
 }
 
@@ -1058,10 +1056,9 @@ func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(whyItStays: String)
       output: nowhere, errors: nowhere)
     try waitForFile(pidFile)
     let left = try processNamed(in: pidFile)
-    defer { kill(left, SIGKILL) }
     running.askToEnd()
     #expect(try running.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == .signaled(SIGTERM))
-    #expect(try isRunning(left))
+    #expect(try wasRunningAndIsKilled(left))
   }
 }
 
@@ -1112,10 +1109,9 @@ private func aCallThatGivesTheEndOfAProgramLeavesRunningWhatThatStarted(
       output: nowhere, errors: nowhere)
     try waitForFile(pidFile)
     let child = try processNamed(in: pidFile)
-    defer { kill(child, SIGKILL) }
     running.askToEnd()
     #expect(try running.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == .signaled(SIGTERM))
-    #expect(try hasEndedOnceThere(child))
+    #expect(try hasEndedOrIsKilled(child))
   }
 }
 
@@ -1138,7 +1134,6 @@ func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesO
       output: nowhere, errors: nowhere, endingWithin: 1)
     try waitForFile(pidFile)
     let started = try processNamed(in: pidFile)
-    defer { kill(started, SIGKILL) }
     running.askToEnd()
     if goesOn {
       let between = try processNamed(in: "\(pidFile).between")
@@ -1146,10 +1141,11 @@ func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesO
       #expect(try running.wait(stoppingAfter: 0) == .stopped(after: 0))
     } else {
       #expect(try endOnceThere(of: running) == .signaled(SIGTERM))
-      #expect(try isRunning(started))
+      // one that is gone here is not looked for again: its number may be another process's by then
+      try #require(try isRunning(started))
       _ = consume running
     }
-    #expect(try hasEndedOnceThere(started))
+    #expect(try hasEndedOrIsKilled(started))
   }
 }
 
@@ -1198,12 +1194,11 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
     try waitForFile(pids)
     let started = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
       .compactMap { Int32($0) }
-    defer { for process in started { kill(process, SIGKILL) } }
     try #require(started.count == 2)
     #expect(try String(contentsOfFile: output, encoding: .utf8).isEmpty)
     try running.endAfterWhatItStarted()
     #expect(try String(contentsOfFile: output, encoding: .utf8) == "held\n")
-    for process in started { #expect(try hasEndedOnceThere(process)) }
+    for process in started { #expect(try hasEndedOrIsKilled(process)) }
   }
 }
 

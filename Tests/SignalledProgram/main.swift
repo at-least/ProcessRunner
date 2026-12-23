@@ -472,7 +472,7 @@ func work() throws {
       sh -c ': > "$1.ready"
         i=0; while kill -0 "$2" 2>/dev/null; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done
         sleep 0.5; echo late > "$1"' sh "$1" $$ &
-      while [ ! -e "$1.ready" ]; do sleep 0.01; done
+      i=0; while [ ! -e "$1.ready" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done
       kill -INT $PPID
       wait
       """
@@ -487,7 +487,7 @@ func work() throws {
       trap '' INT
       perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
         exec("sleep", "300")' "$1" &
-      while [ ! -e "$1" ]; do sleep 0.01; done
+      i=0; while [ ! -e "$1" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done
       kill -INT $PPID
       wait
       """
@@ -499,7 +499,7 @@ func work() throws {
     let script = """
       perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
         exec("sleep", "300")' "$1" &
-      while [ ! -e "$1" ]; do sleep 0.01; done
+      i=0; while [ ! -e "$1" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done
       : > "$1.ready"
       wait
       """
@@ -826,7 +826,7 @@ func work() throws {
     try refuseWhereSIGINTIsNotTaken()
     let script = """
       perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
-        exec("sleep", "3600")' "$1" &
+        exec("sleep", "300")' "$1" &
       i=0; while [ ! -e "$1.may-end" ] && [ $i -lt 6000 ]; do sleep 0.05; i=$((i + 1)); done
       """
     let program = try Running(
@@ -865,7 +865,7 @@ func work() throws {
     handleSignals()
     raise(SIGTERM)
     let end = try Running(
-      ["sh", "-c", #"sleep 3600 & echo $! > "$1""#, "sh", file], output: .file("/dev/null"),
+      ["sh", "-c", #"sleep 300 & echo $! > "$1""#, "sh", file], output: .file("/dev/null"),
       errors: .file("/dev/null"), atASignal: .runsAsCleanup
     ).wait()
     print("the cleanup's program ended with \(end)")
