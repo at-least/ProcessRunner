@@ -41,6 +41,20 @@ private let findingTheFileOfItsErrors = #"""
 
   """#
 
+/// Beside that it writes `$folder` to the file of its first word.
+private let writingThePathOfItsFolder =
+  findingTheFileOfItsErrors + #"""
+    open(F, ">$ARGV[0]") or die "$!"; print F $folder; close F;
+
+    """#
+
+/// The folder whose path a program wrote as it finds it, where macOS follows the links in it.
+private func asTheLibraryWritesIt(_ itsFolder: String) -> String {
+  FileManager.default.temporaryDirectory.appending(
+    path: URL(fileURLWithPath: itsFolder).lastPathComponent
+  ).path
+}
+
 /// The rights of files and folders hold for no root, as in a container.
 private let isNotRoot = geteuid() != 0
 
@@ -451,8 +465,7 @@ func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommands(isAnA
   try inFolder { folder in
     let named = "\(folder)/named"
     let closing =
-      findingTheFileOfItsErrors + #"""
-        open(F, ">$ARGV[0]"); print F $folder; close F;
+      writingThePathOfItsFolder + #"""
         mkdir "$folder/in" or die "$!";
         open(F, ">$folder/in/file") or die "$!"; close F;
         chmod 0500, "$folder/in" or die "$!";
@@ -483,6 +496,40 @@ func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommands(isAnA
     try run(["sh", "-c", giveTheRight], output: nowhere, errors: .ofThisProcess)
     try run(["sh", "-c", remove], output: nowhere, errors: .ofThisProcess)
     #expect(!FileManager.default.fileExists(atPath: itsFolder))
+  }
+}
+
+/// The refusal of the signal has no end, as others have, and is told before that of the folder all the same. The program
+/// sends the signal to the process that waits for it, once its folder cannot be emptied.
+@Test(.enabled(if: isNotRoot, "root may remove what is in every folder"))
+func aSignalIsToldAlsoWhereTheFolderOfAnAttemptCannotBeRemoved() throws {
+  try inFolder { folder in
+    let named = "\(folder)/named"
+    let closing =
+      writingThePathOfItsFolder + #"""
+        mkdir "$folder/in" or die "$!";
+        open(F, ">$folder/in/file") or die "$!"; close F;
+        chmod 0500, "$folder/in" or die "$!";
+        kill "INT", getppid();
+        sleep 300;
+        """#
+    let (end, text) = try attempt(
+      [
+        try besideTheTests("signalled-program"), "attempts-one-that-sends-the-signal", named,
+        closing,
+      ], stoppingAfter: 2 * secondsThatOnlyAFaultTakes)
+    let left = asTheLibraryWritesIt(try String(contentsOfFile: named, encoding: .utf8))
+    defer {
+      unsafe chmod("\(left)/in", 0o700)
+      try? FileManager.default.removeItem(atPath: left)
+    }
+    #expect(end == .exited(128 + SIGINT))
+    // what Foundation names of what is deep in the folder is compared where that is the only refusal
+    let deepIn = text.firstMatch(of: /Permission denied( \(.+?\))?:/)?.output.1 ?? ""
+    #expect(
+      text.hasSuffix(
+        "\nrefused: ended by signal 2; and \(cannotBeRemoved(left, "Permission denied\(deepIn)"))\ncleaned up"
+      ), "\(text)")
   }
 }
 
@@ -658,8 +705,7 @@ private func refusalOfWhatCannotBeReadBack(
   try inFolder { folder in
     let named = "\(folder)/named"
     let script =
-      findingTheFileOfItsErrors + #"""
-        open(F, ">$ARGV[0]"); print F $folder; close F;
+      writingThePathOfItsFolder + #"""
         print STDERR "printed\n";
 
         """# + "\(hiding) or die \"$!\"; exit 3;"
@@ -670,15 +716,12 @@ private func refusalOfWhatCannotBeReadBack(
     } catch let error as Refused { refused = error }
     let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
     let name = isAnAttempt ? "output" : "errors"
-    // as the library writes it, where macOS gives the program the same with the links in it followed
-    let left = FileManager.default.temporaryDirectory.appending(
-      path: URL(fileURLWithPath: itsFolder).lastPathComponent
-    ).path
+    let left = asTheLibraryWritesIt(itsFolder)
     let wanted =
       "\(Running.firstWords(of: words)) ended with exit status 3, but what it printed cannot be read from "
       + "\(left)/\(name): \(systemsWords): it is a file that this library makes in the temporary folder: "
       + lookAtTheTemporaryFolder(quoted(FileManager.default.temporaryDirectory.path))
-      + ". The folder \(left) is left as it is: \(whatIsLeft(in: left))"
+      + ". The folder \(left) is not removed: \(whatIsLeft(in: left))"
     return (refused, wanted, itsFolder, "\(itsFolder)/\(name)")
   }
 }
@@ -724,20 +767,21 @@ func whatCannotBeReadBackWithNoFileLeftToOpenIsRefusedWithWhatFreesOneAndIsLeft(
     let (_, text) = try attempt(
       [
         try besideTheTests("signalled-program"), "reads-back-with-no-file-left-to-open",
-        "\(folder)/file", call, status,
+        "\(folder)/file", call, status, writingThePathOfItsFolder,
       ], stoppingAfter: 2 * secondsThatOnlyAFaultTakes)
-    let words = try #require(text.firstMatch(of: /its words are (.+)\n/)?.output.1, "\(text)")
-    let left = String(
-      try #require(
-        text.firstMatch(of: /cannot be read from (\/.+)\/(?:output|errors):/)?.output.1, "\(text)"))
+    let left = asTheLibraryWritesIt(
+      try String(contentsOfFile: "\(folder)/file.folder", encoding: .utf8))
+    defer { try? FileManager.default.removeItem(atPath: left) }
+    // the script among them is of many lines
+    let words = try #require(
+      text.firstMatch(of: /its words are ((?s:.+?))\nrefused:/)?.output.1, "\(text)")
     #expect(
       text
         == "its words are \(words)\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
         + "from \(left)/\(file): Too many open files: no file is left to open. Close files that this process holds open, or "
-        + "raise its limit of open files (ulimit -n), before the next call. The folder \(left) is left as it is: "
+        + "raise its limit of open files (ulimit -n), before the next call. The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")
     #expect(try String(contentsOfFile: "\(left)/\(file)", encoding: .utf8) == "printed\n")
-    try FileManager.default.removeItem(atPath: left)
   }
 }
 

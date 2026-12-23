@@ -22,7 +22,9 @@ import SignalsAtTheStart
 /// `lets-go-of-one-that-leaves-what-nobody-waits-for` is what the program does first in perl, as setpgrp(0, 0), or
 /// empty. That of `ends-one-with-no-file-left-to-open` and
 /// of `reads-back-with-no-file-left-to-open` is the call that the place makes, as the `switch` of each names it; the fourth of
-/// that one is the exit status of its program. The third of
+/// that one is the exit status of its program, and the fifth a script in perl by which that writes the path of the folder it
+/// prints into, to the second word with `.folder` after it. The third of `attempts-one-that-sends-the-signal` is the script
+/// in perl of its program, which is given the second. The third of
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
@@ -439,10 +441,14 @@ func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
 /// By the call of the third word, of a program that ends with the status of the fourth. No file is left only once the program
 /// runs, as a start on macOS may open the program's files beside those that this process holds.
 func readBackWithNoFileLeftToOpen() throws {
+  guard let writingThePathOfItsFolder = words.dropFirst(4).first else {
+    throw Refused("\(place) takes a fifth word")
+  }
   let itsWords = [
     "sh", "-c",
-    #"echo printed >&2; : > "$1.ready"; i=0; while [ ! -e "$1.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; "#
-      + #"i=$((i + 1)); done; exit "$2""#, "sh", file, try fourthWord(),
+    #"perl -e "$3" "$1.folder" || exit 6; "#
+      + #"echo printed >&2; : > "$1.ready"; i=0; while [ ! -e "$1.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; "#
+      + #"i=$((i + 1)); done; exit "$2""#, "sh", file, try fourthWord(), writingThePathOfItsFolder,
   ]
   print("its words are \(Running.firstWords(of: itsWords))")
   let (isReadBack, filesMayBeOpened) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
@@ -534,6 +540,12 @@ func work() throws {
     try run(
       ["sh", "-c", "kill -INT $PPID; exec sleep 300"], output: .ofThisProcess,
       errors: .ofThisProcess)
+  case "attempts-one-that-sends-the-signal":
+    try refuseWhereSIGINTIsNotTaken()
+    guard let script = words.dropFirst(2).first else {
+      throw Refused("\(place) takes a third word")
+    }
+    print("it gave \(try attempt(["perl", "-e", script, file]))")
   case "before-a-wait":
     let program = try Running(
       ["sh", "-c", trapping, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,

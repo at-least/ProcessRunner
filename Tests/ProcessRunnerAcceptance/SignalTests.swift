@@ -664,7 +664,8 @@ private let placesThatNeedASignal:
   [(place: String, second: String?, signal: String, said: String)] =
     [
       "let-go-after-the-signal", "let-go-in-the-cleanup", "refused-as-the-signal-comes", "group",
-      "in-a-wait", "in-the-wait-of-run", "with-no-report", "other-group", "twice",
+      "in-a-wait", "in-the-wait-of-run", "attempts-one-that-sends-the-signal", "with-no-report",
+      "other-group", "twice",
       "as-one-let-go-of-ends", "as-one-past-its-time-ends", "as-one-ends-after-what-it-started",
       "cleanup-as-the-signal-comes", "during-a-start-of-the-cleanup",
       "one-of-each-kind-runs-as-the-signal-comes",

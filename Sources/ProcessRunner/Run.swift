@@ -173,7 +173,7 @@ private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
   let made = Result { try work(folder) }
   if case .failure(let error as NotReadBack) = made {
     throw Refused(
-      "\(error.description). The folder \(folder) is left as it is: \(readingAndRemoving(folder))",
+      "\(error.description). The folder \(folder) is not removed: \(readingAndRemoving(folder))",
       end: error.end)
   }
   do {
