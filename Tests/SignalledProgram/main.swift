@@ -567,6 +567,7 @@ func nameAPathReadInThisFolder() throws {
     let program = try Running(ending, input: "input", output: nowhere, errors: nowhere)
     print("it ended with \(try program.wait())")
   case "output": try run(ending, output: .file("output"), errors: nowhere)
+  case "output-by-a-link-to-nothing": try run(ending, output: .file("dangling"), errors: nowhere)
   case "output-that-is-a-folder": try run(ending, output: .file("folder"), errors: nowhere)
   case "output-in-a-closed-folder": try run(ending, output: .file("closed/output"), errors: nowhere)
   case "closed-folder": try run(ending, in: "closed", output: nowhere, errors: nowhere)

@@ -548,6 +548,25 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
   }
 }
 
+/// By two links, the first of which names the second.
+@Test(.enabled(if: isNotRoot, "root may read every folder"))
+func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeRead() throws {
+  try inFolder { folder in
+    let above = "\(folder)/above"
+    defer { unsafe chmod(above, 0o700) }
+    let (_, text) = try attempt(
+      [
+        "sh", "-c",
+        #"mkdir -p "$1/own" && cd "$1/own" && pwd -P && ln -s second dangling && ln -s none/deeper/output second && "#
+          + #"chmod 0 "$1" && shift && exec "$@""#,
+        "sh", above, try besideTheTests("signalled-program"),
+        "names-a-path-that-is-read-in-the-folder-it-runs-in", "output-by-a-link-to-nothing",
+      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+    let its = String(text.prefix { $0 != "\n" })
+    #expect(text.contains(", as by mkdir -p \(its)/none/deeper, or give another"), "\(text)")
+  }
+}
+
 /// By an entry of the PATH, by an empty one and by its own path.
 @Test func aProgramOfThisProcesssFolderIsNamedByItsPathFromTheRoot() throws {
   try inFolder { folder in

@@ -201,24 +201,28 @@ func lookAtTheTemporaryFolder() -> String {
 }
 
 /// The path from the root, with what a link in it names in its place where that is not there: mkdir makes nothing by such a
-/// link.
+/// link. Each is looked at by the path as this process reads it.
 private func withWhatItsLinksName(_ path: String) -> String {
-  var path = fromTheRoot(path)
+  var path = path
   // the system follows no more
   for _ in 0..<40 {
+    let root = path.hasPrefix("/") ? "/" : ""
     let parts = path.split(separator: "/")
     let toNothing = parts.indices.lazy.compactMap { last -> String? in
-      let link = "/" + parts[...last].joined(separator: "/")
+      let link = root + parts[...last].joined(separator: "/")
       guard fileStatus(link) == nil,
         let named = try? FileManager.default.destinationOfSymbolicLink(atPath: link)
       else { return nil }
-      return ([fromTheRoot(named, in: link.folder)] + parts[(last + 1)...].map(String.init))
+      let itsFolder = root + parts[..<last].joined(separator: "/")
+      return
+        ([asReadHere(named, in: itsFolder.isEmpty ? nil : itsFolder)]
+        + parts[(last + 1)...].map(String.init))
         .joined(separator: "/")
     }
     guard let followed = toNothing.first else { break }
     path = followed
   }
-  return path
+  return fromTheRoot(path)
 }
 
 extension String {
