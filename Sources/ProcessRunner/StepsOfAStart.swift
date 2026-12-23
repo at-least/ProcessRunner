@@ -125,7 +125,9 @@ enum CauseOfARefusedStart {
   /// EPERM, and look the same afterwards. It is the first such file: one behind it that may not be emptied is not told of where
   /// something has written to this one since. A file that may not be emptied and holds nothing is not seen.
   case emptyingItOrTheProgram(FileOfAStart)
-  /// Each step can be done, so that it is the program or what the system runs it by.
+  /// No step was refused as the start was, so that it is most likely the program or what the system runs it by. With EPERM the
+  /// look may have stopped before a file that is not there, and says nothing of that one then, nor of whether the file before
+  /// it may be emptied.
   case theProgram
 }
 
@@ -150,8 +152,8 @@ func causeOfAStartRefused(with error: Int32, of steps: [StepOfAStart]) -> CauseO
   }
   var done: [StepOfAStart] = []
   var notEmptied: FileOfAStart?
-  // whether a file that is written to was opened, at which the start may have been refused, as at one that may not be emptied:
-  // the look empties none, and so is not refused there
+  // whether a regular file that is written to was opened, at which the start may have been refused, as at one that may not be
+  // emptied: the look empties none, and so is not refused there. A device, as /dev/null or a terminal, has nothing to empty
   var mayHaveStopped = false
   for step in steps {
     // the start may not have come to this one, and the look would make it
@@ -160,7 +162,8 @@ func causeOfAStartRefused(with error: Int32, of steps: [StepOfAStart]) -> CauseO
     case error: return .step(step)
     case errorOfThePath:
       done.append(step)
-      if error == EPERM, case .opens(let file) = step, file.use != .input {
+      if error == EPERM, case .opens(let file) = step, file.use != .input, isRegularFile(file.path)
+      {
         mayHaveStopped = true
         if notEmptied == nil, file.holdsSomethingThoughItWasToBeEmptied { notEmptied = file }
       }

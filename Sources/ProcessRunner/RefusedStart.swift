@@ -49,7 +49,9 @@ struct RefusedStart {
     }
   }
 
-  /// For a program that was found and may be run, given files that could be opened.
+  /// For a program that was found and may be run, where the look for the cause was refused at no file as the start was. It may
+  /// have stopped before one that is not there: what is said where the cause is not known names each file of the caller's
+  /// that is written to.
   private func causeAndMendInTheProgram() -> String {
     let path = fromTheRoot(program, in: folder)
     // from the root, as who runs a command is in another folder than the program starts in, or than this process is in.

@@ -438,6 +438,24 @@ func aVariableWhoseNameHoldsAnEqualsSignIsRefusedWithAMendThatLosesNoPartOfItsVa
 
 // MARK: a refused start and its files
 
+#if canImport(Darwin)
+  /// The system makes no file in a folder with that flag, which its owner may set, and says EPERM. The output is a device, which
+  /// a start always comes past.
+  @Test func anErrorsFileThatMayNotBeMadeIsNamedWhereTheOutputIsADevice() throws {
+    try inFolder { folder in
+      let errors = "\(folder)/errors"
+      try run(["chflags", "uchg", folder], output: nowhere, errors: .ofThisProcess)
+      let refused = refusal { try run(["true"], output: nowhere, errors: .file(errors)) }
+      try run(["chflags", "nouchg", folder], output: nowhere, errors: .ofThisProcess)
+      #expect(
+        refused
+          == "cannot start true or open \(errors): Operation not permitted: it is the file of its errors that cannot be "
+          + "opened: what mends it is not known here: look at it with ls -ld \(quoted(errors)), or give another file in errors:"
+      )
+    }
+  }
+#endif
+
 /// As the words at `Running.init` say. The first is refused by this library, and each other by the system: at the program, at
 /// the folder, and at the errors and the input, which it opens last and first.
 @Test

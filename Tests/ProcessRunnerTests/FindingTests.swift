@@ -107,6 +107,17 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
   #expect(!FileManager.default.fileExists(atPath: errors))
 }
 
+/// A device has nothing to empty, so the start came to the errors file, and the look does too. That one can be made here, which
+/// shows that the look was there: one that cannot be, for EPERM, takes root on Linux.
+@Test func aLookAfterAStartRefusedWithEPERMComesToTheErrorsFileWhereTheOutputIsADevice() throws {
+  let errors = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)"
+  ).path
+  defer { try? FileManager.default.removeItem(atPath: errors) }
+  _ = refusalWithEPERM(output: .file("/dev/null"), errors: .file(errors))
+  #expect(FileManager.default.fileExists(atPath: errors))
+}
+
 /// The program has another file by that name than this process, whose own output holds text. In a process of its own, as it
 /// changes that.
 @Test func aFileNamedByItsDescriptorIsNotTakenForOneThatWasNotEmptied() async {
