@@ -19,6 +19,18 @@ enum StepOfAStart {
   }
 }
 
+/// The files that the steps open, each with the path by which this process finds the one that the program has. A path that names
+/// a descriptor, as /dev/stdin does, is opened in the program, which has there by then what the start opened before.
+func filesAsTheProgramHasThem(_ steps: [StepOfAStart]) -> [(file: FileOfAStart, path: String)] {
+  var opened: [Int32: String] = [:]
+  return steps.compactMap { step in
+    guard case .opens(let file) = step else { return nil }
+    let path = file.path.descriptorItNames.flatMap { opened[$0] } ?? file.path
+    opened[file.use.descriptor] = path
+    return (file, path)
+  }
+}
+
 /// A file that a program is given as it is started.
 struct FileOfAStart {
   /// Each named as the argument of the start is.
@@ -49,7 +61,7 @@ struct FileOfAStart {
   /// After a refused start: whether it is a file that the start was to empty and that holds something. A path that names a
   /// descriptor is of another file in the program than in this process, which finds nothing out about that one.
   fileprivate var holdsSomethingThoughItWasToBeEmptied: Bool {
-    guard use != .input, descriptorItNames == nil, let status = fileStatus(path) else {
+    guard use != .input, path.descriptorItNames == nil, let status = fileStatus(path) else {
       return false
     }
     return status.st_mode & S_IFMT == S_IFREG && status.st_size > 0

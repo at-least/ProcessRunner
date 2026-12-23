@@ -123,6 +123,27 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
   }
 }
 
+/// That name is of the program's output as its errors are opened, and of the program itself in this process, whose output that
+/// is here. In a process of its own, as it changes its output.
+@Test func errorsThatNameTheOutputAreNotTakenForTheProgramThatTheOutputOfThisProcessIs() async {
+  await #expect(processExitsWith: .success) {
+    try inFolder { folder in
+      let (tool, output) = ("\(folder)/tool", "\(folder)/output")
+      let text = "#!/bin/sh\necho ran\necho err >&2\n"
+      try makeFileThatRuns(tool, holding: text)
+      let (own, itself) = (dup(1), unsafe open(tool, O_RDONLY))
+      dup2(itself, 1)
+      let refused = refusal {
+        try run([tool], output: .file(output), errors: .file("/dev/stdout"))
+      }
+      dup2(own, 1)
+      #expect(refused == nil)
+      #expect(try String(contentsOfFile: output, encoding: .utf8) == "ran\nerr\n")
+      #expect(try String(contentsOfFile: tool, encoding: .utf8) == text)
+    }
+  }
+}
+
 /// A device holds nothing to be emptied. Each open of the second makes a terminal, of which it is one end.
 @Test(arguments: ["/dev/null", "/dev/ptmx"])
 func aProgramReadsAndWritesTheOneFileWhereThatIsADevice(device: String) throws {

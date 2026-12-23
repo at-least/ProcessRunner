@@ -45,13 +45,17 @@ private func whereItsWordsAre(
   after end: End, output: OutputDestination, errors: OutputDestination
 ) -> String {
   if case .stopped = end { return "" }
-  guard case .file(let errors) = errors else { return "" }
+  let files = filesAsTheProgramHasThem(
+    StepOfAStart.all(input: "/dev/null", output: output, errors: errors, folder: nil))
+  guard let errors = files.first(where: { $0.file.use == .errors })?.path else { return "" }
   // a pipe's and a terminal's size say nothing of what was written there
   let status = fileStatus(errors)
   let isEmpty = status.map { $0.st_mode & S_IFMT == S_IFREG && $0.st_size == 0 } ?? false
   let isNowhere = isOneFile(errors, "/dev/null")
   let errorsFile = "\(fromTheRoot(errors))\(isEmpty ? ", which holds nothing" : "")"
-  guard case .file(let output) = output else { return "; its errors went to \(errorsFile)" }
+  guard let output = files.first(where: { $0.file.use == .output })?.path else {
+    return "; its errors went to \(errorsFile)"
+  }
   if isOneFile(output, errors) { return "; its output and its errors went to \(errorsFile)" }
   let andItsOutput = isEmpty || isNowhere ? ", and its output to \(fromTheRoot(output))" : ""
   return "; its errors went to \(errorsFile)\(andItsOutput)"

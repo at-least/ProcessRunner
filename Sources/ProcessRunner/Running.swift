@@ -268,8 +268,8 @@ public struct Running: ~Copyable, Sendable {
         "cannot start \(Self.firstWords(of: words)): this process \(howTheEndsOfProgramsAreLost), and the system "
           + "keeps the end of no program for it then: \(havingTheEndsOfProgramsKept)")
     }
-    for case .opens(let file) in steps
-    where file.use != .input && isOneFile(file.path, asReadHere(program, in: folder)) {
+    for (file, path) in filesAsTheProgramHasThem(steps)
+    where file.use != .input && isOneFile(path, asReadHere(program, in: folder)) {
       let use = file.use.rawValue
       throw Refused(
         "cannot start \(Self.firstWords(of: words))\(folder.map { " in \($0)" } ?? ""): its \(use) "
@@ -855,7 +855,7 @@ private func found(_ program: String, on path: String, startingIn folder: String
   for file in candidates(program, on: path) {
     let here = asReadHere(file, in: folder)
     // a folder of the program's name is passed over, as the system passes over it
-    if fileStatus(here).map({ $0.st_mode & S_IFMT }) == S_IFREG,
+    if isRegularFile(here),
       FileManager.default.isExecutableFile(atPath: here)
     {
       return file

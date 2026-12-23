@@ -7,27 +7,21 @@ import Foundation
 func refuseToEmptyTheInput(
   _ input: String, before words: [String], in folder: String?, steps: [StepOfAStart]
 ) throws(Refused) {
-  guard fileStatus(input).map({ $0.st_mode & S_IFMT }) == S_IFREG else { return }
-  let files = steps.compactMap { step in if case .opens(let file) = step { file } else { nil } }
-  var written: [FileOfAStart] = []
-  // what the program has as each descriptor by then: a path that names one, as /dev/stdin does, is opened in the program,
-  // where it is another file than in this process
-  var opened: [Int32: String] = [:]
-  for file in files {
-    let path = file.descriptorItNames.flatMap { opened[$0] } ?? file.path
-    opened[file.use.descriptor] = path
-    if file.use != .input, isOneFile(path, input) { written.append(file) }
-  }
+  guard isRegularFile(input) else { return }
+  let files = filesAsTheProgramHasThem(steps)
+  let written = files.filter { $0.file.use != .input && isOneFile($0.path, input) }.map(\.file)
   if written.isEmpty { return }
   let its = written.map {
     "its \($0.use.rawValue)\($0.path.bytesAre(input) ? "" : " (\($0.path))")"
   }
   // the name of a descriptor is a link of the system's, and no file is to be put in the place of that
-  let byItsPath = files.first { $0.use != .errors && $0.descriptorItNames == nil }?.path
-  let descriptor = files.first { $0.use == .input }?.descriptorItNames ?? 0
   let place =
-    byItsPath
-    ?? "the file which this process has as its \(descriptor == 0 ? "standard input" : "descriptor \(descriptor)")"
+    switch input.descriptorItNames {
+    case nil: input
+    case let own?:
+      files.first { $0.file.use == .output && $0.file.path.descriptorItNames == nil }?.path
+        ?? "the file which this process has as its \(own == 0 ? "standard input" : "descriptor \(own)")"
+    }
   // what a program had printed as it failed is not to stand in the place of what it reads, nor are its errors
   let onceDone = "in the place of \(place) once the program has ended with exit status 0"
   let mend =

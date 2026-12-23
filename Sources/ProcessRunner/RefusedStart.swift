@@ -153,7 +153,7 @@ extension FileOfAStart {
     #if os(Linux)
       // the program has no descriptor from 3 up as its files are opened, and the one that a file is to be is closed just
       // before that
-      if error == ENOENT, let named = descriptorItNames {
+      if error == ENOENT, let named = path.descriptorItNames {
         let mend =
           use != .input && named == use.descriptor
           ? "write \(use.rawValue): .ofThisProcess for this process's own"
@@ -191,15 +191,17 @@ extension FileOfAStart {
         + whereTheCommandsAreRun(fromRoot)
     }
   }
+}
 
+extension String {
   /// That of who opens the path, as /dev/stdout names one. Nil where the path names none.
   var descriptorItNames: Int32? {
     let byName = [("/dev/stdin", Int32(0)), ("/dev/stdout", 1), ("/dev/stderr", 2)]
-      .first { path.bytesAre($0.0) }
-    let byNumber = ["/dev/fd/", "/proc/self/fd/"].first { path.bytesBegin(with: $0) }
+      .first { bytesAre($0.0) }
+    let byNumber = ["/dev/fd/", "/proc/self/fd/"].first { bytesBegin(with: $0) }
     return byName?.1
       ?? byNumber.flatMap {
-        Int32(String(decoding: path.utf8.dropFirst($0.utf8.count), as: UTF8.self))
+        Int32(String(decoding: utf8.dropFirst($0.utf8.count), as: UTF8.self))
       }
   }
 }
@@ -271,10 +273,18 @@ extension String {
   }
 #endif
 
-/// Nil where the system gives none, as for one that is not there.
+/// Nil where the system gives none, as for one that is not there. Of a path that names a descriptor of this process it is that
+/// of the descriptor: by the name macOS gives the file's number with another device, so that it would be no file's.
 func fileStatus(_ path: String) -> stat? {
   var found = stat()
-  return unsafe stat(path, &found) == 0 ? found : nil
+  guard unsafe stat(path, &found) == 0 else { return nil }
+  guard let named = path.descriptorItNames else { return found }
+  return unsafe fstat(named, &found) == 0 ? found : nil
+}
+
+/// A link to one too. No folder, device, pipe or terminal is.
+func isRegularFile(_ path: String) -> Bool {
+  fileStatus(path).map { $0.st_mode & S_IFMT == S_IFREG } ?? false
 }
 
 /// By two paths, a link's too.

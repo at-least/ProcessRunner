@@ -945,6 +945,11 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
       refused("exit 3", .file(output), nowhere)
         == "sh -c exit 3 ended with exit status 3; its errors went to /dev/null, and its output to \(output)"
     )
+    // that name is of the program's output there, and of this process's here
+    #expect(
+      refused("exit 3", .file(output), .file("/dev/stdout"))
+        == "sh -c exit 3 ended with exit status 3; its output and its errors went to \(output), which holds nothing"
+    )
     // whether anything was written there is not to be seen
     let pipe = "\(folder)/pipe"
     try #require(unsafe mkfifo(pipe, 0o600) == 0)
