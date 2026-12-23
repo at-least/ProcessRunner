@@ -41,9 +41,9 @@ struct FileOfAStart {
   /// so a program's output and its errors can share a file.
   var flags: Int32 { use == .input ? O_RDONLY : O_WRONLY | O_CREAT | O_TRUNC | O_APPEND }
 
-  /// For the look for the cause of a refused start, which gives no program the file. It empties none: the start has done so,
-  /// and what the file holds by now another program has written since. And it waits for no pipe with a name, as who had its
-  /// other end may be gone by now.
+  /// For the look for the cause of a refused start, which gives no program the file. It empties none, as another program may
+  /// have written there since the start emptied it. And it waits for no pipe with a name, as who had its other end may be
+  /// gone by now.
   var flagsOfALook: Int32 { flags & ~O_TRUNC | O_NONBLOCK | O_NOCTTY }
 
   /// After a refused start: whether it is a file that the start was to empty and that holds something. A path that names a
