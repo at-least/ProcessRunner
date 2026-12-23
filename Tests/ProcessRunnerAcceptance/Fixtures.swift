@@ -27,6 +27,9 @@ func runningUntilThere(_ file: String, then ending: String) -> [String] {
   ]
 }
 
+/// The rights of files and folders hold for no root, as in a container.
+let isNotRoot = geteuid() != 0
+
 func inFolder<Made>(_ work: (String) throws -> Made) throws -> Made {
   let folder = FileManager.default.temporaryDirectory.appending(
     path: "process-runner-tests-\(UUID().uuidString)")

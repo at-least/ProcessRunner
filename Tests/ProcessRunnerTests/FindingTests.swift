@@ -3,30 +3,19 @@ import Testing
 
 @testable import ProcessRunner
 
-@Test func aProgramsCandidatesFollowThePATHAndAFolderNotFromTheRootIsReadInTheFolderItStartsIn() {
-  #expect(candidates("tool/x", on: "/two", in: nil, from: "/here") == ["/here/tool/x"])
-  #expect(candidates("./x", on: "/two", in: "sub", from: "/here") == ["/here/sub/./x"])
-  #expect(candidates("/a/x", on: "/two", in: "sub", from: "/here") == ["/a/x"])
-  #expect(
-    candidates("tool", on: "one:/two:", in: nil, from: "/here")
-      == ["/here/one/tool", "/two/tool", "/here/tool"])
-  #expect(
-    candidates("tool", on: "one:/two:", in: "sub", from: "/here")
-      == ["/here/sub/one/tool", "/two/tool", "/here/sub/tool"])
-  #expect(
-    candidates("tool", on: "one:/two:", in: "/there", from: "/here")
-      == ["/there/one/tool", "/two/tool", "/there/tool"])
+/// None is made a path from the root, as the folder that it is read in may have none.
+@Test func aProgramsCandidatesFollowThePATHAndEachIsAsTheSystemReadsItInTheFolderItStartsIn() {
+  #expect(candidates("tool/x", on: "/two") == ["tool/x"])
+  #expect(candidates("./x", on: "/two") == ["./x"])
+  #expect(candidates("/a/x", on: "/two") == ["/a/x"])
+  #expect(candidates("tool", on: "one:/two:") == ["one/tool", "/two/tool", "tool"])
 }
 
-/// Where this process's folder has no path, what is read in it is given as it was written, and never from /. An entry of the
-/// PATH is passed over there.
-@Test func inAFolderWithNoPathNoCandidateIsMadeFromTheRoot() {
-  #expect(candidates("./x", on: "/two", in: nil, from: "") == ["./x"])
-  #expect(candidates("./x", on: "/two", in: "sub", from: "") == ["sub/./x"])
-  #expect(candidates("tool", on: "one:/two:", in: nil, from: "") == ["/two/tool"])
-  #expect(candidates("tool", on: "one:/two:", in: "sub", from: "") == ["/two/tool"])
-  #expect(
-    candidates("tool", on: "one:", in: "/there", from: "") == ["/there/one/tool", "/there/tool"])
+@Test func whatAProgramReadsInTheFolderItStartsInIsLookedForInThatOne() {
+  #expect(asReadHere("one/tool", in: nil) == "one/tool")
+  #expect(asReadHere("one/tool", in: "sub") == "sub/one/tool")
+  #expect(asReadHere("one/tool", in: "/there") == "/there/one/tool")
+  #expect(asReadHere("/two/tool", in: "sub") == "/two/tool")
 }
 
 /// A turn that is over does not end the wait.

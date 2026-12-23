@@ -276,21 +276,23 @@ func quotedForAShell(_ path: String) -> String {
   return isPlain ? path : "'" + path.replacing("'", with: #"'\''"#) + "'"
 }
 
-/// A path that is not from the root is read in `folder`, and that one, or with none the path, in this process's. That one
-/// has no path where it was removed, and Foundation gives none where that is longer than some 1000 bytes, or where one above
-/// it may not be read: the path is given as it was written then, as the system reads it so, and / put before it would name
-/// another.
-func fromTheRoot(
-  _ path: String, in folder: String? = nil,
-  from here: String = FileManager.default.currentDirectoryPath
-) -> String {
-  if path.hasPrefix("/") { return path }
-  let start = folder.map { fromTheRoot($0, from: here) } ?? here
-  return start.isEmpty ? path : "\(start)/\(path)"
+/// The path by which this process reads, in its own folder, what a program that starts in `folder` reads by `path`.
+func asReadHere(_ path: String, in folder: String?) -> String {
+  guard let folder, !path.hasPrefix("/") else { return path }
+  return "\(folder)/\(path)"
 }
 
-/// What a refusal says of a path, or of an entry of the PATH, that `fromTheRoot` could give no path from the root. Nil for
-/// any other.
+/// That path for the words of a refusal, whose reader is in another folder. The files are looked at by `asReadHere`, as this
+/// path may name nothing where a folder above may not be read. Foundation gives no path of this process's folder where that
+/// was removed, and none where it is longer than some 1000 bytes: it stays as `asReadHere` gives it then, as / put before
+/// it would name another file.
+func fromTheRoot(_ path: String, in folder: String? = nil) -> String {
+  let path = asReadHere(path, in: folder)
+  let here = FileManager.default.currentDirectoryPath
+  return path.hasPrefix("/") || here.isEmpty ? path : "\(here)/\(path)"
+}
+
+/// What a refusal says of a path that `fromTheRoot` could give no path from the root. Nil for any other.
 func readInAFolderWithNoPath(_ fromTheRoot: String) -> String? {
   if fromTheRoot.hasPrefix("/") { return nil }
   return

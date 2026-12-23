@@ -547,6 +547,20 @@ func nameAPathReadInThisFolder() throws {
   case "empty-PATH":
     try run(ending, environment: .only(["PATH": ""]), output: nowhere, errors: nowhere)
   case "programOnPath": print("it is \(try programOnPath("sh", path: "bin"))")
+  // the system's own "true" prints nothing
+  case "program-of-the-PATH":
+    let itsPath = ProgramEnvironment.only(["PATH": "folder:/usr/bin:/bin"])
+    print("it says \(try answer(["true"], environment: itsPath))")
+  case "program-of-an-empty-entry":
+    let itsPath = ProgramEnvironment.only(["PATH": ":/usr/bin:/bin"])
+    print("it says \(try answer(["true"], environment: itsPath))")
+    print("and in folder \(try answer(["true"], in: "folder", environment: itsPath))")
+  case "programOnPath-that-is-there":
+    for path in ["folder:/usr/bin:/bin", ":/usr/bin:/bin"] {
+      print("it is \(try programOnPath("true", path: path))")
+    }
+    print("it is \(try programOnPath("folder/true"))")
+  case "program-that-is-a-link": print("it says \(try answer(["./link"]))")
   case "empty-input":
     _ = try Running(ending, input: "", output: nowhere, errors: nowhere)
   case "input":

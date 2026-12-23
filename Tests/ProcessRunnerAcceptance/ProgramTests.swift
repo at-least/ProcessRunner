@@ -119,8 +119,7 @@ private let isReadInAFolderWithNoPath =
 private let endingAtOnce = "cannot start sh -c exit 0"
 
 private func notOnThePath(_ path: String) -> String {
-  "no folder of the PATH holds sh (\(path)): install it, or add its folder to the PATH. An entry of that which is empty or "
-    + "not from the root was passed over: it \(isReadInAFolderWithNoPath)"
+  "no folder of the PATH holds sh (\(path)): install it, or add its folder to the PATH"
 }
 
 private func notOpened(_ use: String) -> String {
@@ -165,30 +164,50 @@ func aPathNotFromTheRootIsRefusedInARemovedFolderWithThatCauseAndNothingIsStarte
   }
 }
 
-/// The path of the folder this process runs in may be not to be had where one above it may not be read, though it is there: a
-/// start that names a path in it is not refused for that.
-@Test(arguments: ["input", "output", "folder"])
-func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeRead(use: String) throws {
+/// Run by sh in a folder, with the place of `signalled-program` and its words: it makes the programs that the place starts,
+/// each of which says which one it is.
+private let withProgramsOfItsOwn = """
+  mkdir folder && : > input && printf '#!/bin/sh\\necho the one here\\n' > true && chmod +x true && ln -s true link && \
+  printf '#!/bin/sh\\necho the one in folder\\n' > folder/true && chmod +x folder/true && \
+  printf '#!/bin/sh\\n' > tool && chmod +x tool && cp tool folder && exec "$@"
+  """
+
+private let startedByAPathNotFromTheRoot: [(use: String, said: String)] = [
+  ("program", ""), ("program-in-a-folder", ""),
+  ("program-that-is-a-link", "it says the one here\n"),
+  ("program-of-the-PATH", "it says the one in folder\n"),
+  ("program-of-an-empty-entry", "it says the one here\nand in folder the one in folder\n"),
+  ("input", "it ended with exit status 0\n"), ("output", ""), ("folder", ""),
+]
+
+/// The path from the root names nothing that this process finds where a folder above may not be read, though each file is
+/// there and the system reads it: a start that names one is not refused for that.
+@Test(
+  .enabled(if: isNotRoot, "root may read every folder"), arguments: startedByAPathNotFromTheRoot)
+func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeRead(
+  use: String, said: String
+) throws {
   try inFolder { folder in
     let above = "\(folder)/above"
+    defer { unsafe chmod(above, 0o700) }
     let (_, text) = try attempt(
       [
         "sh", "-c",
-        #"mkdir -p "$1/own/folder" && cd "$1/own" && : > input && chmod 0 "$1" && shift && exec "$@""#,
+        #"mkdir -p "$1/own" && cd "$1/own" && chmod 0 "$1" && shift && "# + withProgramsOfItsOwn,
         "sh", above, try besideTheTests("signalled-program"),
         "names-a-path-that-is-read-in-the-folder-it-runs-in", use,
       ], stoppingAfter: secondsThatOnlyAFaultTakes)
-    unsafe chmod(above, 0o700)
     // a shell may say before it that it cannot find where it is
-    #expect(text.hasSuffix("the work went on\ncleaned up"), "\(text)")
+    #expect(text.hasSuffix("\(said)the work went on\ncleaned up"), "\(text)")
   }
 }
 
 #if os(Linux)
   private let saidInAFolderWithNoPath: [(use: String, said: String)] = [
-    ("program", "the work went on"), ("program-in-a-folder", "the work went on"),
-    ("input", "it ended with exit status 0\nthe work went on"), ("output", "the work went on"),
-    ("folder", "the work went on"),
+    (
+      "programOnPath-that-is-there",
+      "it is folder/true\nit is ./true\nit is folder/true\nthe work went on"
+    ),
     (
       "empty-input",
       "refused: \(endingAtOnce) or open : No such file or directory: it is the file of its input that cannot be opened: the "
@@ -243,7 +262,9 @@ func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeRead(u
 
   /// A folder that is there, whose path is longer than Foundation gives one. On macOS, where the system takes no path of that
   /// length from anyone, it is not known what it gives.
-  @Test(arguments: saidInAFolderWithNoPath + (geteuid() == 0 ? [] : saidOfAClosedFolder))
+  @Test(
+    arguments: startedByAPathNotFromTheRoot.map { ($0.use, "\($0.said)the work went on") }
+      + saidInAFolderWithNoPath + (geteuid() == 0 ? [] : saidOfAClosedFolder))
   func aPathNotFromTheRootIsReadInAFolderThatIsThereAndWhosePathIsNotToBeHad(
     use: String, said: String
   ) throws {
@@ -254,8 +275,8 @@ func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeRead(u
         [
           "sh", "-c",
           #"cd "$1" && for i in 1 2 3 4 5 6; do mkdir "$2" && cd "$2" || exit 5; done; "#
-            + #"mkdir folder && mkdir -m 0 closed && printf '#!/bin/sh\n' > tool && chmod +x tool && cp tool folder && "#
-            + #"printf '#!/no-such-folder-of-the-tests/sh\n' > of-none && chmod +x of-none && : > input && shift 2 && exec "$@""#,
+            + #"mkdir -m 0 closed && printf '#!/no-such-folder-of-the-tests/sh\n' > of-none && chmod +x of-none && "#
+            + "shift 2 && " + withProgramsOfItsOwn,
           "sh", folder, deepName, try besideTheTests("signalled-program"),
           "names-a-path-that-is-read-in-the-folder-it-runs-in", use,
         ], stoppingAfter: secondsThatOnlyAFaultTakes)
@@ -526,6 +547,38 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
     }
   }
 }
+
+/// By an entry of the PATH, by an empty one and by its own path.
+@Test func aProgramOfThisProcesssFolderIsNamedByItsPathFromTheRoot() throws {
+  try inFolder { folder in
+    let (_, text) = try attempt(
+      [
+        "sh", "-c", #"cd "$1" && pwd -P && shift && "# + withProgramsOfItsOwn, "sh", folder,
+        try besideTheTests("signalled-program"),
+        "names-a-path-that-is-read-in-the-folder-it-runs-in", "programOnPath-that-is-there",
+      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+    let its = String(text.prefix { $0 != "\n" })
+    #expect(
+      text
+        == "\(its)\nit is \(its)/folder/true\nit is \(its)/true\nit is \(its)/folder/true\nthe work went on\ncleaned up"
+    )
+  }
+}
+
+#if os(Linux)
+  /// The system runs the file that such a link stands for, which has no path any more.
+  @Test func aProgramWhoseFileWasRemovedStartsByTheLinkThatAProcessOfItHasInProc() throws {
+    try inFolder { folder in
+      let itsFile = "\(folder)/sleep"
+      try run(["cp", try programOnPath("sleep"), itsFile], output: nowhere, errors: nowhere)
+      let program = try Running([itsFile, "300"], output: nowhere, errors: nowhere)
+      let pid = program.pid
+      try FileManager.default.removeItem(atPath: itsFile)
+      #expect(try attempt(["/proc/\(pid)/exe", "0"]).end == .exited(0))
+      #expect(try program.howItEnded() == nil)
+    }
+  }
+#endif
 
 @Test func aFolderOfTheProgramsNameOnThePathIsPassedOver() throws {
   try inFolder { folder in

@@ -233,7 +233,7 @@ public struct Running: ~Copyable, Sendable {
           + "keeps the end of no program for it then: \(havingTheEndsOfProgramsKept)")
     }
     for case .opens(let file) in steps
-    where file.use != .input && isOneFile(file.path, fromTheRoot(program, in: folder)) {
+    where file.use != .input && isOneFile(file.path, asReadHere(program, in: folder)) {
       let use = file.use.rawValue
       throw Refused(
         "cannot start \(Self.firstWords(of: words))\(folder.map { " in \($0)" } ?? ""): its \(use) "
@@ -801,49 +801,40 @@ private func scoredToDieFirst<Started>(_ start: () throws -> Started) rethrows -
   return try start()
 }
 
-func candidates(_ program: String, on path: String, in folder: String?, from here: String)
-  -> [String]
-{
-  if program.contains("/") { return [fromTheRoot(program, in: folder, from: here)] }
-  let start = folder.map { fromTheRoot($0, from: here) } ?? here
-  return path.split(separator: ":", omittingEmptySubsequences: false).compactMap { entry in
-    let place = entry.isEmpty ? start : fromTheRoot(String(entry), in: folder, from: here)
-    // one that is read in a folder with no path is passed over, and the refusal says so
-    return place.hasPrefix("/") ? "\(place)/\(program)" : nil
+/// Where a program of that name is looked for, in turn, each as the system reads it in the folder the program starts in: a
+/// path from the root in its place names nothing where that folder has none, or where one above it may not be read.
+func candidates(_ program: String, on path: String) -> [String] {
+  if program.contains("/") { return [program] }
+  return path.split(separator: ":", omittingEmptySubsequences: false).map { entry in
+    entry.isEmpty ? program : "\(entry)/\(program)"
   }
 }
 
 private func found(_ program: String, on path: String, startingIn folder: String?) throws -> String
 {
-  let files = candidates(
-    program, on: path, in: folder, from: FileManager.default.currentDirectoryPath)
-  for file in files {
+  for file in candidates(program, on: path) {
+    let here = asReadHere(file, in: folder)
     // a folder of the program's name is passed over, as the system passes over it
-    if fileStatus(file).map({ $0.st_mode & S_IFMT }) == S_IFREG,
-      FileManager.default.isExecutableFile(atPath: file)
+    if fileStatus(here).map({ $0.st_mode & S_IFMT }) == S_IFREG,
+      FileManager.default.isExecutableFile(atPath: here)
     {
-      // a path is given to the system as it is, which reads it in the folder the program starts in
-      return program.contains("/") ? program : file
+      return file
     }
   }
   if program.hasPrefix("/") {
     throw Refused("\(program) is no file that runs: give the path of one")
   }
   if program.contains("/") {
-    if let read = readInAFolderWithNoPath(files[0]) {
-      throw Refused("\(files[0]) is no file that runs: its path \(read)")
+    let file = fromTheRoot(program, in: folder)
+    if let read = readInAFolderWithNoPath(file) {
+      throw Refused("\(file) is no file that runs: its path \(read)")
     }
     throw Refused(
-      "\(files[0]), \(program) read in the folder it starts in, is no file that runs: give its path from that "
+      "\(file), \(program) read in the folder it starts in, is no file that runs: give its path from that "
         + "folder, or from the root")
   }
-  let passedOver =
-    readInAFolderWithNoPath(fromTheRoot("", in: folder)).flatMap { read in
-      path.split(separator: ":", omittingEmptySubsequences: false).allSatisfy { $0.hasPrefix("/") }
-        ? nil : ". An entry of that which is empty or not from the root was passed over: it \(read)"
-    } ?? ""
   throw Refused(
-    "no folder of the PATH holds \(program) (\(path)): install it, or add its folder to the PATH\(passedOver)",
+    "no folder of the PATH holds \(program) (\(path)): install it, or add its folder to the PATH",
     notOnThePath: Refused.NotOnThePath(program: program, path: path))
 }
 
@@ -851,8 +842,10 @@ private func found(_ program: String, on path: String, startingIn folder: String
 /// where the program is given this process's own variables: refused where this process has no PATH then. A nil `path` is
 /// none given: `path: variables["PATH"]` of variables that hold none looks on this process's PATH, where `Running` given
 /// `.only(variables)` is refused. An entry of the PATH that is not from the root is read in this process's folder, where
-/// `Running` reads it in the one `in:` names, and is passed over where that folder has no path, as where it was removed. A
-/// `program` with a "/" is looked for on no PATH, and needs none.
+/// `Running` reads it in the one `in:` names. A `program` with a "/" is looked for on no PATH, and needs none. The path given
+/// is one from the root, but where the system gives this process no path of its folder, as where that was removed: "bin/sh"
+/// then, or "./sh" for an empty entry, which this process reads in that folder, and `Running` in the one `in:` names. Where a
+/// folder above this process's may not be read, a path from the root through it starts nothing: give `Running` the name.
 public func programOnPath(_ program: String, path: String? = nil) throws -> String {
   // one named with a "/" is looked for on no PATH
   guard let path = program.contains("/") ? "" : path ?? environmentOfThisProcess["PATH"] else {
@@ -860,5 +853,7 @@ public func programOnPath(_ program: String, path: String? = nil) throws -> Stri
       "this process has no PATH to look for \(program) on: give one, as in path: \"/usr/local/bin:/usr/bin:/bin\""
     )
   }
-  return try found(program, on: path, startingIn: nil)
+  let file = fromTheRoot(try found(program, on: path, startingIn: nil))
+  // with no "/" it would be looked for on the PATH again
+  return file.contains("/") ? file : "./\(file)"
 }

@@ -55,9 +55,6 @@ private func asTheLibraryWritesIt(_ itsFolder: String) -> String {
   ).path
 }
 
-/// The rights of files and folders hold for no root, as in a container.
-private let isNotRoot = geteuid() != 0
-
 #if os(Linux)
   private let mayMakeASystemOfItsOwn =
     (try? attempt([
