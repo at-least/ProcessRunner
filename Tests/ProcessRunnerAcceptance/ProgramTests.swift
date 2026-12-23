@@ -1115,22 +1115,29 @@ private func aCallThatGivesTheEndOfAProgramLeavesRunningWhatThatStarted(
   }
 }
 
-/// The child leads a group of its own and ignores SIGTERM. What ends at the ask, the program itself or the process between
-/// it and the child, no longer links the child to the program.
+/// The words of a program that starts another in a group of its own, which ignores SIGTERM and writes its number to the file.
+/// At a SIGTERM the program itself ends, or, where it goes on, the process between the two, whose number is in the file
+/// beside, `.between`. Either way nothing links the one in the group of its own to the program after that.
+private func startingOneInAnotherGroup(goesOn: Bool, writingItsNumberTo file: String) -> [String] {
+  let child =
+    #"setpgrp(0, 0); $SIG{TERM} = "IGNORE"; open(F, ">$ARGV[0].part"); print F $$; close F; "#
+    + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
+  return goesOn
+    ? [
+      "sh", "-c",
+      #"trap : TERM; sh -c 'echo $$ > "$2.between"; perl -e "$1" "$2" & wait' sh "$1" "$2" & "#
+        + runningFor300Seconds, "sh", child, file,
+    ] : ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, file]
+}
+
+/// What ends at the ask, the program itself or the process between it and the child, no longer links the child to the
+/// program.
 @Test(arguments: [false, true])
 func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesOn: Bool) throws {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
-    let child =
-      #"setpgrp(0, 0); $SIG{TERM} = "IGNORE"; open(F, ">$ARGV[0].part"); print F $$; close F; "#
-      + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
     let running = try Running(
-      goesOn
-        ? [
-          "sh", "-c",
-          #"trap : TERM; sh -c 'echo $$ > "$2.between"; perl -e "$1" "$2" & wait' sh "$1" "$2" & "#
-            + runningFor300Seconds, "sh", child, pidFile,
-        ] : ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
+      startingOneInAnotherGroup(goesOn: goesOn, writingItsNumberTo: pidFile),
       output: nowhere, errors: nowhere, endingWithin: 1)
     try waitForFile(pidFile)
     let started = try processNamed(in: pidFile)
@@ -1145,6 +1152,23 @@ func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesO
       try #require(try isRunning(started))
       _ = consume running
     }
+    #expect(try hasEndedOrIsKilled(started))
+  }
+}
+
+/// The second is made once nothing links the child to the program, so that it finds none of what the first did.
+@Test func aSecondAskToEndKeepsWhatTheProgramHadStartedAtTheFirst() throws {
+  try inFolder { folder in
+    let pidFile = "\(folder)/pid"
+    let running = try Running(
+      startingOneInAnotherGroup(goesOn: true, writingItsNumberTo: pidFile),
+      output: nowhere, errors: nowhere, endingWithin: 1)
+    try waitForFile(pidFile)
+    let started = try processNamed(in: pidFile)
+    running.askToEnd()
+    #expect(try hasEndedOnceThere(processNamed(in: "\(pidFile).between")))
+    running.askToEnd()
+    _ = consume running
     #expect(try hasEndedOrIsKilled(started))
   }
 }
@@ -1304,5 +1328,24 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
     try waitForFile("\(file).ready")
     running.killAlone()
     #expect(try String(contentsOfFile: file, encoding: .utf8) == "rest\n")
+  }
+}
+
+/// What is linked to it as it is killed, and what was only as `askToEnd()` asked it.
+@Test(arguments: [false, true])
+func aProgramKilledAloneTakesWhatItStartedInAnotherGroupWithIt(isLinkedByAnAskAlone: Bool) throws {
+  try inFolder { folder in
+    let pidFile = "\(folder)/pid"
+    let running = try Running(
+      startingOneInAnotherGroup(goesOn: true, writingItsNumberTo: pidFile),
+      output: nowhere, errors: nowhere, endingWithin: 1)
+    try waitForFile(pidFile)
+    let started = try processNamed(in: pidFile)
+    if isLinkedByAnAskAlone {
+      running.askToEnd()
+      #expect(try hasEndedOnceThere(processNamed(in: "\(pidFile).between")))
+    }
+    running.killAlone()
+    #expect(try hasEndedOrIsKilled(started))
   }
 }
