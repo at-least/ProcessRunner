@@ -25,15 +25,16 @@ public enum OutputDestination: Equatable, Sendable {
   case file(String)
 }
 
-/// A program under way. It is waited for by `wait` or `waitWithNoBound`, which consume it. One let go of is ended
-/// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, unless
-/// `askToEnd()` or, where it is the work's, a signal to this process had asked it before, and is killed once its
-/// seconds are over. Then each group of what it started is asked and killed the same way. At the most, where each
-/// ignores SIGTERM, that takes some four times those seconds, and beside them as long as a start under way on another
-/// thread takes, which this waits for before it asks those other groups. On Linux, with no file left for this process
-/// to open, the processes cannot be read: what the program started in groups of their own is not known then and runs
-/// on, and neither this nor `askToEnd()` says so. Of one that ended by itself before it is let go of, `howItEnded()`
-/// says what is ended.
+/// A program under way. It is waited for by `wait` or `waitWithNoBound`, which consume it. A wait that gives `.exited`
+/// or `.signaled` ends nothing: what the program started runs on, in its group and in groups of their own. One let go
+/// of is ended first, with every process it started, and the thread waits for that: its group is asked to end by
+/// SIGTERM, unless `askToEnd()` or, where it is the work's, a signal to this process had asked it before, and is killed
+/// once its seconds are over. Then each group of what it started is asked and killed the same way. At the most, where
+/// each ignores SIGTERM, that takes some four times those seconds, and beside them as long as a start under way on
+/// another thread takes, which this waits for before it asks those other groups. On Linux, with no file left for this
+/// process to open, the processes cannot be read: what the program started in groups of their own is not known then and
+/// runs on, and neither this nor `askToEnd()` says so. Of one that ended by itself before it is let go of,
+/// `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
   /// Such a one is not asked to end for the first signal, whenever that comes, and the signal ends no wait for it.
@@ -248,7 +249,8 @@ public struct Running: ~Copyable, Sendable {
     self.isOfTheCleanup = isOfTheCleanup
   }
 
-  /// Waits for its end. One that runs past `seconds` is ended as one let go of is, and `.stopped` is its end.
+  /// Waits for its end, which leaves running what the program started. One that runs past `seconds` is ended as one let
+  /// go of is, with what it started, and `.stopped` is its end.
   ///
   /// A signal that asks this process to end ends no wait for a program of the cleanup's, as `AtASignal.runsAsCleanup`
   /// says. For one of the work's this throws once such a signal has come, but only after the program and what it
@@ -272,11 +274,11 @@ public struct Running: ~Copyable, Sendable {
   /// turn begins where one is over.
   static let secondsOfATurn = 1.0
 
-  /// Waits for its end however long it runs: for a server of the work's that is to run until a signal ends this
-  /// process, and for a program whose words this process was given, where a bound is for the one who gave them to set.
-  /// It is never stopped for its time, so `.stopped` is never its end. Throws as `wait(stoppingAfter:)` does. For a
-  /// program of the cleanup's it does not throw for a signal: one that hangs is then ended by a second SIGINT or
-  /// SIGTERM alone.
+  /// Waits for its end however long it runs, which leaves running what the program started: for a server of the work's
+  /// that is to run until a signal ends this process, and for a program whose words this process was given, where a
+  /// bound is for the one who gave them to set. It is never stopped for its time, so `.stopped` is never its end.
+  /// Throws as `wait(stoppingAfter:)` does. For a program of the cleanup's it does not throw for a signal: one that
+  /// hangs is then ended by a second SIGINT or SIGTERM alone.
   public consuming func waitWithNoBound() throws -> End {
     var program = self
     while true {
@@ -295,12 +297,12 @@ public struct Running: ~Copyable, Sendable {
     if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
   }
 
-  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. Whether it has ended by
-  /// now, and how, is asked of `howItEnded()`, which leaves the program to the caller. Throws as `wait(stoppingAfter:)`
-  /// does, with 0 seconds too. It throws for a signal only once the program and what it started have ended or are
-  /// killed, which may take as long as letting go of the program does: a caller whose thread may not be held so long
-  /// makes this call on another. Once the program has ended this also waits for a start under way on another thread,
-  /// which `howItEnded()` does not.
+  /// Its end, which leaves running what the program started, or the program itself where it still runs after `seconds`,
+  /// to wait for again. Whether it has ended by now, and how, is asked of `howItEnded()`, which leaves the program to
+  /// the caller. Throws as `wait(stoppingAfter:)` does, with 0 seconds too. It throws for a signal only once the
+  /// program and what it started have ended or are killed, which may take as long as letting go of the program does: a
+  /// caller whose thread may not be held so long makes this call on another. Once the program has ended this also waits
+  /// for a start under way on another thread, which `howItEnded()` does not.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let isOfTheCleanup = self.isOfTheCleanup
@@ -339,9 +341,12 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
-  /// How the program ended, and nil while it runs: `.stopped` is never its end. It waits for nothing, ends nothing and
-  /// takes nothing away: asked again it gives the same, and so does a wait after it. For a caller that looks at several
-  /// programs in turn, or whose thread may not be held.
+  /// How the program ended, and nil while it runs: `.stopped` is never its end. It ends nothing, so what the program
+  /// started runs on. To leave that running, give the program up by `wait(upTo: 0)` once this has given its end:
+  /// letting go of it ends what it left in its group, as said below.
+  ///
+  /// It waits for nothing and takes nothing away: asked again it gives the same, and so does a wait after it. For a
+  /// caller that looks at several programs in turn, or whose thread may not be held.
   ///
   /// Once a signal has asked this process to end it throws for a program of the work's as the waits do, also where the
   /// program has ended by itself, but it ends nothing, and holds no longer than until the programs were asked to end.
@@ -354,13 +359,11 @@ public struct Running: ~Copyable, Sendable {
   /// asked before, and kills it once the program's seconds are over, then asks and kills the same way each other group
   /// of what the process of that number started.
   ///
-  /// A wait that gives the end leaves what the program started running. Letting go of a program that has ended does
-  /// not: what it left in its group is asked to end, unless it was asked before, and killed once the program's seconds
-  /// are over. What it started in groups of their own is left all the same, as nothing names it as the program's by
-  /// then: only where the program still ran as `askToEnd()` asked it, or, one of the work's, as a signal to this
-  /// process came, is what it had started then ended too. A caller that has the end and is to leave what runs gives the
-  /// program up by `wait(upTo: 0)`, which leaves it, unless the program is the work's and such a signal has come by
-  /// then.
+  /// Where a program that has ended is let go of, what it left in its group is asked to end, unless it was asked
+  /// before, and killed once the program's seconds are over. What it started in groups of their own is left all the
+  /// same, as nothing names it as the program's by then: only where the program still ran as `askToEnd()` asked it, or,
+  /// one of the work's, as a signal to this process came, is what it had started then ended too. `wait(upTo: 0)` leaves
+  /// all of it, unless the program is the work's and such a signal has come by then.
   public borrowing func howItEnded() throws -> End? {
     let end = Result { try Self.howItEnded(pid) }
     // looked for after the program's end, which is the signal's then, as in `wait(upTo:)`

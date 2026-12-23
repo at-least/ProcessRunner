@@ -1,7 +1,8 @@
 # ProcessRunner
 
-Starts a program from Swift, waits for it up to a bound, or with none where you ask for that, and ends it with
-everything it started. For macOS 15 and Linux, with no dependency.
+Starts a program from Swift and waits for it up to a bound, or with none where you ask for that. A program past its
+bound is ended with everything it started; one that ends by itself leaves running what it started. For macOS 15 and
+Linux, with no dependency.
 
 ```swift
 import ProcessRunner
@@ -30,10 +31,12 @@ to the package's dependencies, the second to those of each target that uses it.
 
 A tool or a test that runs other programs has to end them too. Foundation's `Process` ends the one program it started,
 and leaves what that one started running: a test run past its time, a server a script put in the background, the process
-`swift test` keeps its tests in. Here a program is ended, past its time or once nothing holds it, with every process of
-its group and of the groups it started: asked first, and killed 10 seconds later. A program that cleans up when it is
-asked to end, as one that deletes what it made, or ends what it started and waits for that, is killed in the midst of it
-where that takes longer: give it its seconds at its start, by `Running`'s `endingWithin: 60`.
+`swift test` keeps its tests in. Here a program past its time, one that nothing holds any more and, at a signal to your
+process, one of the work's (see [Signals](#signals)) is ended with every process of its group and of the groups it
+started: asked first, and killed 10 seconds later. One that ends by itself leaves running what it started, a server that
+a script put in the background too, and so do `run`, `answer`, `attempt` and each wait as they give its end. A program
+that cleans up when it is asked to end, as one that deletes what it made, or ends what it started and waits for that, is
+killed in the midst of it where that takes longer: give it its seconds at its start, by `Running`'s `endingWithin: 60`.
 
 - `run` runs a program to its end, and throws unless that is exit status 0. Its call says where the program writes: with
   `output: .ofThisProcess, errors: .ofThisProcess` the program itself writes into your process's own output and errors,
