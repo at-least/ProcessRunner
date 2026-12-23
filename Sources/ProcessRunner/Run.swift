@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Runs a program to its end, as `Running` starts it and `wait` waits for it, with what it prints written where
 /// `output` and `errors` say; another end than exit status 0 is refused. What the program started runs on after that
@@ -81,10 +82,15 @@ private func trimmedText(ofFile path: String) throws -> String {
   return String(text)
 }
 
+/// Counts the folders of `inScratch`. With no file left for this process to open each `UUID()` is the same on Linux, and two
+/// programs would print into one folder.
+private let scratchFolders = Atomic<Int>(0)
+
 /// A folder for one program's output, deleted after.
 private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
+  let number = scratchFolders.wrappingAdd(1, ordering: .relaxed).newValue
   let folder = FileManager.default.temporaryDirectory.appending(
-    path: "process-runner-\(getpid())-\(UUID().uuidString)")
+    path: "process-runner-\(getpid())-\(number)-\(UUID().uuidString)")
   try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   let made = Result { try work(folder.path) }
   do {

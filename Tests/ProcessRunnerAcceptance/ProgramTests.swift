@@ -1452,6 +1452,20 @@ private let runningInAGroupOfItsOwn =
     )
   }
 
+  /// Each prints into a folder of its own, whose name is made with no file to open.
+  @Test func twoAttemptsBegunWithNoFileLeftToOpenGiveEachItsOwn() throws {
+    try inFolder { folder in
+      let (_, text) = try attempt(
+        [
+          try besideTheTests("signalled-program"), "attempts-two-at-once-with-no-file-left-to-open",
+          "\(folder)/file",
+        ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      #expect(
+        text.split(separator: "\n").sorted()
+          == ["cleaned up", "one printed one", "the work went on", "two printed two"], "\(text)")
+    }
+  }
+
   /// The first look is made and ends what the program started, which then ends by itself or is still there at the next.
   @Test func aLookAfterTheFirstThatCouldNotBeMadeIsSaidToo() throws {
     try inFolder { folder in

@@ -1127,6 +1127,31 @@ func work() throws {
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       try program.endAfterWhatItStarted()
+    case "attempts-two-at-once-with-no-file-left-to-open":
+      let script =
+        #"touch "$1.$2"; i=0; while [ ! -e "$1.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done; "#
+        + #"echo "$2""#
+      let haveEnded = DispatchSemaphore(value: 0)
+      let letFilesBeOpened = leaveNoFileToOpen()
+      for name in ["one", "two"] {
+        Thread {
+          do {
+            print("\(name) printed \(try attempt(["sh", "-c", script, "sh", file, name]).text)")
+          } catch {
+            print("\(name) was refused: \(error)")
+          }
+          haveEnded.signal()
+        }.start()
+      }
+      do {
+        defer { letFilesBeOpened() }
+        for name in ["one", "two"] {
+          let begun = "\(file).\(name)"
+          try waitForTheFile(begun) { FileManager.default.fileExists(atPath: begun) }
+        }
+      }
+      try letItEnd()
+      for _ in 1...2 { haveEnded.wait() }
     case "ends-one-that-had-ended-by-itself-with-no-file-left-to-open":
       let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
       while try program.howItEnded() == nil { usleep(10_000) }
