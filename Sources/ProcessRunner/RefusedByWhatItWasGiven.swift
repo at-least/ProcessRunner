@@ -67,11 +67,15 @@ func refuseWhatTheSystemReadsAsAnother(
     }
   }
   for (name, value) in variables {
-    let its = NameOfAVariable(name)
-    if let read = name.bytesBeforeANUL { throw its.refusalOfItsNUL(read: read, before: words) }
     // who started this process may have given it one of no name, and no start is refused for what its caller did not write
-    if name.isEmpty || its.behindTheEquals != nil, environmentOfThisProcess[name] != value {
-      throw its.refusalOfItsEquals(before: words)
+    if name.isEmpty || name.bytesHold("="), environmentOfThisProcess[name] != value {
+      throw refusalOfAName(name, givenWith: value, before: words)
+    }
+    if let read = name.bytesBeforeANUL {
+      throw refusalOfANUL(
+        in: "the name of its variable, \(counted(name)),",
+        read: read.isEmpty ? "no variable of it" : "\(counted(read)), and none of its value",
+        whole: "name", before: words)
     }
     if let read = value.bytesBeforeANUL {
       throw refusalOfANUL(
@@ -83,102 +87,45 @@ func refuseWhatTheSystemReadsAsAnother(
   }
 }
 
-/// `mend` is one of its own where the split is not all there is to do.
 private func refusalOfANUL(
-  in which: String, read: String, whole: String, before words: [String], mend: String? = nil
+  in which: String, read: String, whole: String, before words: [String]
 ) -> Refused {
   let start = Running.firstWords(
     of: words.map { word in
       let part = PartOfAText(of: word)
       return part.isAll ? part.shown : "\(part.shown) (\(bytes(of: word)))"
     })
-  let split =
-    "split the text at its NULs, as where they divide the paths that find -print0 writes, or give the \(whole) that was meant"
   return Refused(
     "cannot start \(start): \(which) holds a NUL, a byte of 0, at which the system ends what it reads, and it would have "
-      + "read \(read): \(mend ?? split)")
+      + "read \(read): split the text at its NULs, as where they divide the paths that find -print0 writes, or give the "
+      + "\(whole) that was meant")
 }
 
-/// The name that a variable is given by. What stands behind a "=" in it is counted in a refusal and not shown: such a name is
-/// most often a whole NAME=value, whose value may be a secret.
-private struct NameOfAVariable {
-  let whole: String
-  let upToTheEquals: String
-  /// Nil where the name holds no "=".
-  let behindTheEquals: String?
-
-  init(_ name: String) {
-    let parts = name.parts(betweenBytesOf: "=")
-    whole = name
-    upToTheEquals = parts[0]
-    behindTheEquals = parts.count > 1 ? parts.dropFirst().joined(separator: "=") : nil
-  }
-
-  private static let mendOfNone = "give the variable a name, or leave it out"
-
-  private func notShown(_ behind: String) -> String {
-    "\(bytes(of: behind)), not shown, as \(behind.utf8.count == 1 ? "it" : "they") may be a secret"
-  }
-
-  private var mendOfTheEquals: String {
-    "give \"\(PartOfAText(of: upToTheEquals).shown)\" as the name, and what stands behind the \"=\" as its value"
-  }
-
-  func refusalOfItsEquals(before words: [String]) -> Refused {
-    let start =
-      "cannot start \(Running.firstWords(of: words)): the name of a variable given in environment:"
-    let endsIt = "\"=\", at which the system ends a name"
-    guard let behind = behindTheEquals else {
-      return Refused(
-        "\(start) is empty, and the system would have read no variable of it: \(Self.mendOfNone)")
-    }
-    if upToTheEquals.isEmpty {
-      let more = behind.isEmpty ? "" : ". Behind that \"=\" stands more (\(notShown(behind)))"
-      return Refused(
-        "\(start) begins with \(endsIt), and it would have read no variable of it\(more): \(Self.mendOfNone)"
-      )
-    }
-    let shown = PartOfAText(of: upToTheEquals).shown
-    let read = "it would have read the variable \"\(shown)\", its value beginning with"
-    if behind.isEmpty {
-      return Refused(
-        "\(start) holds \(endsIt): \(read) \"=\": give \"\(shown)\" as the name")
-    }
+/// Of a name that is empty or holds a "=". Such a one is a whole NAME=value, or a line split at a later "=", which left the end
+/// of the value beside the name: neither part of the value is shown, as it may be a secret, and the mend loses none.
+private func refusalOfAName(_ name: String, givenWith value: String, before words: [String])
+  -> Refused
+{
+  let start =
+    "cannot start \(Running.firstWords(of: words)): the name of a variable given in environment:"
+  let giveItAName = "give the variable a name, or leave it out"
+  guard let equals = name.utf8.firstIndex(of: UInt8(ascii: "=")) else {
     return Refused(
-      "\(start) holds \(endsIt): \(read) what stands behind that \"=\" (\(notShown(behind))): \(mendOfTheEquals)"
-    )
+      "\(start) is empty, and the system would have read no variable of it: \(giveItAName)")
   }
-
-  /// `read` is what stands before the NUL.
-  func refusalOfItsNUL(read: String, before words: [String]) -> Refused {
-    let noneOfItsValue =
-      read.isEmpty ? "no variable of it" : "\(counted(read)), and none of its value"
-    guard let behind = behindTheEquals else {
-      return refusalOfANUL(
-        in: "the name of its variable, \(counted(whole)),", read: noneOfItsValue, whole: "name",
-        before: words)
-    }
-    let itIs = upToTheEquals.isEmpty ? "has nothing before" : "is \(counted(upToTheEquals)) up to"
-    let goesOn =
-      behind.isEmpty
-      ? ", with nothing behind that" : " and goes on behind that (\(notShown(behind)))"
-    let which = "the name of its variable, which \(itIs) its first \"=\"\(goesOn),"
-    if upToTheEquals.isEmpty {
-      return refusalOfANUL(
-        in: which, read: "no variable of it", whole: "name", before: words, mend: Self.mendOfNone)
-    }
-    // the NUL stands before the "=", which the system does not come to
-    guard let value = behind.bytesBeforeANUL, upToTheEquals.bytesBeforeANUL == nil else {
-      return refusalOfANUL(in: which, read: noneOfItsValue, whole: "name", before: words)
-    }
-    let itsValue =
-      value.isEmpty
-      ? "an empty value" : "\(beginning(value)) behind that \"=\" as its value"
-    return refusalOfANUL(
-      in: which, read: "the variable \(counted(upToTheEquals)), with \(itsValue)",
-      whole: "name", before: words,
-      mend: "\(mendOfTheEquals), and that split at its NULs or as it was meant")
-  }
+  let upToIt = String(decoding: name.utf8[..<equals], as: UTF8.self)
+  let behindIt = String(decoding: name.utf8[equals...].dropFirst(), as: UTF8.self)
+  let mend =
+    upToIt.isEmpty
+    ? giveItAName
+    : "give \"\(PartOfAText(of: upToIt).shown)\" as the name. Where a line was split at a later \"=\", split it at its first: the "
+      + "value is then what stands behind the first \"=\", one more \"=\" and the value given beside the name. Where a whole "
+      + "NAME=value was given as the name, and the value beside it is no part of that, the value is what stands behind the "
+      + "first \"=\""
+  return Refused(
+    "\(start) holds \"=\", at which the system ends a name: up to its first \"=\" it is \(counted(upToIt)), with "
+      + "\(bytes(of: behindIt)) behind that, and it was given with a value of \(bytes(of: value)). What stands behind the \"=\" "
+      + "and that value are not shown, as they may be secrets: \(mend)")
 }
 
 private func counted(_ text: String) -> String {

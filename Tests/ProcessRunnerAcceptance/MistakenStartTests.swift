@@ -229,113 +229,56 @@ func aPathThatHoldsANULIsRefusedAndTheOneBeforeItIsNeitherReadNorEmptied(use: St
 
 // MARK: the names of variables
 
-private let giveWhatStandsBehindTheEquals =
-  "as the name, and what stands behind the \"=\" as its value"
+/// With what is shown of the name up to its first "=", and how many bytes stand behind that and in the value beside it.
+private let namesThatHoldAnEqualsSign:
+  [(name: String, value: String, shown: String, behind: String, beside: String)] = [
+    ("API_KEY=s\u{e9}cret", "", "\"API_KEY\" (7 bytes)", "7 bytes", "0 bytes"),
+    // of the lines JAVA_OPTS=-Dx=1, API_KEY=abcd== and A==x, split at their last "="
+    ("JAVA_OPTS=-Dx", "1", "\"JAVA_OPTS\" (9 bytes)", "3 bytes", "1 byte"),
+    ("API_KEY=abcd=", "", "\"API_KEY\" (7 bytes)", "5 bytes", "0 bytes"),
+    ("A=", "x", "\"A\" (1 byte)", "0 bytes", "1 byte"),
+    // one character of Swift's with the mark behind it
+    ("A=\u{301}", "1", "\"A\" (1 byte)", "2 bytes", "1 byte"),
+    ("KEY=s\u{e9}cret\0rest", "a\0b", "\"KEY\" (3 bytes)", "12 bytes", "3 bytes"),
+    ("AB\0C=D", "1", "\"AB\\0C\" (4 bytes)", "1 byte", "1 byte"),
+    ("=B\0C", "1", "\"\" (0 bytes)", "3 bytes", "1 byte"),
+    ("=", "1", "\"\" (0 bytes)", "0 bytes", "1 byte"),
+  ]
 
-private let refusalsOfANameReadAsAnother: [(name: String, wanted: String)] = [
-  (
-    "API_KEY=sécret",
-    "holds \"=\", at which the system ends a name: it would have read the variable \"API_KEY\", its value beginning with what "
-      + "stands behind that \"=\" (7 bytes, not shown, as they may be a secret): give \"API_KEY\" "
-      + giveWhatStandsBehindTheEquals
-  ),
-  (
-    "A=\u{301}",
-    "holds \"=\", at which the system ends a name: it would have read the variable \"A\", its value beginning with what stands "
-      + "behind that \"=\" (2 bytes, not shown, as they may be a secret): give \"A\" \(giveWhatStandsBehindTheEquals)"
-  ),
-  (
-    "A=",
-    "holds \"=\", at which the system ends a name: it would have read the variable \"A\", its value beginning with "
-      + "\"=\": give \"A\" as the name"
-  ),
-  (
-    "=B",
-    "begins with \"=\", at which the system ends a name, and it would have read no variable of it. Behind that \"=\" stands more "
-      + "(1 byte, not shown, as it may be a secret): give the variable a name, or leave it out"
-  ),
-  (
-    "=",
-    "begins with \"=\", at which the system ends a name, and it would have read no variable of it: give the variable a name, "
-      + "or leave it out"
-  ),
-  (
-    "",
-    "is empty, and the system would have read no variable of it: give the variable a name, or leave it out"
-  ),
-]
+private let giveItAName = "give the variable a name, or leave it out"
 
-/// Such a name is most often a whole NAME=value, whose value may be a secret. The second "=" stands with a mark behind it,
-/// with which it is one character of Swift's.
-@Test(arguments: refusalsOfANameReadAsAnother)
-func aVariableWhoseNameTheSystemWouldReadAsAnotherIsRefusedAndWhatStandsBehindTheEqualsIsNotShown(
-  name: String, wanted: String
+/// Such a name is a whole NAME=value, or what stood before a later "=" of a line that was split there: the rest of the value
+/// is beside it then, and the mend is not to lose that. Neither part is shown, as the value may be a secret.
+@Test(arguments: namesThatHoldAnEqualsSign)
+func aVariableWhoseNameHoldsAnEqualsSignIsRefusedWithAMendThatLosesNoPartOfItsValue(
+  name: String, value: String, shown: String, behind: String, beside: String
 ) {
+  let mend =
+    name.utf8.first == UInt8(ascii: "=")
+    ? giveItAName
+    : "give \(shown.prefix { $0 != " " }) as the name. Where a line was split at a later \"=\", split it at its first: the value is "
+      + "then what stands behind the first \"=\", one more \"=\" and the value given beside the name. Where a whole NAME=value was "
+      + "given as the name, and the value beside it is no part of that, the value is what stands behind the first \"=\""
   for environment in [
-    ProgramEnvironment.ofThisProcess(adding: [name: "1"]),
-    .only([name: "1", "PATH": "/usr/bin:/bin"]),
+    ProgramEnvironment.ofThisProcess(adding: [name: value]),
+    .only([name: value, "PATH": "/usr/bin:/bin"]),
   ] {
     #expect(
       refusal { try run(["true"], environment: environment, output: nowhere, errors: nowhere) }
-        == "cannot start true: the name of a variable given in environment: \(wanted)")
+        == "cannot start true: the name of a variable given in environment: holds \"=\", at which the system ends a name: up to "
+        + "its first \"=\" it is \(shown), with \(behind) behind that, and it was given with a value of \(beside). What stands "
+        + "behind the \"=\" and that value are not shown, as they may be secrets: \(mend)")
   }
 }
 
-private let refusalsOfANULInANameWithAnEquals: [(name: String, wanted: String)] = [
-  (
-    "KEY=sécret\0rest",
-    "the name of its variable, which is \"KEY\" (3 bytes) up to its first \"=\" and goes on behind that (12 bytes, not shown, as "
-      + "they may be a secret), \(endsAtANUL)the variable \"KEY\" (3 bytes), with the first 7 bytes behind that \"=\" as its "
-      + "value: give \"KEY\" \(giveWhatStandsBehindTheEquals), and that split at its NULs or as it was meant"
-  ),
-  (
-    "=B\0C",
-    "the name of its variable, which has nothing before its first \"=\" and goes on behind that (3 bytes, not shown, as they "
-      + "may be a secret), \(endsAtANUL)no variable of it: give the variable a name, or leave it out"
-  ),
-  (
-    "AB\0C=D",
-    "the name of its variable, which is \"AB\\0C\" (4 bytes) up to its first \"=\" and goes on behind that (1 byte, not shown, as "
-      + "it may be a secret), \(endsAtANUL)\"AB\" (2 bytes), and none of its value: \(splitOrGive("name"))"
-  ),
-  (
-    "\0=",
-    "the name of its variable, which is \"\\0\" (1 byte) up to its first \"=\", with nothing behind that, \(endsAtANUL)no "
-      + "variable of it: \(splitOrGive("name"))"
-  ),
-  (
-    "A=\0",
-    "the name of its variable, which is \"A\" (1 byte) up to its first \"=\" and goes on behind that (1 byte, not shown, as it "
-      + "may be a secret), \(endsAtANUL)the variable \"A\" (1 byte), with an empty value: give \"A\" "
-      + "\(giveWhatStandsBehindTheEquals), and that split at its NULs or as it was meant"
-  ),
-]
-
-/// Two of them hold the "=" behind the NUL, where the system never comes to it.
-@Test(arguments: refusalsOfANULInANameWithAnEquals)
-func aNULInANameThatHoldsAnEqualsSignIsRefusedAndWhatStandsBehindThatIsNotShown(
-  name: String, wanted: String
-) {
+@Test func aVariableOfNoNameIsRefused() {
   #expect(
     refusal {
       try run(
-        ["true"], environment: .ofThisProcess(adding: [name: "1"]), output: nowhere, errors: nowhere
-      )
-    } == "cannot start true: \(wanted)")
-}
-
-/// The name is the first thing wrong of such a variable, and the words on its value show no more of it.
-@Test func aNULInTheValueOfAVariableWhoseNameHoldsAnEqualsSignShowsNothingOfThatName() throws {
-  let refused = try #require(
-    refusal {
-      try run(
-        ["true"], environment: .ofThisProcess(adding: ["KEY=hidden": "a\0b"]), output: nowhere,
-        errors: nowhere)
-    })
-  #expect(!refused.contains("hidden"), "\(refused)")
-  #expect(
-    refused.hasPrefix("cannot start true: the name of a variable given in environment: holds"),
-    "\(refused)")
+        ["true"], environment: .ofThisProcess(adding: ["": "1"]), output: nowhere, errors: nowhere)
+    }
+      == "cannot start true: the name of a variable given in environment: is empty, and the system would have read no variable "
+      + "of it: \(giveItAName)")
 }
 
 /// Whoever starts a process may give it an entry with nothing before its "=", and one with no "=" at all: nobody who starts
