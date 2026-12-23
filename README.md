@@ -1,7 +1,7 @@
 # ProcessRunner
 
 Starts a program from Swift and waits for it up to a bound, or with none where you ask for that. A program past its
-bound is ended with everything it started; one that ends by itself leaves running what it started. For macOS 15 and
+bound is ended with everything it started; where a wait gives you its end, what it started runs on. For macOS 15 and
 Linux, with no dependency.
 
 ```swift
@@ -33,10 +33,11 @@ A tool or a test that runs other programs has to end them too. Foundation's `Pro
 and leaves what that one started running: a test run past its time, a server a script put in the background, the process
 `swift test` keeps its tests in. Here a program past its time, one that nothing holds any more and, at a signal to your
 process, one of the work's (see [Signals](#signals)) is ended with every process of its group and of the groups it
-started: asked first, and killed 10 seconds later. One that ends by itself leaves running what it started, a server that
-a script put in the background too, and so do `run`, `answer`, `attempt` and each wait as they give its end. A program
-that cleans up when it is asked to end, as one that deletes what it made, or ends what it started and waits for that, is
-killed in the midst of it where that takes longer: give it its seconds at its start, by `Running`'s `endingWithin: 60`.
+started: asked first, and killed 10 seconds later. `run`, `answer`, `attempt` and each wait leave running what the
+program started, a server that a script put in the background too, where they give its end. A program that has ended and
+is let go of with no such wait takes with it what it left in its group. A program that cleans up when it is asked to
+end, as one that deletes what it made, or ends what it started and waits for that, is killed in the midst of it where
+that takes longer: give it its seconds at its start, by `Running`'s `endingWithin: 60`.
 
 - `run` runs a program to its end, and throws unless that is exit status 0. Its call says where the program writes: with
   `output: .ofThisProcess, errors: .ofThisProcess` the program itself writes into your process's own output and errors,
