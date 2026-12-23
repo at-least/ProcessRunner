@@ -56,10 +56,11 @@ private func whereItsWordsAre(
 /// How a program ended, and all it printed, its errors among its output, with no line end after the last. What the
 /// program started runs on after that end; where the program runs past `seconds`, it is ended together with what it
 /// started, and refused, with nothing of what it printed, where that could not be looked for, as
-/// `Running.wait(stoppingAfter:)` says. Refused so too where what it printed cannot be read back, and where the folder
-/// it printed into cannot be removed, which may hold that still. The first call takes four signals for this process: see
-/// `handleSignals()`. The program is the work's: after one of them it is not started, and one that runs then is ended.
-/// The form that takes `atASignal:` starts one of the cleanup's.
+/// `Running.wait(stoppingAfter:)` says. Refused too where what it printed cannot be read back: the folder it printed into
+/// is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
+/// Refused too where that folder cannot be removed, which may hold what was printed still. The first call takes four
+/// signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not started, and
+/// one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter seconds: Int = programBound
@@ -88,10 +89,11 @@ public func attempt(
 /// program runs past `seconds`, it is ended together with what it started. Refused where it ended otherwise than with
 /// exit status 0, with the last of its errors, or of its output where it wrote no error; but without them where what it
 /// started could not be looked for past `seconds`, as `Running.wait(stoppingAfter:)` says. Refused too, with nothing of
-/// what it printed, where that cannot be read back, and where the folder it printed into cannot be removed, which may
-/// hold that still. The first call takes four signals for this process: see `handleSignals()`. The program is the work's:
-/// after one of them it is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of
-/// the cleanup's.
+/// what it printed, where that cannot be read back: the folder it printed into is left then, for that to be read there,
+/// and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder cannot be
+/// removed, which may hold what was printed still. The first call takes four signals for this process: see
+/// `handleSignals()`. The program is the work's: after one of them it is not started, and one that runs then is ended.
+/// The form that takes `atASignal:` starts one of the cleanup's.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter seconds: Int = programBound
@@ -113,7 +115,7 @@ public func answer(
       errors: .file(errors), atASignal: atASignal, scratch: scratch
     ).wait(stoppingAfter: seconds)
     guard end == .exited(0) else {
-      func read(_ file: String) throws(Refused) -> String {
+      func read(_ file: String) throws(NotReadBack) -> String {
         try trimmedText(ofFile: file, printedBy: words, whichEndedWith: end, refusedFor: end)
       }
       let written = try read(errors)
@@ -135,11 +137,19 @@ private func lastLines(of text: String) -> String {
     + lines.suffix(shown).joined(separator: "\n")
 }
 
+/// What a program printed is there, or was, and this process cannot read it: the folder it is in is not removed then.
+private struct NotReadBack: Error {
+  /// With the file, the system's words and what mends that, and nothing of the folder.
+  let description: String
+  /// Where the call is refused for that in any case.
+  let end: End?
+}
+
 /// A program's output need be no UTF-8. `refused` is the end where the call is refused for that in any case.
 private func trimmedText(
   ofFile path: String, printedBy words: [String], whichEndedWith end: End,
   refusedFor refused: End? = nil
-) throws(Refused) -> String {
+) throws(NotReadBack) -> String {
   let read: Data
   do { read = try Data(contentsOf: URL(fileURLWithPath: path)) } catch {
     let mend =
@@ -147,8 +157,9 @@ private func trimmedText(
         "no file is left to open. \($0), before the next call"
       }
       ?? "it is a file that this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
-    throw Refused(
-      "\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller), but what it printed cannot be read from "
+    throw NotReadBack(
+      description:
+        "\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller), but what it printed cannot be read from "
         + "\(path): \(systemsWords(of: error, at: path)): \(mend)", end: refused)
   }
   var text = Substring(decoding: read, as: UTF8.self)
@@ -156,10 +167,15 @@ private func trimmedText(
   return String(text)
 }
 
-/// A folder for one program's output, deleted after.
+/// A folder for one program's output, deleted after, unless that could not be read.
 private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
   let folder = try makeScratch()
   let made = Result { try work(folder) }
+  if case .failure(let error as NotReadBack) = made {
+    throw Refused(
+      "\(error.description). The folder \(folder) is left as it is: \(readingAndRemoving(folder))",
+      end: error.end)
+  }
   do {
     try FileManager.default.removeItem(atPath: folder)
   } catch {

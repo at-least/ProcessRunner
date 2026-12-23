@@ -21,7 +21,8 @@ import SignalsAtTheStart
 /// call that the place makes, as its `switch` names them. The third of
 /// `lets-go-of-one-that-leaves-what-nobody-waits-for` is what the program does first in perl, as setpgrp(0, 0), or
 /// empty. That of `ends-one-with-no-file-left-to-open` and
-/// of `reads-back-with-no-file-left-to-open` is the call that the place makes, as the `switch` of each names it. That of
+/// of `reads-back-with-no-file-left-to-open` is the call that the place makes, as the `switch` of each names it; the fourth of
+/// that one is the exit status of its program. The third of
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
@@ -433,6 +434,37 @@ func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
   // the cleanup's program opens files again
   defer { letFilesBeOpened() }
   try work()
+}
+
+/// By the call of the third word, of a program that ends with the status of the fourth. No file is left only once the program
+/// runs, as a start on macOS may open the program's files beside those that this process holds.
+func readBackWithNoFileLeftToOpen() throws {
+  let itsWords = [
+    "sh", "-c",
+    #"echo printed >&2; : > "$1.ready"; i=0; while [ ! -e "$1.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; "#
+      + #"i=$((i + 1)); done; exit "$2""#, "sh", file, try fourthWord(),
+  ]
+  print("its words are \(Running.firstWords(of: itsWords))")
+  let (isReadBack, filesMayBeOpened) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+  Thread {
+    do { try untilReady() } catch { print("the program is not ready: \(error)") }
+    let letFilesBeOpened = leaveNoFileToOpen()
+    // a folder, as it is made with no file to open
+    unsafe mkdir("\(file).may-end", 0o700)
+    isReadBack.wait()
+    letFilesBeOpened()
+    filesMayBeOpened.signal()
+  }.start()
+  // the cleanup's program opens files again
+  defer {
+    isReadBack.signal()
+    filesMayBeOpened.wait()
+  }
+  switch words.dropFirst(2).first ?? "" {
+  case "attempt": print("it gave \(try attempt(itsWords))")
+  case "answer": print("it gave \(try answer(itsWords))")
+  case let other: throw Refused("the third word of \(place) is \(other): give attempt or answer")
+  }
 }
 
 /// The work begins while the programs are not asked to end yet, where the signal is handled slowly, and no file is left to
@@ -1192,6 +1224,8 @@ func work() throws {
       print(
         "\(name) is \(lock.l_type == Int16(F_UNLCK) ? "not locked" : "locked by \(lock.l_pid)")")
     }
+  case "reads-back-with-no-file-left-to-open":
+    try readBackWithNoFileLeftToOpen()
   #if os(Linux)
     case "starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed":
       let isGivenAFile = words.count > 1
@@ -1248,15 +1282,6 @@ func work() throws {
       } catch let refused as Refused {
         print("its end is given as its stop: \(refused.end == .stopped(after: 1))")
         throw refused
-      }
-    case "reads-back-with-no-file-left-to-open":
-      try withNoFileLeftToOpen {
-        switch words.dropFirst(2).first ?? "" {
-        case "attempt": print("it gave \(try attempt(["true"]))")
-        case "answer": print("it gave \(try answer(["false"]))")
-        case let other:
-          throw Refused("the third word of \(place) is \(other): give attempt or answer")
-        }
       }
     case "attempts-two-at-once-with-no-file-left-to-open":
       let script =
