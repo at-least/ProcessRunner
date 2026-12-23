@@ -76,8 +76,9 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
   #expect(end == .exited(128 + SIGINT))
   try #require(lines.count == 8, "\(lines)")
   #expect(
-    lines[2...3] == ["asked how it ended: ended by signal 2", "the program runs"], "\(lines)")
-  // a busy machine may take a while to end what was killed: that it has ended is asked below
+    lines[2...3] == ["asked how it ended: ended by signal 2", "it runs after that: true"],
+    "\(lines)")
+  // a busy machine may take a while to end what was killed, and the report then says that it still runs
   #expect(lines[4].contains("killed true"), "\(lines)")
   #expect(
     lines.suffix(3) == ["the program has ended", "the work went on", "cleaned up"], "\(lines)")
@@ -91,13 +92,26 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
+/// The signal is another thread's, which has not passed it on yet: the look holds until it has, and then throws.
+@Test func theLookAtAProgramAsASignalIsBeingPassedOnThrows() throws {
+  let (end, lines, _) = try signalled(
+    in: "asked-how-it-ended-as-the-signal-comes", stoppingAfter: 60)
+  #expect(end == .exited(128 + SIGINT))
+  // the thread of the signal says that it has passed it on only after the look may go on
+  let others = lines.filter { $0 != "passed on first" }
+  #expect(!others.contains { $0.hasPrefix("it gave ") }, "\(lines)")
+  #expect(others.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+}
+
 @Test func theLookAtAProgramOfTheCleanupGivesItsEndAfterASignal() throws {
   let (end, lines, _) = try signalled(
     in: "asked-how-the-cleanups-program-ended", stoppingAfter: 60)
   #expect(end == .exited(128 + SIGTERM))
   #expect(
-    lines.suffix(4) == ["it runs: true", "it ended: true", "the work went on", "cleaned up"],
-    "\(lines)")
+    lines.suffix(4) == [
+      "as it runs: nil", "the cleanup's program ended with exit status 4", "the work went on",
+      "cleaned up",
+    ], "\(lines)")
 }
 
 /// It was sent no signal yet, so it is asked to end before it is killed.

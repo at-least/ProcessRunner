@@ -28,6 +28,7 @@ let isHandledSlowly = [
   "ends-as-the-signal-comes", "cleanup-as-the-signal-comes", "refused-as-the-signal-comes",
   "refused-as-the-signal-comes-with-no-file-left-to-open",
   "asks-as-the-signal-comes-with-no-file-left-to-open",
+  "asked-how-it-ended-as-the-signal-comes",
 ].contains(place)
 
 if place != "with-no-report" {
@@ -69,11 +70,11 @@ let writingItsSignals = #"""
   select(undef, undef, undef, 0.05) while 1;
   """#
 
-/// Whether a process runs, asked by a program of the cleanup's, as a signal has come by then.
-func saysWhetherItRuns(_ pid: Int32) throws {
+/// Asked by a program of the cleanup's, as a signal has come by then.
+func isRunning(_ pid: Int32) throws -> Bool {
   let state = try attempt(["ps", "-o", "stat=", "-p", "\(pid)"], afterASignal: .startsAsCleanup)
     .text
-  print(state.isEmpty || state.hasPrefix("Z") ? "the program has ended" : "the program runs")
+  return !state.isEmpty && !state.hasPrefix("Z")
 }
 
 /// Its file is there once it ran.
@@ -326,9 +327,16 @@ func work() throws {
       print("asked how it ended: \(error)")
     }
     let pid = program.processes()[0]
-    try saysWhetherItRuns(pid)
+    print("it runs after that: \(try isRunning(pid))")
     _ = consume program
-    try saysWhetherItRuns(pid)
+    // a busy machine may take a while to end what was killed: the test's bound ends this for one that never does
+    while try isRunning(pid) { usleep(10_000) }
+    print("the program has ended")
+  case "asked-how-it-ended-as-the-signal-comes":
+    let program = try Running(["sleep", "60"], output: .ofThisProcess, errors: .ofThisProcess)
+    try interruptOnAThreadOfItsOwn()
+    while !isInterrupted { usleep(1_000) }
+    print("it gave \(String(describing: try program.howItEnded()))")
   case "asked-how-one-that-had-ended-did-after-the-signal":
     let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     while try program.howItEnded() == nil { usleep(10_000) }
@@ -340,14 +348,15 @@ func work() throws {
     let program = try Running(
       ["sh", "-c", #"while [ ! -e "$1" ]; do sleep 0.05; done; exit 4"#, "sh", file],
       output: .ofThisProcess, errors: .ofThisProcess, afterASignal: .startsAsCleanup)
-    print("it runs: \(try program.howItEnded() == nil)")
+    print("as it runs: \(String(describing: try program.howItEnded()))")
     try Data().write(to: URL(fileURLWithPath: file))
-    var end: End?
-    while end == nil {
-      end = try program.howItEnded()
+    while true {
+      if let end = try program.howItEnded() {
+        print("the cleanup's program ended with \(end)")
+        break
+      }
       usleep(10_000)
     }
-    print("it ended: \(end == .exited(4))")
   case "let-go-in-the-cleanup":
     handleSignals()
     try raiseSIGINT()

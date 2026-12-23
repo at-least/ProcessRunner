@@ -804,14 +804,15 @@ func aProgramThatHasEndedAndIsLetGoOfTakesWhatItLeftInItsGroupWithIt(group: Stri
   }
 }
 
-/// As one that ends by itself does. What it started ignores the signal, which reaches it in the program's group alone.
-@Test(arguments: ["", "setpgrp(0, 0);"])
-func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(group: String) throws {
+/// As one that ends by itself does. The one in the program's group ignores the signal, which reaches it there. The one in
+/// a group of its own does not, so that it would end if its group were asked too.
+@Test(arguments: [#"$SIG{TERM} = "IGNORE";"#, "setpgrp(0, 0);"])
+func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(whyItStays: String) throws {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
     let child =
-      group + #"$SIG{TERM} = "IGNORE"; open(F, ">$ARGV[0].part"); print F $$; close F; "#
-      + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "60")"#
+      whyItStays + #" open(F, ">$ARGV[0].part"); print F $$; close F; "#
+      + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
     // its output goes nowhere, so that one left running holds no pipe of the tests open
     let running = try Running(
       ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
@@ -822,6 +823,22 @@ func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(group: String) thro
     running.askToEnd()
     #expect(try running.wait(stoppingAfter: 60) == .signaled(SIGTERM))
     #expect(try isRunning(left))
+  }
+}
+
+/// The child does not ignore the signal, and nothing else ends it: a wait that gives the end leaves what runs.
+@Test func whatAProgramStartedInItsGroupIsAskedToEndWithIt() throws {
+  try inFolder { folder in
+    let pidFile = "\(folder)/pid"
+    let running = try Running(
+      ["sh", "-c", #"sleep 300 & echo $! > "$1.part"; mv "$1.part" "$1"; wait"#, "sh", pidFile],
+      output: .file("/dev/null"), errors: .file("/dev/null"))
+    waitForFile(pidFile)
+    let child = try processNamed(in: pidFile)
+    defer { kill(child, SIGKILL) }
+    running.askToEnd()
+    #expect(try running.wait(stoppingAfter: 60) == .signaled(SIGTERM))
+    #expect(try hasEndedOnceThere(child))
   }
 }
 

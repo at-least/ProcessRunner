@@ -536,7 +536,7 @@ func signalProgramsOnce(_ signal: Int32) {
   for slot in 0..<programSlots { signalOnce(signal, theProgramIn: slot) }
 }
 
-func signalOnce(_ signal: Int32, to pid: pid_t) {
+private func signalOnce(_ signal: Int32, to pid: pid_t) {
   for slot in 0..<programSlots where pidOfTheProgram(in: slot) == pid {
     signalOnce(signal, theProgramIn: slot)
   }
