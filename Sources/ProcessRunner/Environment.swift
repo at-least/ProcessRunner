@@ -4,7 +4,9 @@ import Foundation
 public enum ProgramEnvironment: Equatable, Sendable {
   /// This process's own, as they are at the start, with the variables of `adding` over them and without those
   /// `leavingOut` names: a name in both is left out. Names are one where their bytes are, as they are to the system: a letter
-  /// that Unicode has in two spellings makes two.
+  /// that Unicode has in two spellings makes two. A dictionary of Swift's holds one key for both, though: of two such names in
+  /// `adding`, in `.only` or among this process's own variables, one is gone before this library sees them, and the other may
+  /// have the value of the one that is gone.
   case ofThisProcess(adding: [String: String] = [:], leavingOut: [String] = [])
   /// These variables, and no other.
   case only([String: String])
