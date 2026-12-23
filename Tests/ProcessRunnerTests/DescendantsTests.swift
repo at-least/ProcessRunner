@@ -9,7 +9,8 @@ import Testing
 @Test func aGroupThatHoldsAProcessNotChosenIsLeft() throws {
   let running = try Running(
     [
-      "sh", "-c", #"perl -e 'setpgrp(0, 0); exec("sh", "-c", "sleep 30 & sleep 30; true")' & wait"#,
+      "sh", "-c",
+      #"perl -e 'setpgrp(0, 0); exec("sh", "-c", "sleep 300 & sleep 300; true")' & wait"#,
     ], output: .file("/dev/null"), errors: .file("/dev/null"))
   var started = running.processes()
   while started.count < 4 {

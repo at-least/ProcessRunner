@@ -38,15 +38,28 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(lines == ["refused: ended by signal 2", "cleaned up"])
 }
 
-/// Before the wait throws, one of no time too.
+/// `run` gives its program no other seconds to end than the library's own, so how the program ended is not looked at: a
+/// machine that is held may have it killed.
+@Test func aSignalInTheWaitOfRunIsWhatItThrows() throws {
+  let (end, lines, _) = try signalled(in: "in-the-wait-of-run")
+  #expect(end == .exited(128 + SIGINT))
+  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+}
+
+/// Before the wait throws, one of no time too. It would run for 300 seconds, and its start gives it 1 to end, which is also
+/// how long the library waits for its end once it is killed: a machine that is held for so long just there has the report
+/// say that it still runs, and fails this with the library right. It stays, as no other test holds that the report says
+/// of one that was killed that it is gone.
 @Test(arguments: ["ignored", "ignored-in-a-wait-of-no-time"])
 func aProgramThatIgnoresTheSignalIsKilledAndToldSo(place: String) throws {
   let began = ContinuousClock.now
   let (end, lines, _) = try signalled(in: place)
   #expect(end == .exited(128 + SIGINT))
   #expect(lines.contains { $0.hasSuffix("killed true, still runs false") }, "\(lines)")
+  // more would be seen by no comparison of time that a machine which is held passes
+  #expect(lines.contains("its seconds to end were 1"), "\(lines)")
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
-  #expect(ContinuousClock.now - began < .seconds(30))
+  #expect(ContinuousClock.now - began < .seconds(300))
 }
 
 /// A program that uses this library ends at once at a second signal, its cleanup undone, so one let go of after the signal
@@ -208,7 +221,9 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
     #expect(end == .exited(128 + SIGINT), "\(text)")
     let started = try processNamed(in: pid)
     defer { kill(started, SIGKILL) }
-    #expect(try !isRunning(started))
+    // in the first place the library waits a second for its end, and as long again once it is killed: a busy machine may
+    // take longer
+    #expect(try hasEndedOnceThere(started))
   }
 }
 
@@ -281,7 +296,7 @@ func atASignalAProgramOfTheWorksIsAskedToEndAndOneOfTheCleanupRunsToItsEnd(
     ? ["as it runs: nil", "once it has ended: Optional(exit status 4)"] : []
   #expect(
     lines == [
-      "came first", "programs signaled first", "ended sleep 60, killed false, still runs false",
+      "came first", "programs signaled first", "ended sleep 300, killed false, still runs false",
       "the work's wait threw: ended by signal \(signal.number)",
     ] + looks + [
       "the cleanup's program ended with exit status 4",
@@ -473,11 +488,11 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
 func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
   place: String, said: String, written: String?
 ) throws {
-  let (end, lines, file) = try signalled(in: place, stoppingAfter: 60)
+  let (end, lines, file) = try signalled(in: place, stoppingAfter: 240)
   #expect(end == .exited(128 + SIGINT), "\(lines)")
   #expect(file == written)
   try #require(lines.count == 6, "\(lines)")
-  #expect(lines[2] == "ended sleep 60, killed false, still runs false")
+  #expect(lines[2] == "ended sleep 300, killed false, still runs false")
   #expect(lines[3].hasPrefix(said), "\(lines)")
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
@@ -583,8 +598,8 @@ private let placesThatNeedASignal:
   [(place: String, second: String?, signal: String, said: String)] =
     [
       "let-go-after-the-signal", "let-go-in-the-cleanup", "refused-as-the-signal-comes", "group",
-      "in-a-wait", "with-no-report", "other-group", "twice", "as-one-let-go-of-ends",
-      "as-one-past-its-time-ends", "as-one-ends-after-what-it-started",
+      "in-a-wait", "in-the-wait-of-run", "with-no-report", "other-group", "twice",
+      "as-one-let-go-of-ends", "as-one-past-its-time-ends", "as-one-ends-after-what-it-started",
       "cleanup-as-the-signal-comes", "during-a-start-of-the-cleanup",
       "one-of-each-kind-runs-as-the-signal-comes",
       "ends-the-cleanups-program-that-ran-as-the-signal-came",

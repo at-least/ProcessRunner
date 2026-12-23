@@ -1,6 +1,12 @@
 import Foundation
 import ProcessRunner
 
+/// Seconds that no run with the library right uses up, on a machine that is held for a minute too. A test gives them to a
+/// program that ends as soon as it is asked to (`endingWithin:`), so that it is not killed first; to a wait for a program
+/// that ends by itself; and as the most that may pass where the library is to end a program at once. The program of such a
+/// test runs for longer (`sleep 300`), so that one which a fault left alone is not taken for one that was ended.
+let secondsThatOnlyAFaultTakes = 120
+
 func inFolder<Made>(_ work: (String) throws -> Made) throws -> Made {
   let folder = FileManager.default.temporaryDirectory.appending(
     path: "process-runner-tests-\(UUID().uuidString)")
