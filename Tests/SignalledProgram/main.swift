@@ -28,7 +28,7 @@ import SignalsAtTheStart
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
-/// `started-with-SIGCHLD-ignored` takes none too.
+/// `started-with-SIGCHLD-ignored` and `starts-one-in-the-folder-it-runs-in-by-its-path` take none too.
 /// `starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed` takes none too, or a file to write for:
 /// it starts a script of no interpreter then, whose output goes to a file.
 /// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
@@ -1188,6 +1188,10 @@ func work() throws {
       ["sh", "-c", "cat; echo error >&2; echo own > own"], in: "another", input: "input",
       output: .file("output"), errors: .file("errors"))
     print("the program ended with \(try program.wait())")
+  case "starts-one-in-the-folder-it-runs-in-by-its-path":
+    try run(
+      ["true"], in: FileManager.default.currentDirectoryPath, output: .ofThisProcess,
+      errors: .ofThisProcess)
   case "ends-one-after-a-child-that-it-does-not-wait-for":
     let startingOneAndNotWaitingForIt = #"""
       defined(my $child = fork) or exit 5;

@@ -74,6 +74,41 @@ private func end(of waited: consuming Waited) -> End? {
   }
 }
 
+private let refusalOfAnEmptyFolder =
+  "cannot start true: the path of the folder it is to start in is empty. FileManager.default.currentDirectoryPath is empty "
+  + "where the folder that this process runs in was removed, and most often such a path comes from there: start this process "
+  + "in a folder that is there, or, in the code of this start, name one in in:"
+
+@Test func aProgramInAFolderWhosePathIsEmptyIsRefusedWithThatCauseBeforeItsFilesAreEmptied() throws
+{
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    try Data("kept".utf8).write(to: URL(fileURLWithPath: file))
+    #expect {
+      try run(["true"], in: "", output: .file(file), errors: .file(file))
+    } throws: {
+      "\($0)" == refusalOfAnEmptyFolder
+    }
+    #expect(try String(contentsOfFile: file, encoding: .utf8) == "kept")
+  }
+}
+
+/// Where such a path comes from, as the refusal says.
+@Test func aProgramStartedInTheFolderOfThisProcessThatWasRemovedIsRefusedAsOneWithAnEmptyPath()
+  throws
+{
+  try inFolder { folder in
+    let removed = "\(folder)/removed"
+    let (end, text) = try attempt(
+      [
+        "sh", "-c", #"mkdir "$1" && cd "$1" && rmdir "$1" && exec "$2" "$3""#, "sh", removed,
+        try besideTheTests("signalled-program"), "starts-one-in-the-folder-it-runs-in-by-its-path",
+      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+    #expect(end == .exited(0))
+    #expect(text == "refused: \(refusalOfAnEmptyFolder)\ncleaned up")
+  }
+}
+
 @Test func aProgramStartsWithNoSignalBlockedNorOneThisProcessIgnored() throws {
   // blocked on this thread alone, which starts the program
   var interrupt = sigset_t()

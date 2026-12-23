@@ -185,6 +185,13 @@ public struct Running: ~Copyable, Sendable {
     }
     let variables = environment.variables
     if let folder {
+      if folder.isEmpty {
+        throw Refused(
+          "cannot start \(Self.firstWords(of: words)): the path of the folder it is to start in is empty. "
+            + "FileManager.default.currentDirectoryPath is empty where the folder that this process runs in was removed, "
+            + "and most often such a path comes from there: start this process in a folder that is there, or, in the code "
+            + "of this start, name one in in:")
+      }
       var isFolder: ObjCBool = false
       guard unsafe FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder),
         isFolder.boolValue
