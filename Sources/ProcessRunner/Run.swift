@@ -36,7 +36,7 @@ public func run(
 }
 
 /// Nothing where its errors went to this process's own, as they stand above the refusal then, and nothing of a program
-/// stopped past its bound, whose end says its mend.
+/// stopped, whose end says its mend, or that it was given 0 s.
 private func whereItsWordsAre(
   after end: End, output: OutputDestination, errors: OutputDestination
 ) -> String {

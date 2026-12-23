@@ -678,6 +678,32 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   }
 }
 
+/// Who gives 0 seconds is done with the program: nothing hung, and longer is not what mends anything.
+@Test func theStopOfAWaitOf0SecondsSaysThatItWasAtOnceAndNoMend() {
+  let atOnce = "its stop at once, with its group, as it was given 0 s"
+  #expect("\(End.stopped(after: 0))" == atOnce)
+  #expect(
+    "\(End.stopped(after: 1))"
+      == "its stop past its bound of 1 s, with its group: end what it waited for (a test that hangs, a lock another "
+      + "process holds), or give it longer")
+  let run = #expect(throws: Refused.self) {
+    try run(["sleep", "300"], output: nowhere, errors: nowhere, stoppingAfter: 0)
+  }
+  #expect(run?.description == "sleep 300 ended with \(atOnce)")
+  #expect(run?.end == .stopped(after: 0))
+  let answer = #expect(throws: Refused.self) {
+    _ = try answer(["sleep", "300"], stoppingAfter: 0)
+  }
+  #expect(answer?.description == "sleep 300 ended with \(atOnce); it printed no text")
+}
+
+/// For a caller that ends a server it is done with, and asks whether that had ended by itself.
+@Test func aWaitOf0SecondsGivesTheOwnEndOfAProgramThatHadEnded() throws {
+  let program = try Running(["sh", "-c", "exit 4"], output: nowhere, errors: nowhere)
+  #expect(try endOnceThere(of: program) == .exited(4))
+  #expect(try program.wait(stoppingAfter: 0) == .exited(4))
+}
+
 @Test func aProgramPastItsBoundIsStoppedWithItsGroupAndWhatItPrintedIsKept() throws {
   try inFolder { folder in
     let (pids, output) = ("\(folder)/pids", "\(folder)/output")
