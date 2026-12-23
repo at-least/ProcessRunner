@@ -18,10 +18,12 @@ do {
 }
 ```
 
-Add it to `Package.swift`, with the newest of its [tags](https://github.com/at-least/ProcessRunner/tags):
+Add it to `Package.swift`, with the newest of its [tags](https://github.com/at-least/process-runner/tags): the first line
+to the package's dependencies, the second to those of each target that uses it.
 
 ```swift
-.package(url: "https://github.com/at-least/ProcessRunner.git", exact: "<version>")
+.package(url: "https://github.com/at-least/process-runner.git", exact: "<version>")
+.product(name: "ProcessRunner", package: "process-runner")
 ```
 
 ## What it is for
