@@ -57,7 +57,8 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
 public enum End: Equatable, Sendable, CustomStringConvertible {
   case exited(Int32)
   case signaled(Int32)
-  /// Run past its bound, and ended with every process it started, as far as the words on `Running` say.
+  /// Run past the bound of a wait, counted from that call, and ended with every process it started, as far as the words on
+  /// `Running` say.
   case stopped(after: Int)
 
   public var description: String {

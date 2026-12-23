@@ -665,6 +665,19 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   }
 #endif
 
+/// The seconds of a wait before it are not taken off its bound, nor told in the end. A machine that is held only makes the
+/// time longer.
+@Test func theBoundOfAWaitCountsFromThatCallAlsoWhereTheProgramWasWaitedForBefore() throws {
+  let program = try Running(["sleep", "300"], output: nowhere, errors: nowhere)
+  switch try program.wait(upTo: 1) {
+  case .ended(let end): Issue.record("sleep 300 is to run on, and ended with \(end)")
+  case .running(let still):
+    let began = ContinuousClock.now
+    #expect(try still.wait(stoppingAfter: 1) == .stopped(after: 1))
+    #expect(ContinuousClock.now - began >= .seconds(1))
+  }
+}
+
 @Test func aProgramPastItsBoundIsStoppedWithItsGroupAndWhatItPrintedIsKept() throws {
   try inFolder { folder in
     let (pids, output) = ("\(folder)/pids", "\(folder)/output")

@@ -3,9 +3,9 @@ import ProcessTable
 import SignalsAtTheStart
 import Synchronization
 
-/// The seconds a program runs before it is taken as hung, unless its caller gives its own bound or, by
-/// `Running.waitWithNoBound()`, none: one that waits for a lock another process holds (SwiftPM's build folder), or for a
-/// thread blocked for good, would hold its caller without end.
+/// The seconds a wait gives a program, counted from that wait, before it is taken as hung, unless its caller gives its own
+/// bound or, by `Running.waitWithNoBound()`, none: one that waits for a lock another process holds (SwiftPM's build
+/// folder), or for a thread blocked for good, would hold its caller without end.
 public let programBound = 3600
 
 /// What a wait of a time found.
@@ -289,6 +289,10 @@ public struct Running: ~Copyable, Sendable {
 
   /// Waits for its end. What the program started runs on after that end; where the program runs past `seconds`, it is
   /// ended together with what it started, as one let go of is, and `.stopped` is its end.
+  ///
+  /// `seconds` count from this call, and not from the program's start: one that `wait(upTo: 30)` was called for before, and
+  /// this with 570, has had 600, and its end is `.stopped(after: 570)`. The library
+  /// tells the whole nowhere: a caller that waits in turns adds it up where it tells of it.
   ///
   /// A signal that asks this process to end ends no wait for a program of the cleanup's, as `AtASignal.runsAsCleanup`
   /// says. For one of the work's this throws once such a signal has come, but only after the program and what it
