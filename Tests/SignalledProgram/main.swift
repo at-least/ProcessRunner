@@ -5,8 +5,8 @@ import SignalsAtTheStart
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a
 /// file to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for
 /// `ignored-by-itself`, its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with
-/// for `during-a-start`, `during-a-start-of-the-cleanup` and `asked-to-end-during-another-start` (`.input` and
-/// `.output` follow it) and for `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The
+/// for `during-a-start`, `during-a-start-of-the-cleanup`, `asked-to-end-during-another-start` and
+/// `ended-after-what-it-started-during-another-start` (`.input` and `.output` follow it) and for `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The
 /// third word of `ignored-from-the-start`, `before-a-wait-for-one-that-ignores-the-signal`,
 /// `before-a-wait-for-one-that-writes-its-signals`, `before-a-wait-as-the-terminal-is-closed`, `during-a-start`,
 /// `during-a-start-of-the-cleanup`, `one-of-each-kind-runs-as-the-signal-comes` and
@@ -14,10 +14,11 @@ import SignalsAtTheStart
 /// fourth of `twice` and of `twice-as-the-cleanups-program-runs`, the first signal and the second. The fourth of
 /// `one-of-each-kind-runs-as-the-signal-comes` and of `ends-the-cleanups-program-that-ran-as-the-signal-came` is the
 /// call that the place makes, as its `switch` names them. The third of `lets-go-of-one-that-leaves-what-nobody-waits-for`
-/// is what the program does first in perl, as setpgrp(0, 0), or empty. `names-files-in-its-own-folder-for-a-program-in-another`
-/// takes no second word, and uses the folder it runs in. Package.swift says why it is a process of its own. Its output and
-/// its errors are files, as each test starts it, so a program that a place leaves running holds no pipe of `swift test`
-/// open.
+/// is what the program does first in perl, as setpgrp(0, 0), or empty. That of
+/// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, as its `switch` names it.
+/// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
+/// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
+/// program that a place leaves running holds no pipe of `swift test` open.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
 let file = words.dropFirst().first ?? "/dev/null"
@@ -329,6 +330,29 @@ func letAStartGoOn(
   }.start()
 }
 
+/// Begins the start of another program on a thread of its own, and returns once that is under way. It goes on as
+/// `letAStartGoOn` says, once `programEnded` is signalled. `otherEnded` is once the other program has ended.
+func holdAnotherStartUntilTheProgramHasEnded() throws -> (
+  otherEnded: DispatchSemaphore, programEnded: DispatchSemaphore
+) {
+  let (input, output) = try pipesOfAStart()
+  let otherEnded = DispatchSemaphore(value: 0)
+  Thread {
+    do {
+      _ = try Running(["true"], input: input, output: .file(output), errors: .ofThisProcess).wait()
+    } catch {
+      print("the other start: \(error)")
+    }
+    otherEnded.signal()
+  }.start()
+  while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
+  let programEnded = DispatchSemaphore(value: 0)
+  letAStartGoOn(ofTheOutput: output, once: programEnded) { isInTime in
+    print(isInTime ? "it ended during the other start" : "the other start had to end first")
+  }
+  return (otherEnded, programEnded)
+}
+
 /// The files of a program whose start a signal comes during: the system opens a program's files as it starts it, and a
 /// pipe with a name once its other end is opened too, so the start is under way once the input opens, and until the
 /// output is.
@@ -369,7 +393,8 @@ func sayWhatEndedThenWait(for program: consuming Running) throws {
   _ = try program.wait()
 }
 
-func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
+/// Gives what lets files be opened again.
+func leaveNoFileToOpen() -> () -> Void {
   var files = rlimit()
   unsafe getrlimit(filesALimitIsOf, &files)
   let before = files.rlim_cur
@@ -381,12 +406,17 @@ func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
   while case let descriptor = unsafe open("/dev/null", O_RDONLY), descriptor != -1 {
     taken.append(descriptor)
   }
-  // the cleanup's program opens files again
-  defer {
+  return { [taken] in
     for descriptor in taken { close(descriptor) }
     files.rlim_cur = before
     unsafe setrlimit(filesALimitIsOf, &files)
   }
+}
+
+func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
+  let letFilesBeOpened = leaveNoFileToOpen()
+  // the cleanup's program opens files again
+  defer { letFilesBeOpened() }
   try work()
 }
 
@@ -598,24 +628,22 @@ func work() throws {
       write("it threw\n")
       throw error
     }
+  case "ended-after-what-it-started-during-another-start":
+    let program = try Running(
+      ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 1)
+    let pid = program.processes()[0]
+    let (otherEnded, programEnded) = try holdAnotherStartUntilTheProgramHasEnded()
+    Thread {
+      // it returns once the program has ended, also where the library has waited for that one by then, and leaves it
+      var end = unsafe siginfo_t()
+      _ = unsafe waitid(P_PID, id_t(pid), &end, WEXITED | WNOWAIT)
+      programEnded.signal()
+    }.start()
+    try program.endAfterWhatItStarted()
+    otherEnded.wait()
   case "asked-to-end-during-another-start":
     let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
-    let (input, output) = try pipesOfAStart()
-    let otherEnded = DispatchSemaphore(value: 0)
-    Thread {
-      do {
-        _ = try Running(["true"], input: input, output: .file(output), errors: .ofThisProcess)
-          .wait()
-      } catch {
-        print("the other start: \(error)")
-      }
-      otherEnded.signal()
-    }.start()
-    while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
-    let programEnded = DispatchSemaphore(value: 0)
-    letAStartGoOn(ofTheOutput: output, once: programEnded) { isInTime in
-      print(isInTime ? "it ended during the other start" : "the other start had to end first")
-    }
+    let (otherEnded, programEnded) = try holdAnotherStartUntilTheProgramHasEnded()
     program.askToEnd()
     while try program.howItEnded() == nil { usleep(10_000) }
     programEnded.signal()
@@ -1038,6 +1066,39 @@ func work() throws {
       return true
     }
   #if os(Linux)
+    case "ends-one-after-what-it-started-with-no-file-left-to-open":
+      let child =
+        #"setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F getppid(), " $$"; close F; "#
+        + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
+      let program = try Running(
+        ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, file], output: .ofThisProcess,
+        errors: .ofThisProcess, endingWithin: 1)
+      try untilItsFileHoldsText()
+      switch words.dropFirst(2).first ?? "" {
+      case "from-the-first-look": break
+      case "after-a-signal": try raiseSIGINT()
+      case let other:
+        throw Refused(
+          "the third word of \(place) is \(other): give from-the-first-look or after-a-signal")
+      }
+      let letFilesBeOpened = leaveNoFileToOpen()
+      defer { letFilesBeOpened() }
+      try program.endAfterWhatItStarted()
+    case "ends-one-after-what-it-started-until-no-file-is-left-to-open":
+      // the program ends by itself as the one it started has, after the first look, which leaves no file
+      let program = try Running(
+        [
+          "sh", "-c", #"perl -e 'setpgrp(0, 0); exec("sleep", "300")' & : > "$1.ready"; wait $!"#,
+          "sh", file,
+        ], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: secondsThatOnlyAFaultTakes)
+      try untilReady()
+      try waitForTheFile("the table") { program.processes().count == 2 }
+      var letFilesBeOpened: (() -> Void)?
+      defer { letFilesBeOpened?() }
+      try program.endAfterWhatItStarted { _ in
+        if letFilesBeOpened == nil { letFilesBeOpened = leaveNoFileToOpen() }
+        return true
+      }
     case "lets-go-of-one-that-leaves-what-nobody-waits-for":
       try takeWhatLosesItsParentAsTheFirstProcessOfAContainerDoes()
       let child =

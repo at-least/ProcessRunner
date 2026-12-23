@@ -92,19 +92,21 @@ public func refuseIfInterrupted() throws(Refused) {
 }
 
 /// With `words` for a start alone: those of the program it did not start, for a cleanup that prints the refusal to say
-/// what it left undone.
-func refusalOfTheSignal(toStart words: [String]? = nil) -> Refused {
+/// what it left undone. With `notRead` where a look of the call that throws it could not be made.
+func refusalOfTheSignal(
+  toStart words: [String]? = nil, notRead: ProcessesNotRead? = nil
+) -> Refused {
   let signal = interruption.load(ordering: .sequentiallyConsistent)
   let notStarted =
     words.map {
       ": \(Running.firstWords(of: $0)) was not started, as no work is begun after a signal"
     } ?? ""
-  return Refused(
-    "ended by signal \(signal)\(notStarted)"
-      + (theProcessesCouldNotBeReadAtTheSignal()
-        ? "; what the programs had started in groups of their own may still run, as the system's processes could not be "
-          + "read as the signal came (no file was left to open): look for it with ps -eo pid,ppid,pgid,args"
-        : ""))
+  let why =
+    whyTheProcessesWereNotReadAtTheSignal()?.whyItMayRun(" as the signal came")
+    ?? notRead?.whyItMayRun()
+  let mayRun =
+    why.map { "; what the programs had started in groups of their own may still run, \($0)" } ?? ""
+  return Refused("ended by signal \(signal)\(notStarted)\(mayRun)")
 }
 
 /// SIGPIPE too, as a process whose reader is gone ends with its cleanup done.

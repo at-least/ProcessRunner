@@ -45,12 +45,10 @@ func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [ProcessRow] {
   return found
 }
 
-/// The process groups, but `pid`'s own, of what `pid` had started as `before` was read, and of what those started: since
-/// then a signal may have ended `pid`, or one between, at once.
-func otherGroupsLeft(by pid: pid_t, from before: [ProcessRow]) -> Set<pid_t> {
-  if before.isEmpty { return [] }
-  let now = processesNow()
-  return groupsNotEnded(groupsLeft(by: pid, from: before, to: now), among: now)
+/// The process groups, but `pid`'s own, of what `pid` had started as `before` was read, and of what those started, as `now`
+/// was read: since then a signal may have ended `pid`, or one between, at once.
+func otherGroupsLeft(by pid: pid_t, from before: [ProcessRow], to now: [ProcessRow]) -> Set<pid_t> {
+  groupsNotEnded(groupsLeft(by: pid, from: before, to: now), among: now)
     .subtracting([pid, getpgrp()]).filter { $0 > 1 }
 }
 
@@ -75,8 +73,9 @@ struct LooksForGroupsEnded {
   /// said it.
   mutating func groupsLeft(of groups: Set<pid_t>) -> Set<pid_t> {
     if groups.isEmpty || ContinuousClock.now < next { return groups }
-    let now = processesNow()
+    let now = try? processesNow()
     next = ContinuousClock.now + Self.betweenTwo
+    guard let now else { return groups }
     return groupsNotEnded(groups, among: now)
   }
 }
@@ -85,22 +84,41 @@ struct LooksForGroupsEnded {
 /// written to.
 private let rowsOfATable = 1 << 18
 
-func processesNow() -> [ProcessRow] {
+/// The system refused the processes, which are files on Linux.
+struct ProcessesNotRead: Error {
+  /// The system's number of it.
+  let error: Int32
+
+  var isAsNoFileIsLeftToOpen: Bool { error == EMFILE }
+
+  /// Why what a program had started in groups of its own may still run, and how it is looked for.
+  func whyItMayRun(_ when: String = "") -> String {
+    let cause =
+      isAsNoFileIsLeftToOpen ? "no file was left to open" : unsafe String(cString: strerror(error))
+    return
+      "as the system's processes could not be read\(when) (\(cause)): look for it with ps -eo pid,ppid,pgid,args"
+  }
+}
+
+/// That they could not be read is another thing than that nothing runs, so each caller says what it does then.
+func processesNow() throws(ProcessesNotRead) -> [ProcessRow] {
   let rows = UnsafeMutablePointer<ProcessRow>.allocate(capacity: rowsOfATable)
   defer { unsafe rows.deallocate() }
   let read = unsafe readProcessTable(rows, Int32(rowsOfATable))
-  return unsafe Array(UnsafeBufferPointer(start: rows, count: max(Int(read), 0)))
+  if read < 0 { throw ProcessesNotRead(error: errno) }
+  return unsafe Array(UnsafeBufferPointer(start: rows, count: Int(read)))
 }
 
 /// Made once and written once, by the handler of the first signal, which may not allocate.
 private nonisolated(unsafe) let rowsAtTheSignal: UnsafeMutablePointer<ProcessRow> =
   .allocate(capacity: rowsOfATable)
-/// Below 0 where they could not be read.
+/// Below 0 where they could not be read: the system's number of its error, negated.
 private let countAtTheSignal = Atomic<Int>(0)
 
 /// Then what the programs had started is known no more where they ended at once as they were asked to.
-func theProcessesCouldNotBeReadAtTheSignal() -> Bool {
-  countAtTheSignal.load(ordering: .sequentiallyConsistent) < 0
+func whyTheProcessesWereNotReadAtTheSignal() -> ProcessesNotRead? {
+  let count = countAtTheSignal.load(ordering: .sequentiallyConsistent)
+  return count < 0 ? ProcessesNotRead(error: Int32(-count)) : nil
 }
 
 func makeRoomForTheProcessesAtTheSignal() {
@@ -111,13 +129,15 @@ func makeRoomForTheProcessesAtTheSignal() {
 /// From the handler of the first signal, before the programs are asked to end.
 func readTheProcessesAtTheSignal() {
   let read = unsafe readProcessTable(rowsAtTheSignal, Int32(rowsOfATable))
-  countAtTheSignal.store(Int(read), ordering: .sequentiallyConsistent)
+  countAtTheSignal.store(
+    read < 0 ? min(-1, -Int(errno)) : Int(read), ordering: .sequentiallyConsistent)
 }
 
 /// The system's processes as the first signal came, none where none came. For a program of the work's alone, for the
 /// reasons that `Running.otherGroupsItStarted()` gives.
-func processesAtTheSignal() -> [ProcessRow] {
+func processesAtTheSignal() throws(ProcessesNotRead) -> [ProcessRow] {
   guard theWorksProgramsWereAskedToEndAtASignal() else { return [] }
   let read = countAtTheSignal.load(ordering: .sequentiallyConsistent)
-  return unsafe Array(UnsafeBufferPointer(start: rowsAtTheSignal, count: max(read, 0)))
+  if let notRead = whyTheProcessesWereNotReadAtTheSignal() { throw notRead }
+  return unsafe Array(UnsafeBufferPointer(start: rowsAtTheSignal, count: read))
 }

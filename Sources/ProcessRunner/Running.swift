@@ -33,8 +33,8 @@ public enum OutputDestination: Equatable, Sendable {
 /// each ignores SIGTERM, that takes some four times those seconds, and beside them as long as a start under way on
 /// another thread takes, which this waits for before it asks those other groups. On Linux, with no file left for this
 /// process to open, the processes cannot be read: what the program started in groups of their own is not known then and
-/// runs on, and neither this nor `askToEnd()` says so. Of one that ended by itself before it is let go of,
-/// `howItEnded()` says what is ended.
+/// runs on, and neither this nor `askToEnd()` nor `killAlone()` says so, but `endAfterWhatItStarted()` throws. Of one
+/// that ended by itself before it is let go of, `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
   /// Such a one is not asked to end for the first signal, whenever that comes, and the signal ends no wait for it.
@@ -55,11 +55,24 @@ public struct Running: ~Copyable, Sendable {
     return words.prefix(shown).joined(separator: " ") + rest
   }
 
-  deinit {
+  deinit { _ = endItAndWhatItStarted() }
+
+  /// Gives its words, as `endGroup` does, and why the processes could not be read for it, where they could not: what it
+  /// started in groups of their own may run on then. The end of one let go of cannot say that, and the words on this type
+  /// do.
+  private borrowing func endItAndWhatItStarted() -> (words: String?, notRead: ProcessesNotRead?) {
     let others = otherGroupsItStarted()
     signalOnce(SIGTERM, to: pid)
-    endGroup(of: pid, within: grace, isOfTheCleanup: isOfTheCleanup)
-    end(others, within: grace)
+    let words = endGroup(of: pid, within: grace, isOfTheCleanup: isOfTheCleanup)
+    end(others.found, within: grace)
+    return (words, others.notRead)
+  }
+
+  /// Lets go of it, and gives what `endItAndWhatItStarted()` does.
+  private consuming func letGo() -> (words: String?, notRead: ProcessesNotRead?) {
+    let ended = endItAndWhatItStarted()
+    discard self
+    return ended
   }
 
   /// Starts the program `words` name, its first looked for on the PATH of `environment`, the variables it starts with:
@@ -388,9 +401,11 @@ public struct Running: ~Copyable, Sendable {
 
   /// The numbers of the processes the program runs as now: its own first, then each one it started and those started,
   /// but one whose parent has ended. For a look at a program that hangs, as its stacks, before it is let go of: a number
-  /// is another process's soon after its own has ended, so it is used at once and not kept.
+  /// is another process's soon after its own has ended, so it is used at once and not kept. Where the processes cannot be
+  /// read, as on Linux with no file left for this process to open, it gives the program's own number alone.
   public borrowing func processes() -> [Int32] {
-    [pid] + ProcessRunner.processes(startedBy: pid, among: processesNow()).map(\.pid)
+    guard let now = try? processesNow() else { return [pid] }
+    return [pid] + ProcessRunner.processes(startedBy: pid, among: now).map(\.pid)
   }
 
   /// Asks the program to end, as letting go of it does first, by SIGTERM to its group, and returns at once: a wait then
@@ -412,10 +427,13 @@ public struct Running: ~Copyable, Sendable {
   /// as ever. A program of the cleanup's is sent nothing for such a signal: this asks it, once, whether before such a
   /// signal or after, and its wait gives its end.
   public borrowing func askToEnd() {
-    // read before the SIGTERM: what ends at it no longer links what it had started to the program
-    let started = ProcessRunner.processes(startedBy: pid, among: processesNow())
-    startedByTheLooks.withLock { known in
-      if known[pid] == nil { known[pid] = started }
+    // read before the SIGTERM: what ends at it no longer links what it had started to the program. Where it cannot be
+    // read the program is asked all the same, and nothing is kept: the words on this type say what that leaves
+    if let now = try? processesNow() {
+      let started = ProcessRunner.processes(startedBy: pid, among: now)
+      startedByTheLooks.withLock { known in
+        if known[pid] == nil { known[pid] = started }
+      }
     }
     signalOnce(SIGTERM, to: pid)
   }
@@ -427,8 +445,12 @@ public struct Running: ~Copyable, Sendable {
   /// ended as one let go of is, whether it has ended by itself or not: with what it left in its group, and with each
   /// group of what it had started by the last look at the processes, or as `askToEnd()` asked it. What it starts in a
   /// group of its own after that look, just before it ends by itself, is not found, as nothing links it to the program by
-  /// then, and runs on. Throws as `wait` does, and has ended all of that by then too; where this process waited for the
-  /// program by another way, nothing is sent to its number.
+  /// then, and runs on. Throws as `wait` does, and has ended all of that by then too. Where this process waited for the
+  /// program by another way it throws, and nothing is sent to its number, unless it is the work's and a signal to this
+  /// process has come: see `howItEnded()`.
+  ///
+  /// Where the processes cannot be read, as on Linux with no file left for this process to open, the program is ended at
+  /// once as one let go of is, and this throws a `Refused` that says what may still run.
   ///
   /// `isEndedFirst` chooses among the processes by their numbers, each with all it started: where the one that passes on
   /// what another prints was itself started in a group of its own, by a program between, it is to be left out, and is
@@ -436,12 +458,21 @@ public struct Running: ~Copyable, Sendable {
   public consuming func endAfterWhatItStarted(
     where isEndedFirst: (Int32) -> Bool = { _ in true }
   ) throws {
+    let pid = self.pid
+    let isOfTheCleanup = self.isOfTheCleanup
     var limit: ContinuousClock.Instant?
+    var notRead: ProcessesNotRead?
     do {
       // asked before the first look too: where this process waited for it by another way, its number may be another's
       while try endWithin(limit == nil ? 0 : 0.01) == nil {
         if let limit, aSignalAskedItToEnd() || ContinuousClock.now > limit { break }
-        let now = processesNow()
+        let now: [ProcessRow]
+        do throws(ProcessesNotRead) {
+          now = try processesNow()
+        } catch {
+          notRead = error
+          break
+        }
         startedByTheLooks.withLock { known in
           let before = known[pid] ?? []
           known[pid] =
@@ -460,7 +491,22 @@ public struct Running: ~Copyable, Sendable {
         throw error
       }
     }
-    try endNow()
+    // its words are given by its end, as they are held by another thread's start for as long as that takes
+    let ended = letGo()
+    notRead = notRead ?? ended.notRead
+    if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() {
+      throw refusalOfTheSignal(notRead: notRead)
+    }
+    if let notRead {
+      let mend =
+        notRead.isAsNoFileIsLeftToOpen
+        ? "Close files that this process holds open, or raise its limit of open files (ulimit -n), before the next call of "
+          + "endAfterWhatItStarted()"
+        : "Look for why the system refuses them to this process: on Linux they are read in /proc"
+      throw Refused(
+        "\(ended.words ?? "the program \(pid)") was ended, but what it had started in groups of its own may still run, "
+          + "\(notRead.whyItMayRun()). What the program held unwritten may be lost. \(mend)")
+    }
   }
 
   /// Kills the program at once, and gives the rest of its group the seconds it has to end by itself before that is
@@ -470,21 +516,41 @@ public struct Running: ~Copyable, Sendable {
     let pid = self.pid
     let grace = self.grace
     let isOfTheCleanup = self.isOfTheCleanup
-    let others = otherGroupsItStarted()
+    // where they cannot be read, what is not found runs on, as the words on this type say
+    let others = otherGroupsItStarted().found
     discard self
     kill(pid, SIGKILL)
     endGroup(of: pid, within: grace, isOfTheCleanup: isOfTheCleanup)
     end(others, within: grace)
   }
 
+  /// With why the processes could not be read, now or as a signal came, where they could not: others may run then.
+  ///
   /// One of the cleanup's is not asked to end at the signal, so nothing it started lost its link to it by that. It may
   /// also have been started after the signal, and its number be that of another process which ran as the signal came:
   /// what that one had started would be taken for its own.
-  private borrowing func otherGroupsItStarted() -> Set<pid_t> {
-    let byTheLooks = startedByTheLooks.withLock { $0[pid] } ?? []
-    return otherGroups(startedBy: pid, among: processesNow())
-      .union(isOfTheCleanup ? [] : otherGroupsLeft(by: pid, from: processesAtTheSignal()))
-      .union(otherGroupsLeft(by: pid, from: byTheLooks))
+  private borrowing func otherGroupsItStarted() -> (
+    found: Set<pid_t>, notRead: ProcessesNotRead?
+  ) {
+    var found: Set<pid_t> = []
+    var notRead: ProcessesNotRead?
+    do throws(ProcessesNotRead) {
+      found = otherGroups(startedBy: pid, among: try processesNow())
+      var before: [ProcessRow] = []
+      if !isOfTheCleanup {
+        // asked after that look: before a signal that comes after it ends what links one, the processes are read
+        do throws(ProcessesNotRead) { before = try processesAtTheSignal() } catch {
+          notRead = error
+        }
+      }
+      let byTheLooks = startedByTheLooks.withLock { $0[pid] } ?? []
+      if before.isEmpty, byTheLooks.isEmpty { return (found, notRead) }
+      // read anew, as the processes at the signal may hold what was started since that look
+      let now = try processesNow()
+      found.formUnion(otherGroupsLeft(by: pid, from: before, to: now))
+      found.formUnion(otherGroupsLeft(by: pid, from: byTheLooks, to: now))
+    } catch { notRead = error }
+    return (found, notRead)
   }
 
   /// Nil while it runs. Its number stays its own, as it is not waited for by this.
@@ -500,8 +566,10 @@ public struct Running: ~Copyable, Sendable {
 }
 
 /// So that the cleanup after a signal finds no process still writing in what it removes. The report is told of a
-/// program of the work's alone, as the first signal does not end one of the cleanup's.
-private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) {
+/// program of the work's alone, as the first signal does not end one of the cleanup's. Gives the program's words, as
+/// `forget` does.
+@discardableResult
+private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) -> String? {
   var reaped = false
   var limit = ContinuousClock.now + .seconds(seconds)
   var killed = false
@@ -532,16 +600,18 @@ private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) 
     }
     usleep(2_000)
   }
-  if let words = forget(pid), isInterrupted, !isOfTheCleanup {
+  let words = forget(pid)
+  if let words, isInterrupted, !isOfTheCleanup {
     tell(
       of: EndedProgram(
         words: words, pid: pid, isKilled: killed, stillRuns: stillRuns, seconds: seconds))
   }
+  return words
 }
 
 /// Ends the groups a program started beside its own. Where its own is to be ended too, that is done first, but for those
-/// that `endAfterWhatItStarted` ends first: one that handles signals as this library does ends what it started itself, and a second
-/// signal would cut its cleanup short.
+/// that `endAfterWhatItStarted` ends first: one that handles signals as this library does ends what it started itself, and
+/// a second signal would cut its cleanup short.
 private func end(_ groups: Set<pid_t>, within seconds: Int) {
   var looks = LooksForGroupsEnded()
   for signal in [SIGTERM, SIGKILL] {

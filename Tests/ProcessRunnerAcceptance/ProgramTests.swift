@@ -1384,6 +1384,61 @@ private let runningInAGroupOfItsOwn =
   }
 }
 
+#if os(Linux)
+  /// The processes are files there. With none left to open what the program started in a group of its own is not found, so
+  /// it runs on, and the program itself is ended all the same. After a signal the refusal is the signal's.
+  @Test(arguments: [
+    (
+      when: "from-the-first-look",
+      said: " was ended, but what it had started in groups of its own may still run, as the "
+    ),
+    (
+      when: "after-a-signal",
+      said:
+        "ended by signal 2; what the programs had started in groups of their own may still run, as the "
+    ),
+  ])
+  func anEndAfterWhatAProgramStartedSaysWhereThatCouldNotBeLookedFor(when: String, said: String)
+    throws
+  {
+    try inFolder { folder in
+      let pids = "\(folder)/pids"
+      let (_, text) = try attempt(
+        [
+          try besideTheTests("signalled-program"),
+          "ends-one-after-what-it-started-with-no-file-left-to-open", pids, when,
+        ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      let numbers = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
+        .compactMap { Int32($0) }
+      try #require(numbers.count == 2)
+      #expect(try !wasRunningAndIsKilled(numbers[0]))
+      #expect(try wasRunningAndIsKilled(numbers[1]))
+      let refusal = text.split(separator: "\n").first { $0.hasPrefix("refused: ") } ?? ""
+      #expect(refusal.contains(said), "\(text)")
+      #expect(
+        refusal.contains("look for it with ps -eo pid,ppid,pgid,args"), "how to look: \(text)")
+      // a refusal after a signal is of nothing that is to be mended
+      #expect(refusal.contains("limit of open files") == (when != "after-a-signal"), "\(text)")
+    }
+  }
+
+  /// The first look is made and ends what the program started, which then ends by itself or is still there at the next.
+  @Test func aLookAfterTheFirstThatCouldNotBeMadeIsSaidToo() throws {
+    try inFolder { folder in
+      let (end, text) = try attempt(
+        [
+          try besideTheTests("signalled-program"),
+          "ends-one-after-what-it-started-until-no-file-is-left-to-open", "\(folder)/file",
+        ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      #expect(end == .exited(0))
+      // the program's shell may say before it that what it started was ended
+      #expect(text.contains("refused: "), "\(text)")
+      #expect(
+        text.contains(" may still run, as the system's processes could not be read"), "\(text)")
+    }
+  }
+#endif
+
 /// Its number may be another's by then. Here it is that of its group still, which is sent nothing.
 @Test func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsNumber() throws
 {

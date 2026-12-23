@@ -168,6 +168,14 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
     ], "\(lines)")
 }
 
+/// As above.
+@Test func anEndAfterWhatAProgramStartedAsksItWithNoWaitForAnotherThreadsStart() throws {
+  let (end, lines, _) = try signalled(in: "ended-after-what-it-started-during-another-start")
+  #expect(end == .exited(0))
+  #expect(
+    lines == ["it ended during the other start", "the work went on", "cleaned up"], "\(lines)")
+}
+
 /// It ignores the signal, and is ended as it is let go of alone.
 @Test func afterASignalTheLookAtAProgramThrowsAndLeavesItToTheCaller() throws {
   let (end, lines, _) = try signalled(in: "asked-how-it-ended-after-the-signal")

@@ -14,7 +14,7 @@ struct ProcessRow {
   unsigned long long started;
 };
 
-/// Fills `rows` with the system's processes, on macOS this user's alone, and gives how many it wrote, or -1 where the
+/// Fills `rows` with the system's processes, on macOS this user's alone, and gives how many it wrote, or -1 with errno where the
 /// system gave none: on Linux they are files, and none may be left to open, for some of them alone too, as another thread
 /// opens files meanwhile. It stops at `room` rows.
 ///

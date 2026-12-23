@@ -23,7 +23,7 @@ import Testing
     started = running.processes()
   }
   let (program, leader, beside) = (started[0], started[1], started[2])
-  let now = processesNow()
+  let now = try processesNow()
   #expect(otherGroups(startedBy: program, among: now) == [leader])
   #expect(otherGroups(startedBy: program, among: now, where: { $0 == leader }) == [leader])
   #expect(otherGroups(startedBy: program, among: now, where: { $0 == beside }) == [])
