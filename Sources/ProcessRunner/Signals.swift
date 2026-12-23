@@ -43,8 +43,10 @@ func theWorksProgramsWereAskedToEndAtASignal() -> Bool {
 /// Where this process began with SIGTERM ignored, its programs start with it ignored too, and one that does not take it by
 /// itself would be asked by nothing. There each is sent the signal that came: this process did not begin with that one
 /// ignored, as the handler took it, so a program starts with it at its default. What that costs: a program that takes
-/// SIGTERM by itself and not the signal that came ends at once there, with its cleanup undone. Both are plain reads, for
-/// the handler.
+/// SIGTERM by itself and not the signal that came ends at once there, with its cleanup undone.
+///
+/// The handler may call it: it compares the signal it is given and reads whether SIGTERM was ignored as this process began,
+/// and does no more.
 func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 {
   signal == SIGINT || signalWasIgnoredWhenTheProcessBegan(SIGTERM) == 1 ? signal : SIGTERM
 }
