@@ -96,14 +96,14 @@ public struct Running: ~Copyable, Sendable {
   /// Starts the program `words` name, its first looked for on the PATH of `environment`, the variables it starts with:
   /// refused where they hold none, unless that word has a "/" and so needs none. An entry of that PATH that is not from the
   /// root is read in the folder the program starts in. A program found by such an entry is started by the entry with its
-  /// name behind it, "bin/tool", or by "./tool" for an empty entry, and not by a path from the root: a script has that as
-  /// its `$0`. The program has `input`, `output` and `errors` as its standard files: the path of `input` is read in this process's folder, as that of `.file` is, and not in the
-  /// one `in:` names. It leads a process group of its own, with no signal blocked, none ignored but those ignored when
-  /// this process began, as `handleSignals()` says, and no other file of this process open, and on Linux what it runs is
-  /// the first the kernel kills for memory. Once it is let go of, its wait is past its time or a signal ends its wait, it
-  /// is asked to end, unless it was before, and is killed `grace` seconds later with its cleanup undone where that is not
-  /// over: one that needs longer to delete what it made, or to end what it started, is given its seconds here, as in
-  /// `endingWithin: 60`.
+  /// name behind it, "bin/tool", or by "./tool" for an empty entry, and not by a path from the root, and a script has that
+  /// "bin/tool" or "./tool" as its `$0`. The program has `input`, `output` and `errors` as its standard files: the path of
+  /// `input` is read in this process's folder, as that of `.file` is, and not in the one `in:` names. It leads a process
+  /// group of its own, with no signal blocked, none ignored but those ignored when this process began, as
+  /// `handleSignals()` says, and no other file of this process open, and on Linux what it runs is the first the kernel
+  /// kills for memory. Once it is let go of, its wait is past its time or a signal ends its wait, it is asked to end,
+  /// unless it was before, and is killed `grace` seconds later with its cleanup undone where that is not over: one that
+  /// needs longer to delete what it made, or to end what it started, is given its seconds here, as in `endingWithin: 60`.
   ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
   /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the
@@ -191,9 +191,10 @@ public struct Running: ~Copyable, Sendable {
         throw Refused(
           "cannot start \(Self.firstWords(of: words)): the path of the folder it is to start in is empty. "
             + "FileManager.default.currentDirectoryPath is empty where the system gives no path of the folder that this "
-            + "process runs in, as it was removed, its path is too long, or a folder above it may not be entered, and most often "
-            + "such a path comes from there. Where it was removed, start this process in a folder that is there. Where it is "
-            + "still there, leave in: out, and the program starts in it. Or, in the code of this start, name one in in:"
+            + "process runs in, as it was removed, its path is too long or, on macOS, a folder above it may not be entered, "
+            + "and most often such a path comes from there. Where it was removed, start this process in a folder that is "
+            + "there. Where it is still there, leave in: out, and the program starts in it. Or, in the code of this start, "
+            + "name one in in:"
         )
       }
       var isFolder: ObjCBool = false
@@ -857,7 +858,8 @@ private func found(_ program: String, on path: String, startingIn folder: String
 /// is one from the root, but where the system gives this process no path of its folder, as it was removed, its path is too
 /// long or, on macOS, a folder above it may not be entered: "bin/sh" then, or "./sh" for an empty entry, which this process
 /// reads in that folder, and `Running` in the one `in:` names. Where a folder above this process's may not be entered, Linux
-/// gives a path from the root all the same, and that path starts nothing: give `Running` the name there.
+/// gives a program found in this process's folder a path from the root all the same, and that path, which goes through the
+/// closed folder, starts nothing: give `Running` the name there.
 public func programOnPath(_ program: String, path: String? = nil) throws -> String {
   // one named with a "/" is looked for on no PATH
   guard let path = program.contains("/") ? "" : path ?? environmentOfThisProcess["PATH"] else {

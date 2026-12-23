@@ -310,8 +310,8 @@ func readInAFolderWithNoPath(_ path: String, whereThatIsThere mend: String) -> S
   if path.hasPrefix("/") { return nil }
   return
     "is read in the folder that this process runs in, and the system gives no path of that folder, as it was removed, its "
-    + "path is too long, or a folder above it may not be entered. Where it was removed, start this process in a folder that "
-    + "is there. Where it is still there, \(mend). Or, in the code of this call, give a path from the root"
+    + "path is too long or, on macOS, a folder above it may not be entered. Where it was removed, start this process in a "
+    + "folder that is there. Where it is still there, \(mend). Or, in the code of this call, give a path from the root"
 }
 
 /// Behind a mend of another cause whose commands name such a path: who runs them is in another folder. Nothing for any other
@@ -320,5 +320,5 @@ private func whereTheCommandsAreRun(_ path: String) -> String {
   if path.hasPrefix("/") { return "" }
   return
     ". The path \(path) is read in the folder that this process runs in, of which the system gives no path: run these "
-    + "commands in that folder"
+    + "commands in that folder, once each folder above it may be entered"
 }

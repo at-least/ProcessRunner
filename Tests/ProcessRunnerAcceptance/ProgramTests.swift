@@ -76,10 +76,10 @@ private func end(of waited: consuming Waited) -> End? {
 
 private let refusalOfAnEmptyFolder =
   "cannot start true: the path of the folder it is to start in is empty. FileManager.default.currentDirectoryPath is empty "
-  + "where the system gives no path of the folder that this process runs in, as it was removed, its path is too long, or a "
-  + "folder above it may not be entered, and most often such a path comes from there. Where it was removed, start this "
-  + "process in a folder that is there. Where it is still there, leave in: out, and the program starts in it. Or, in the "
-  + "code of this start, name one in in:"
+  + "where the system gives no path of the folder that this process runs in, as it was removed, its path is too long or, on "
+  + "macOS, a folder above it may not be entered, and most often such a path comes from there. Where it was removed, start "
+  + "this process in a folder that is there. Where it is still there, leave in: out, and the program starts in it. Or, in "
+  + "the code of this start, name one in in:"
 
 @Test func aProgramInAFolderWhosePathIsEmptyIsRefusedWithThatCauseBeforeItsFilesAreEmptied() throws
 {
@@ -114,8 +114,8 @@ private let refusalOfAnEmptyFolder =
 /// What a refusal says of a path that is not there and is read in the folder this process runs in where that has none itself.
 private func isReadInAFolderWithNoPath(whereThatIsThere mend: String) -> String {
   "is read in the folder that this process runs in, and the system gives no path of that folder, as it was removed, its "
-    + "path is too long, or a folder above it may not be entered. Where it was removed, start this process in a folder that "
-    + "is there. Where it is still there, \(mend). Or, in the code of this call, give a path from the root"
+    + "path is too long or, on macOS, a folder above it may not be entered. Where it was removed, start this process in a "
+    + "folder that is there. Where it is still there, \(mend). Or, in the code of this call, give a path from the root"
 }
 
 /// Also of one that is there and may not be run, or is a folder.
@@ -127,7 +127,8 @@ private func isNoFileThatRuns(_ path: String) -> String {
 
 /// What one says there after the commands that mend another cause.
 private let runTheseThere =
-  "is read in the folder that this process runs in, of which the system gives no path: run these commands in that folder"
+  "is read in the folder that this process runs in, of which the system gives no path: run these commands in that folder, "
+  + "once each folder above it may be entered"
 
 private let endingAtOnce = "cannot start sh -c exit 0"
 

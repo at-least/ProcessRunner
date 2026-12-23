@@ -41,5 +41,5 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
   the refusal names the folder.
 - A second try of a start whose program is held open for writing: the refusal says how to see who holds it, and what to
   do for each cause.
-- Fewer declarations than EnvironmentGivenAsADictionary.swift has to refuse a dictionary for `environment:`: with one
+- Fewer declarations that refuse a dictionary for `environment:` than EnvironmentGivenAsADictionary.swift has: with one
   for each name the compiler's words mislead.
