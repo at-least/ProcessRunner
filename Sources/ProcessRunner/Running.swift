@@ -545,8 +545,10 @@ public struct Running: ~Copyable, Sendable {
       }
       let byTheLooks = startedByTheLooks.withLock { $0[pid] } ?? []
       if before.isEmpty, byTheLooks.isEmpty { return (found, notRead) }
-      // read anew, as the processes at the signal may hold what was started since that look
+      // read anew, as the processes at the signal may hold what was started since that look, and the program may have started
+      // others since
       let now = try processesNow()
+      found.formUnion(otherGroups(startedBy: pid, among: now))
       // each by itself: a number may be that of one process in the one and of another in the other
       let atTheSignal = ProcessRunner.processes(startedBy: pid, among: before)
       found.formUnion(otherGroupsLeft(by: pid, of: atTheSignal + byTheLooks, to: now))
