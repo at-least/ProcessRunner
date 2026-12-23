@@ -617,8 +617,24 @@ func aProgramStartedWithNoPathIsLookedForInTheSystemsFolders(environment: Progra
   #expect(
     refused?.description
       == "cannot start no-such-program-of-the-tests: no PATH is given, and neither /usr/bin nor /bin holds "
-      + "no-such-program-of-the-tests: give the program a PATH, as in environment: "
-      + ".only([\"PATH\": \"/usr/local/bin:/usr/bin:/bin\"]), or name it by its path from the root")
+      + "no-such-program-of-the-tests: add a PATH with its folder to the variables the program is given, as "
+      + "\"PATH\": \"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and "
+      + "not in leavingOut:, or name it by its path from the root")
+}
+
+/// In a process of its own, as every test that starts a program looks for it on this one's PATH meanwhile.
+@Test func aProgramLookedForInAProcessWithNoPathIsRefusedByTheWordsThatGiveOneToTheLook() async {
+  await #expect(processExitsWith: .success) {
+    unsafe unsetenv("PATH")
+    let refused = #expect(throws: Refused.self) {
+      try programOnPath("no-such-program-of-the-tests")
+    }
+    #expect(refused?.notOnThePath?.path == "/usr/bin:/bin")
+    #expect(
+      refused?.description
+        == "no PATH is given, and neither /usr/bin nor /bin holds no-such-program-of-the-tests: give the PATH to look "
+        + "on, as in path: \"/usr/local/bin:/usr/bin:/bin\", or name it by its path from the root")
+  }
 }
 
 @Test func aProgramIsNotGivenTheVariablesLeftOut() throws {

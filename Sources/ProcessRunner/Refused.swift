@@ -3,7 +3,8 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   public let description: String
   /// Where a program's end is the cause.
   public let end: End?
-  /// Where no folder of the PATH holds the program is the cause, for a caller that knows how it is installed there.
+  /// Where the cause is that no folder of the PATH holds the program, or that no PATH was given and neither /usr/bin nor
+  /// /bin holds it: for a caller that knows how it is installed there.
   public let notOnThePath: NotOnThePath?
 
   public struct NotOnThePath: Equatable, Sendable {

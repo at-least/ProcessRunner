@@ -158,7 +158,12 @@ public struct Running: ~Copyable, Sendable {
     }
     let program: String
     do {
-      program = try found(first, on: variables["PATH"], startingIn: folder)
+      program = try found(
+        first, on: variables["PATH"], startingIn: folder,
+        toGiveAPath:
+          "add a PATH with its folder to the variables the program is given, as \"PATH\": "
+          + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and "
+          + "not in leavingOut:")
     } catch {
       throw Refused(
         "cannot start \(Self.firstWords(of: words)): \(error)",
@@ -226,7 +231,8 @@ public struct Running: ~Copyable, Sendable {
   /// Waits for its end. One that runs past `seconds` is ended as one let go of is, and `.stopped` is its end. Throws
   /// once a signal asks this process to end: when the program, sent that signal too, has ended or is killed, and then
   /// each group of what it started, which is read before the signal is passed on, as that may end the program at once. A
-  /// process whose parent had ended by then is not found, nor one started between the two. It does not throw for a
+  /// process whose parent had ended by then is not found, nor one started between the two. It throws also where the
+  /// program had ended by itself before the wait saw the signal, and its end is then not given. It does not throw for a
   /// program that the cleanup started after the signal, as `AfterASignal.startsAsCleanup` says.
   public consuming func wait(stoppingAfter seconds: Int = programBound) throws -> End {
     let waited = try wait(upTo: Double(seconds))
@@ -264,8 +270,7 @@ public struct Running: ~Copyable, Sendable {
 
   /// Its end, or the program itself where it still runs after `seconds`, to wait for again. With 0 seconds it asks
   /// whether the program has ended by now: that is how a caller learns the end of a program it does not want to wait for.
-  /// Throws as `wait(stoppingAfter:)` does, with 0 seconds too, and also where the program had ended by itself before
-  /// this call saw the signal, whose end is then not given. It throws for a signal only once the program and what it
+  /// Throws as `wait(stoppingAfter:)` does, with 0 seconds too. It throws for a signal only once the program and what it
   /// started have ended or are killed, which may take as long as letting go of the program does: a caller whose thread
   /// may not be held so long makes this call on another.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
@@ -520,8 +525,10 @@ func candidates(_ program: String, on path: String, in folder: String?, from her
   }
 }
 
-private func found(_ program: String, on path: String?, startingIn folder: String?) throws -> String
-{
+/// `toGiveAPath` says how the caller of this is given a PATH, for the refusal where `path` is nil.
+private func found(
+  _ program: String, on path: String?, startingIn folder: String?, toGiveAPath: String
+) throws -> String {
   let folders = path ?? "/usr/bin:/bin"
   let files = candidates(
     program, on: folders, in: folder, from: FileManager.default.currentDirectoryPath)
@@ -545,8 +552,8 @@ private func found(_ program: String, on path: String?, startingIn folder: Strin
   }
   if path == nil {
     throw Refused(
-      "no PATH is given, and neither /usr/bin nor /bin holds \(program): give the program a PATH, as in "
-        + "environment: .only([\"PATH\": \"/usr/local/bin:/usr/bin:/bin\"]), or name it by its path from the root",
+      "no PATH is given, and neither /usr/bin nor /bin holds \(program): \(toGiveAPath), or name it by its path from "
+        + "the root",
       notOnThePath: Refused.NotOnThePath(program: program, path: folders))
   }
   throw Refused(
@@ -555,7 +562,12 @@ private func found(_ program: String, on path: String?, startingIn folder: Strin
 }
 
 /// The file `Running` starts for a program of that name where `path` is the PATH the program is given; with no `path`,
-/// where the program is given this process's own variables.
+/// where the program is given this process's own variables. A nil `path` is none given: `path: variables["PATH"]` of
+/// variables that hold none looks on this process's PATH, where `Running` given `.only(variables)` looks in /usr/bin and
+/// /bin, so give "/usr/bin:/bin" for a program given no PATH. An entry of the PATH that is not from the root is read in
+/// this process's folder, where `Running` reads it in the one `in:` names.
 public func programOnPath(_ program: String, path: String? = nil) throws -> String {
-  try found(program, on: path ?? environmentOfThisProcess["PATH"], startingIn: nil)
+  try found(
+    program, on: path ?? environmentOfThisProcess["PATH"], startingIn: nil,
+    toGiveAPath: "give the PATH to look on, as in path: \"/usr/local/bin:/usr/bin:/bin\"")
 }
