@@ -19,15 +19,19 @@ func refuseToEmptyTheInput(
   }
   if written.isEmpty { return }
   let its = written.map { "its \($0.use.rawValue)\($0.path == input ? "" : " (\($0.path))")" }
-  let arguments = written.map { "\($0.use.rawValue):" }.joined(separator: " and ")
-  // errors are not to stand in the place of what the program reads
-  let inItsPlace =
-    written.contains { $0.use == .output }
-    ? ", and put that in the place of \(input) once the program has ended" : ""
+  // what a program had printed as it failed is not to stand in the place of what it reads, nor are its errors
+  let onceDone = "in the place of \(input) once the program has ended with exit status 0"
+  let mend =
+    switch written.map(\.use) {
+    case [.output]: "give another file in output:, and put that \(onceDone)"
+    case [.errors]: "give another file in errors:"
+    default:
+      "give another file in output: and one of its own in errors:, and put that of output: alone \(onceDone)"
+    }
   throw Refused(
     "cannot start \(Running.firstWords(of: words))\(folder.map { " in \($0)" } ?? ""): its input and "
       + "\(its.joined(separator: " and ")) are one file, \(input), which the system empties before the program reads it: "
-      + "give another file in \(arguments)\(inItsPlace)"
+      + mend
   )
 }
 

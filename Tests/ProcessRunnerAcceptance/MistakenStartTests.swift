@@ -37,15 +37,19 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
     #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
     let asWritten = written == names ? "" : " (\(written))"
     let its = uses.map { "its \($0)\(asWritten)" }.joined(separator: " and ")
-    let arguments = uses.map { "\($0):" }.joined(separator: " and ")
-    // the errors of a program are not to stand in the place of what it reads
-    let inItsPlace =
-      uses.contains("output")
-      ? ", and put that in the place of \(names) once the program has ended" : ""
+    // what a program had printed as it failed is not to stand in the place of what it reads, nor are its errors
+    let onceDone = "in the place of \(names) once the program has ended with exit status 0"
+    let mend =
+      switch uses {
+      case ["output"]: "give another file in output:, and put that \(onceDone)"
+      case ["errors"]: "give another file in errors:"
+      default:
+        "give another file in output: and one of its own in errors:, and put that of output: alone \(onceDone)"
+      }
     #expect(
       refused
         == "cannot start sort: its input and \(its) are one file, \(names), which the system empties before the "
-        + "program reads it: give another file in \(arguments)\(inItsPlace)")
+        + "program reads it: \(mend)")
   }
 }
 
