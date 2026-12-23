@@ -51,12 +51,14 @@ public struct Running: ~Copyable, Sendable {
   /// alone begins none.
   public static var secondsToEnd: Int { 10 }
 
+  /// No refusal shows a word after these, which may be a secret.
+  static let shownWords = 12
+
   /// A program's first 12 words and how many more, as each refusal names it.
   public static func firstWords(of words: [String]) -> String {
-    let shown = 12
-    let more = words.count - shown
+    let more = words.count - shownWords
     let rest = more > 0 ? " and \(more) more \(more == 1 ? "word" : "words")" : ""
-    return words.prefix(shown).joined(separator: " ") + rest
+    return words.prefix(shownWords).joined(separator: " ") + rest
   }
 
   deinit { _ = endItAndWhatItStarted() }

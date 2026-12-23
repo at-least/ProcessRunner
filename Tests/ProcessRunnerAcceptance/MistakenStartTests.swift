@@ -88,30 +88,65 @@ func aProgramReadsAndWritesTheOneFileWhereThatIsADevice(device: String) throws {
 
 private let endsAtANUL =
   "holds a NUL, a byte of 0, at which the system ends what it reads, and it would have read "
-private let withoutTheNUL =
-  "give it without the NUL. One is most often there where a text whose parts NULs divide, as find -print0 writes it, was "
-  + "not split at them, or where a C string was read past its end"
+private func splitOrGive(_ whole: String) -> String {
+  "split the text at its NULs, as where they divide the paths that find -print0 writes, or give the \(whole) that was meant"
+}
+
+/// As a refusal shows it, with its bytes counted. It is no longer than the 400 bytes that one shows.
+private func counted(_ text: String) -> String {
+  "\"\(text.split(separator: "\0", omittingEmptySubsequences: false).joined(separator: #"\0"#))\" (\(text.utf8.count) bytes)"
+}
 
 /// The files would be opened, and the output emptied, before the program is run.
 @Test func aWordThatHoldsANULIsRefusedAndNothingIsRunWithWhatStandsBeforeIt() throws {
   try inFolder { folder in
     let (kept, output) = ("\(folder)/kept", "\(folder)/output")
     for file in [kept, output] { try Data("before".utf8).write(to: URL(fileURLWithPath: file)) }
-    let shown = "\(kept)\\0old"
     #expect(
       refusal {
         try run(["rm", "-f", "\(kept)\0old"], output: .file(output), errors: .ofThisProcess)
       }
-        == "cannot start rm -f \(shown): word 3 of its words, \"\(shown)\", \(endsAtANUL)\"\(kept)\": \(withoutTheNUL)"
-    )
+        == "cannot start rm -f \(kept)\\0old: word 3 of its words, \(counted("\(kept)\0old")), \(endsAtANUL)"
+        + "\(counted(kept)): \(splitOrGive("word"))")
     for file in [kept, output] {
       #expect(try String(contentsOfFile: file, encoding: .utf8) == "before")
     }
     #expect(
       refusal { try run(["true\0false"], output: nowhere, errors: nowhere) }
-        == "cannot start true\\0false: word 1 of its words, \"true\\0false\", \(endsAtANUL)\"true\": \(withoutTheNUL)"
-    )
+        == "cannot start true\\0false: word 1 of its words, \"true\\0false\" (10 bytes), \(endsAtANUL)\"true\" (4 bytes): "
+        + splitOrGive("word"))
   }
+}
+
+/// As one that was to be split at its NULs is, of a folder of many files. It is cut between two of Unicode's scalars, and a
+/// letter there is of two bytes, so that every other place is inside one.
+@Test(arguments: ["", "a"])
+func aLongWordThatHoldsANULIsShownByAPartOfItAroundTheFirst(shiftedBy one: String) throws {
+  let e = "\u{e9}"
+  let (before, behind) = (
+    one + String(repeating: e, count: 50_000), String(repeating: "\(e)\0", count: 50_000)
+  )
+  let word = "\(before)\0\(behind)"
+  let refused = try #require(
+    refusal { try run(["true", word, before], output: nowhere, errors: nowhere) })
+  func es(_ count: Int) -> String { String(repeating: e, count: count) }
+  let part = "…\(es(100))\\0\(String(repeating: "\(e)\\0", count: 66))…"
+  // from its beginning, as it holds none
+  let beginning = "\(one)\(es(one.isEmpty ? 200 : 199))…"
+  let (all, first) = ("(\(word.utf8.count) bytes)", "(\(before.utf8.count) bytes)")
+  #expect(
+    refused
+      == "cannot start true \(part) \(all) \(beginning) \(first): word 2 of its words, \"\(part)\" \(all), \(endsAtANUL)"
+      + "\"\(beginning)\" \(first): \(splitOrGive("word"))")
+}
+
+/// As no refusal shows a word past the twelfth, which may be a secret.
+@Test func aWordPastTheTwelfthThatHoldsANULIsRefusedByItsNumberAndItsLengthAlone() {
+  let words = ["true"] + (2...12).map(String.init)
+  #expect(
+    refusal { try run(words + ["13", "--password=sécret\0"], output: nowhere, errors: nowhere) }
+      == "cannot start true 2 3 4 5 6 7 8 9 10 11 12 and 2 more words: word 14 of its words, of 19 bytes, \(endsAtANUL)the "
+      + "first 18 bytes of it: \(splitOrGive("word"))")
 }
 
 @Test(arguments: ["input", "output", "errors", "folder"])
@@ -135,7 +170,7 @@ func aPathThatHoldsANULIsRefusedAndTheOneBeforeItIsNeitherReadNorEmptied(use: St
       : "the path of the file of its \(use) (\(use):)"
     #expect(
       refused
-        == "cannot start true: \(which), \"\(before)\\0old\", \(endsAtANUL)\"\(before)\": \(withoutTheNUL)"
+        == "cannot start true: \(which), \(counted(path)), \(endsAtANUL)\(counted(before)): \(splitOrGive("path"))"
     )
     #expect(try String(contentsOfFile: file, encoding: .utf8) == "before")
   }
@@ -143,19 +178,21 @@ func aPathThatHoldsANULIsRefusedAndTheOneBeforeItIsNeitherReadNorEmptied(use: St
 
 /// A value may be a secret, so the refusal shows none of it.
 @Test func aVariableThatHoldsANULIsRefusedAndItsValueIsNotShown() {
-  for (environment, which) in [
+  for (environment, wanted) in [
     (
       ProgramEnvironment.ofThisProcess(adding: ["A": "1", "TOKEN": "sécret\0rest"]),
-      "the value of its variable TOKEN \(endsAtANUL)the first 7 bytes of it. The value is not shown, as it may be a secret"
+      "the value of its variable \"TOKEN\", of 12 bytes, \(endsAtANUL)the first 7 bytes of it. The value is not shown, as it "
+        + "may be a secret: \(splitOrGive("value"))"
     ),
     (
-      .only(["A\0B": "1", "PATH": "/usr/bin:/bin"]),
-      "the name of its variable \"A\\0B\" \(endsAtANUL)\"A\", and none of its value"
+      .only(["AB\0C": "1", "PATH": "/usr/bin:/bin"]),
+      "the name of its variable, \"AB\\0C\" (4 bytes), \(endsAtANUL)\"AB\" (2 bytes), and none of its value: "
+        + splitOrGive("name")
     ),
   ] {
     #expect(
       refusal { try run(["true"], environment: environment, output: nowhere, errors: nowhere) }
-        == "cannot start true: \(which): \(withoutTheNUL)")
+        == "cannot start true: \(wanted)")
   }
 }
 

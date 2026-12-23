@@ -40,20 +40,27 @@ func refuseANUL(
   in words: [String], steps: [StepOfAStart], variables: [(key: String, value: String)]
 ) throws(Refused) {
   guard let found = whatHoldsANUL(among: words, steps: steps, variables: variables) else { return }
+  let start = Running.firstWords(
+    of: words.map { word in
+      let part = PartOfAText(of: word)
+      return part.isAll ? part.shown : "\(part.shown) (\(bytes(of: word)))"
+    })
   throw Refused(
-    "cannot start \(Running.firstWords(of: words.map(withEachNULShown))): \(found.which) holds a NUL, a byte of 0, at "
-      + "which the system ends what it reads, and it would have read \(found.read): give it without the NUL. One is most "
-      + "often there where a text whose parts NULs divide, as find -print0 writes it, was not split at them, or where a "
-      + "C string was read past its end")
+    "cannot start \(start): \(found.which) holds a NUL, a byte of 0, at which the system ends what it reads, and it would "
+      + "have read \(found.read): split the text at its NULs, as where they divide the paths that find -print0 writes, or "
+      + "give the \(found.whole) that was meant")
 }
 
-/// The first of them, and what the system would have read of it, in the words of the refusal.
+/// The first of them, what the system would have read of it, and what the whole is, in the words of the refusal.
 private func whatHoldsANUL(
   among words: [String], steps: [StepOfAStart], variables: [(key: String, value: String)]
-) -> (which: String, read: String)? {
+) -> (which: String, read: String, whole: String)? {
   for (index, word) in words.enumerated() {
     if let read = word.bytesBeforeANUL {
-      return ("word \(index + 1) of its words, \"\(withEachNULShown(word))\",", "\"\(read)\"")
+      let which = "word \(index + 1) of its words,"
+      return index < Running.shownWords
+        ? ("\(which) \(counted(word)),", counted(read), "word")
+        : ("\(which) of \(bytes(of: word)),", "the first \(bytes(of: read)) of it", "word")
     }
   }
   for step in steps {
@@ -64,20 +71,20 @@ private func whatHoldsANUL(
       case .enters(let folder): (folder, "the path of the folder it is to start in (in:)")
       }
     if let read = path.bytesBeforeANUL {
-      return ("\(which), \"\(withEachNULShown(path))\",", "\"\(read)\"")
+      return ("\(which), \(counted(path)),", counted(read), "path")
     }
   }
   for (name, value) in variables {
     if let read = name.bytesBeforeANUL {
       return (
-        "the name of its variable \"\(withEachNULShown(name))\"",
-        "\"\(read)\", and none of its value"
+        "the name of its variable, \(counted(name)),", "\(counted(read)), and none of its value",
+        "name"
       )
     }
     if let read = value.bytesBeforeANUL {
       return (
-        "the value of its variable \(name)",
-        "the first \(read.utf8.count) bytes of it. The value is not shown, as it may be a secret"
+        "the value of its variable \"\(PartOfAText(of: name).shown)\", of \(bytes(of: value)),",
+        "the first \(bytes(of: read)) of it. The value is not shown, as it may be a secret", "value"
       )
     }
   }
@@ -106,7 +113,37 @@ func refuseANameReadAsAnother(
   }
 }
 
-/// Whoever reads the refusal sees nothing of a NUL itself.
-private func withEachNULShown(_ text: String) -> String {
-  text.parts(betweenBytesOf: "\0").joined(separator: #"\0"#)
+private func counted(_ text: String) -> String {
+  "\"\(PartOfAText(of: text).shown)\" (\(bytes(of: text)))"
+}
+
+private func bytes(of text: String) -> String {
+  text.utf8.count == 1 ? "1 byte" : "\(text.utf8.count) bytes"
+}
+
+/// What a refusal shows of a text that may be of any length, as a list of files that was not split at its NULs is.
+private struct PartOfAText {
+  /// Around the first NUL, or from the beginning where there is none. With "…" at each end where it was cut, and `\0` for each
+  /// NUL, of which its reader would see nothing.
+  let shown: String
+  let isAll: Bool
+
+  init(of text: String) {
+    let bytes = text.utf8
+    var start = bytes.startIndex
+    if let nul = bytes.firstIndex(of: 0) {
+      start = bytes.index(nul, offsetBy: -200, limitedBy: start) ?? start
+    }
+    var end = bytes.index(start, offsetBy: 400, limitedBy: bytes.endIndex) ?? bytes.endIndex
+    // not in the midst of the bytes of one of Unicode's scalars, which would be shown as another
+    while start > bytes.startIndex, UTF8.isContinuation(bytes[start]) {
+      bytes.formIndex(after: &start)
+    }
+    while end < bytes.endIndex, UTF8.isContinuation(bytes[end]) { bytes.formIndex(before: &end) }
+    let part = String(decoding: bytes[start..<end], as: UTF8.self)
+      .parts(betweenBytesOf: "\0").joined(separator: #"\0"#)
+    shown =
+      (start == bytes.startIndex ? "" : "…") + part + (end == bytes.endIndex ? "" : "…")
+    isAll = start == bytes.startIndex && end == bytes.endIndex
+  }
 }
