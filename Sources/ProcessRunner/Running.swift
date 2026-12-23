@@ -174,12 +174,7 @@ public struct Running: ~Copyable, Sendable {
     handleSignals()
     let steps = StepOfAStart.all(input: input, output: output, errors: errors, folder: folder)
     let variables = environment.variables
-    // sorted, as a dictionary has another order in each process: a program that goes by the order of its variables does the
-    // same at each run
-    let variablesInOrder = variables.sorted {
-      $0.key.utf8.lexicographicallyPrecedes($1.key.utf8)
-    }
-    try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: variablesInOrder)
+    try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: variables)
     var actions = unsafe emptyFileActions()
     var results = unsafe [prepare(&actions, toDo: steps)]
     defer { unsafe posix_spawn_file_actions_destroy(&actions) }
@@ -245,7 +240,9 @@ public struct Running: ~Copyable, Sendable {
     let program: String
     do {
       // one named with a "/" is looked for on no PATH
-      guard let path = first.bytesHold("/") ? "" : variables["PATH"] else {
+      guard
+        let path = first.bytesHold("/") ? "" : variables.first(where: { $0.key == "PATH" })?.value
+      else {
         throw Refused(
           "the variables it starts with hold no PATH to look for \(first) on: add one, as \"PATH\": "
             + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and do not "
@@ -258,7 +255,7 @@ public struct Running: ~Copyable, Sendable {
         notOnThePath: (error as? Refused)?.notOnThePath)
     }
     let argv = unsafe words.map { unsafe strdup($0) } + [nil]
-    let envp = unsafe variablesInOrder.map { unsafe strdup("\($0)=\($1)") } + [nil]
+    let envp = unsafe variables.map { unsafe strdup("\($0)=\($1)") } + [nil]
     defer {
       for unsafe pointer in unsafe argv + envp {
         unsafe free(pointer)

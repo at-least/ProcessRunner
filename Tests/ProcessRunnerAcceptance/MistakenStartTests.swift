@@ -384,6 +384,18 @@ func aNULInANameThatHoldsAnEqualsSignIsRefusedAndWhatStandsBehindThatIsNotShown(
   #expect(Array(printed.utf8) == Array("e\u{301}=1\nf=2".utf8))
 }
 
+/// The process has a variable whose name is one letter, "\u{e9}". The same letter as an "e" and a mark is another name to the
+/// system, and the same to Swift, which took the given variable for the one there.
+@Test func aNameThatIsAnothersLetterInOtherBytesIsAVariableOfItsOwn() throws {
+  let printed = try answer(
+    [try besideTheTests("signalled-program"), "changes-a-variable-named-by-one-letter"],
+    environment: .ofThisProcess(adding: ["\u{e9}": "its own"]))
+  let wanted =
+    "added: e\u{301}=given \u{e9}=its own\nleft out by the other: \u{e9}=its own\nleft out: \n"
+    + "the work went on\ncleaned up"
+  #expect(Array(printed.utf8) == Array(wanted.utf8), "\(printed)")
+}
+
 // MARK: by bytes
 
 /// What stands behind the "/" and behind the ":" is a mark that is one character of Swift's with it.

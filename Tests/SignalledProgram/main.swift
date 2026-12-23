@@ -29,7 +29,7 @@ import SignalsAtTheStart
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
-/// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`,
+/// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`, `changes-a-variable-named-by-one-letter`,
 /// `answers-with-a-letter-of-many-marks`, `reads-a-path-of-a-letter-of-many-marks`, `starts-one-in-the-folder-it-runs-in-by-its-path` and
 /// `ends-one-where-proc-holds-no-process` take none too; with an empty folder as its second word, the last has that as the
 /// root, where no /proc is.
@@ -1305,6 +1305,15 @@ func work() throws {
     print("with its own: \(try shown(.ofThisProcess()))")
     print("with A over them: \(try shown(.ofThisProcess(adding: ["A": "1"])))")
     print("with those alone: \(try shown(.only(ProcessInfo.processInfo.environment)))")
+  case "changes-a-variable-named-by-one-letter":
+    func shown(_ environment: ProgramEnvironment) throws -> String {
+      try answer(["/usr/bin/env"], environment: environment).split(separator: "\n")
+        .filter { $0.utf8.starts(with: "\u{e9}=".utf8) || $0.utf8.starts(with: "e\u{301}=".utf8) }
+        .joined(separator: " ")
+    }
+    print("added: \(try shown(.ofThisProcess(adding: ["e\u{301}": "given"])))")
+    print("left out by the other: \(try shown(.ofThisProcess(leavingOut: ["e\u{301}"])))")
+    print("left out: \(try shown(.ofThisProcess(leavingOut: ["\u{e9}"])))")
   case "names-a-path-that-is-read-in-the-folder-it-runs-in": try nameAPathReadInThisFolder()
   case "ends-one-after-a-child-that-it-does-not-wait-for":
     let startingOneAndNotWaitingForIt = #"""
