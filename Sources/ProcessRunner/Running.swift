@@ -117,7 +117,9 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// A start is refused before any file is opened where one of its words, a path or the name or the value of a variable
   /// holds a NUL, a byte of 0: the system ends each at that, and would start the program with less than was given, as
-  /// `rm -rf /data/` for "/data/\0old".
+  /// `rm -rf /data/` for "/data/\0old". So is it where `environment` is given a variable whose name is empty or holds
+  /// "=", at which the system ends a name: "A=B" would become the variable "A". One of no name that this process was itself
+  /// started with refuses no start, and the program has it too, also where `.only` hands on this process's variables.
   ///
   /// A start is refused too, before any file is emptied, where its output or its errors would go to the file of the
   /// program itself, or to that of its input, by a link too: the system would empty that one before the program reads it.
@@ -161,6 +163,7 @@ public struct Running: ~Copyable, Sendable {
     // same at each run
     let variablesInOrder = variables.sorted { $0.key < $1.key }
     try refuseANUL(in: words, steps: steps, variables: variablesInOrder)
+    try refuseANameReadAsAnother(among: variablesInOrder, before: words)
     var actions = unsafe emptyFileActions()
     var results = unsafe [prepare(&actions, toDo: steps)]
     defer { unsafe posix_spawn_file_actions_destroy(&actions) }

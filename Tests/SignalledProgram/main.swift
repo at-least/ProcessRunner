@@ -29,7 +29,7 @@ import SignalsAtTheStart
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
-/// `started-with-SIGCHLD-ignored`, `starts-one-in-the-folder-it-runs-in-by-its-path` and
+/// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`, `starts-one-in-the-folder-it-runs-in-by-its-path` and
 /// `ends-one-where-proc-holds-no-process` take none too; with an empty folder as its second word, the last has that as the
 /// root, where no /proc is.
 /// `starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed` takes none too, or a file to write for:
@@ -1269,6 +1269,15 @@ func work() throws {
     try run(
       ["true"], in: FileManager.default.currentDirectoryPath, output: .ofThisProcess,
       errors: .ofThisProcess)
+  case "starts-env-with-its-own-variables":
+    // the system's C library may have added others to them
+    func shown(_ environment: ProgramEnvironment) throws -> String {
+      try answer(["/usr/bin/env"], environment: environment).split(separator: "\n")
+        .filter { $0.hasPrefix("=") || $0.hasPrefix("A=") }.sorted().joined(separator: " ")
+    }
+    print("with its own: \(try shown(.ofThisProcess()))")
+    print("with A over them: \(try shown(.ofThisProcess(adding: ["A": "1"])))")
+    print("with those alone: \(try shown(.only(ProcessInfo.processInfo.environment)))")
   case "names-a-path-that-is-read-in-the-folder-it-runs-in": try nameAPathReadInThisFolder()
   case "ends-one-after-a-child-that-it-does-not-wait-for":
     let startingOneAndNotWaitingForIt = #"""

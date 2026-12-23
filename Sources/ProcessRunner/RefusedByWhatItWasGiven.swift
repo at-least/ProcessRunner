@@ -74,6 +74,28 @@ private func whatHoldsANUL(
   return nil
 }
 
+/// The system ends the name of a variable at its first "=", and knows none of no name.
+func refuseANameReadAsAnother(
+  among variables: [(key: String, value: String)], before words: [String]
+) throws(Refused) {
+  for (name, value) in variables where name.isEmpty || name.bytesHold("=") {
+    // who started this process may have given it such a one, and no start is refused for what its caller did not write
+    if environmentOfThisProcess[name] == value { continue }
+    let start =
+      "cannot start \(Running.firstWords(of: words)): the name of a variable given in environment: is"
+    if name.isEmpty {
+      throw Refused(
+        "\(start) empty, and the system would have read no variable of it: give the variable a name, or leave it out"
+      )
+    }
+    let parts = name.parts(betweenBytesOf: "=")
+    throw Refused(
+      "\(start) \"\(name)\", which holds \"=\", at which the system ends a name: it would have read the variable "
+        + "\"\(parts[0])\", its value beginning with \"\(parts.dropFirst().joined(separator: "="))=\": give a name "
+        + "without \"=\", and as its value what is to stand behind that")
+  }
+}
+
 /// Whoever reads the refusal sees nothing of a NUL itself.
 private func withEachNULShown(_ text: String) -> String {
   text.parts(betweenBytesOf: "\0").joined(separator: #"\0"#)

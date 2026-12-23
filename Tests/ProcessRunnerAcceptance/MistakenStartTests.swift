@@ -123,6 +123,65 @@ func aPathThatHoldsANULIsRefusedAndTheOneBeforeItIsNeitherReadNorEmptied(use: St
   }
 }
 
+// MARK: the names of variables
+
+/// The second "=" stands with a mark behind it, with which it is one character of Swift's.
+@Test func aVariableWhoseNameTheSystemWouldReadAsAnotherIsRefusedWithTheNameAsGiven() {
+  func said(of name: String, _ read: String, _ behind: String) -> String {
+    "cannot start true: the name of a variable given in environment: is \"\(name)\", which holds \"=\", at which the system "
+      + "ends a name: it would have read the variable \"\(read)\", its value beginning with \"\(behind)=\": give a name "
+      + "without \"=\", and as its value what is to stand behind that"
+  }
+  for (name, wanted) in [
+    ("A=B", said(of: "A=B", "A", "B")), ("A=\u{301}B", said(of: "A=\u{301}B", "A", "\u{301}B")),
+    ("=A", said(of: "=A", "", "A")),
+    (
+      "",
+      "cannot start true: the name of a variable given in environment: is empty, and the system would have read no variable "
+        + "of it: give the variable a name, or leave it out"
+    ),
+  ] {
+    for environment in [
+      ProgramEnvironment.ofThisProcess(adding: [name: "1"]),
+      .only([name: "1", "PATH": "/usr/bin:/bin"]),
+    ] {
+      #expect(
+        refusal { try run(["true"], environment: environment, output: nowhere, errors: nowhere) }
+          == wanted)
+    }
+  }
+}
+
+/// Whoever starts a process may give it an entry with nothing before its "=", and one with no "=" at all: nobody who starts
+/// a program from there has written it. A program has the first as this process does, also where it is handed on by `.only`.
+@Test func aProcessThatWasGivenAVariableOfNoNameStartsItsProgramsWithIt() throws {
+  try inFolder { folder in
+    let program = try besideTheTests("signalled-program")
+    let output = "\(folder)/output"
+    let words = unsafe [strdup(program), strdup("starts-env-with-its-own-variables"), nil]
+    let variables = unsafe [
+      strdup("=odd=1"), strdup("no equals sign"), strdup("PATH=/usr/bin:/bin"), nil,
+    ]
+    defer { for unsafe text in unsafe words + variables { unsafe free(text) } }
+    #if canImport(Darwin)
+      var actions: posix_spawn_file_actions_t?
+    #else
+      var actions = unsafe posix_spawn_file_actions_t()
+    #endif
+    unsafe posix_spawn_file_actions_init(&actions)
+    defer { unsafe posix_spawn_file_actions_destroy(&actions) }
+    unsafe posix_spawn_file_actions_addopen(&actions, 1, output, O_WRONLY | O_CREAT, 0o600)
+    var pid = pid_t()
+    try #require(unsafe posix_spawn(&pid, program, &actions, nil, words, variables) == 0)
+    try #require(waitpid(pid, nil, 0) == pid)
+    let text = try String(contentsOfFile: output, encoding: .utf8)
+    #expect(
+      text
+        == "with its own: =odd=1\nwith A over them: =odd=1 A=1\nwith those alone: =odd=1\nthe work went on\ncleaned up\n"
+    )
+  }
+}
+
 // MARK: sorted
 
 /// `env` prints them as it was given them. One run in 20! would find them in this order by chance.
