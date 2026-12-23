@@ -290,9 +290,9 @@ public struct Running: ~Copyable, Sendable {
   /// Waits for its end. What the program started runs on after that end; where the program runs past `seconds`, it is
   /// ended together with what it started, as one let go of is, and `.stopped` is its end.
   ///
-  /// `seconds` count from this call, and not from the program's start: one that `wait(upTo: 30)` was called for before, and
-  /// this with 570, has had 600, and its end is `.stopped(after: 570)`. The library
-  /// tells the whole nowhere: a caller that waits in turns adds it up where it tells of it.
+  /// `seconds` count from this call, and not from the program's start: one that `wait(upTo: 30)` was called for just
+  /// before, and this with 570, has had 600, and its end is `.stopped(after: 570)`. No end and no refusal gives the sum: a
+  /// caller that waits in turns adds up its waits itself.
   ///
   /// A signal that asks this process to end ends no wait for a program of the cleanup's, as `AtASignal.runsAsCleanup`
   /// says. For one of the work's this throws once such a signal has come, but only after the program and what it

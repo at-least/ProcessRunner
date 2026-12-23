@@ -38,6 +38,17 @@ import Testing
   #expect(atTheSignal.whyTheProcessesWereNotRead == "Permission denied as the signal came")
 }
 
+/// No test can take the last file of the whole system.
+@Test func whereTheWholeSystemHasNoFileLeftTheRefusalSaysWhatFreesOneThere() {
+  let refused = ProcessesNotRead(error: ENFILE).refusal("it was ended, but another may still run")
+  #expect(refused.whyTheProcessesWereNotRead == "Too many open files in system")
+  #expect(
+    refused.description
+      == "it was ended, but another may still run, as the system's processes could not be read (Too many open files in "
+      + "system): look for it with ps -eo pid,ppid,pgid,args. End programs that hold many files open, as it is the whole "
+      + "system that has none left, or raise its limit")
+}
+
 /// Of a program 10 that a signal ended at once: what it had started has another parent since, and a number whose process
 /// has ended since may be a stranger's.
 @Test func whatAnEndedProgramHadStartedIsKnownByItsNumberAndItsStart() {

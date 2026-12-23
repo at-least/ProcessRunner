@@ -1565,10 +1565,6 @@ private let runningInAGroupOfItsOwn =
     }
   }
 
-  private let stoppedAfter1Second =
-    "its stop past its bound of 1 s, with its group: end what it waited for (a test that hangs, a lock another process "
-    + "holds), or give it longer (stoppingAfter:)"
-
   /// Each prints into a folder of its own, whose name is made with no file to open.
   @Test func twoAttemptsBegunWithNoFileLeftToOpenGiveEachItsOwn() throws {
     try inFolder { folder in

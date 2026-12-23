@@ -122,6 +122,11 @@ private final class Marker {}
 let causeGiven = "why the processes were not read: \"no file was left to open\""
 let noCauseGiven = "why the processes were not read: nil"
 
+/// As a refusal says it to who gave the bound.
+let stoppedAfter1Second =
+  "its stop past its bound of 1 s, with its group: end what it waited for (a test that hangs, a lock another process "
+  + "holds), or give it longer (stoppingAfter:)"
+
 /// As a refusal gives a path in a command, also where the folder of the temporary files has a space in its name.
 func quoted(_ path: String) -> String {
   let isPlain = path.allSatisfy {

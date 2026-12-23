@@ -16,18 +16,22 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   public let notOnThePath: NotOnThePath?
   /// Where the cause is that the system's processes could not be read, as on Linux with no file left for this process to
   /// open: why, in words for a sentence of the caller's, as "no file was left to open", or the system's own of another
-  /// error. " as the signal came" stands after them where it was the handler of a signal that could not read them, which
-  /// `Running.killAlone()` alone gives, as it does not throw for the signal itself: the next start of the work's does. What
-  /// may still run, how to look for it and, but for that of a signal, what mends the cause are in the description alone.
+  /// error. " as the signal came" stands after them where the handler of a signal could not read them and this process can
+  /// by now, which `Running.killAlone()` alone gives. Where they cannot be read now either, it gives the words without that.
+  /// What may still run, how to look for it and, but where " as the signal came" stands, what mends the cause are in the
+  /// description alone.
   ///
   /// For a caller that knows better than this library what follows for its program, as one whose program takes with it all
   /// that it started, or that has said the same cause just before. `Running.processes()`, `Running.killAlone()`,
   /// `Running.endAfterWhatItStarted()` and a wait past its bound set it, and so do `run`, `attempt` and `answer` past
-  /// theirs. Those of a wait give `.stopped` as `end` beside it: the program was ended before it was done, whatever this
-  /// value says. Where `attempt` or `answer` could not remove its folder either, the description alone says so.
+  /// theirs. The refusal of a wait, and so that of `run`, `attempt` and `answer`, gives `.stopped` as `end` beside it: the
+  /// program was ended before it was done, whatever this value says. Where `attempt` or `answer` could not remove its
+  /// folder either, the description alone says so.
   ///
   /// Nil in the refusal of a signal, also in one that says what may still run: its cause is the signal, and a caller that
-  /// goes on where this value is there must not go on after that.
+  /// goes on where this value is there must not go on after that. But the value does not tell that no signal came, with
+  /// " as the signal came" or without: `Running.processes()` and `Running.killAlone()` throw for none, and no call for a
+  /// program of the cleanup's does, so each gives it after a signal too. Ask `isInterrupted` whether one came.
   public let whyTheProcessesWereNotRead: String?
 
   public struct NotOnThePath: Equatable, Sendable {

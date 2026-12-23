@@ -21,8 +21,8 @@ import SignalsAtTheStart
 /// call that the place makes, as its `switch` names them. The third of
 /// `lets-go-of-one-that-leaves-what-nobody-waits-for` is what the program does first in perl, as setpgrp(0, 0), or
 /// empty. That of `ends-one-with-no-file-left-to-open` and
-/// of `reads-back-with-no-file-left-to-open` is the call that the place makes, as the `switch` of each names it; the fourth of
-/// that one is the exit status of its program, and the fifth a script in perl by which that writes the path of the folder it
+/// of `refused-after-a-signal-with-still-no-file-left-to-open` and of `reads-back-with-no-file-left-to-open` is the call that the place makes, as the `switch` of each names it; the fourth of
+/// the last is the exit status of its program, and the fifth a script in perl by which that writes the path of the folder it
 /// prints into, to the second word with `.folder` after it. The third of `attempts-one-that-sends-the-signal` is the script
 /// in perl of its program, which is given the second. The third of
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
@@ -716,6 +716,26 @@ func work() throws {
     let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
     try withNoFileLeftToOpen { try raiseSIGINT() }
     try program.killAlone()
+  case "refused-after-a-signal-with-still-no-file-left-to-open":
+    let call = words.dropFirst(2).first ?? ""
+    let program = try Running(
+      ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess,
+      endingWithin: secondsThatOnlyAFaultTakes,
+      atASignal: call == "wait-for-one-of-the-cleanup" ? .runsAsCleanup : .endsAsWork)
+    print("its number is \(program.pid)")
+    let letFilesBeOpened = leaveNoFileToOpen()
+    // the cleanup's program opens files again
+    defer { letFilesBeOpened() }
+    try raiseSIGINT()
+    switch call {
+    case "killAlone": try program.killAlone()
+    case "processes": print("it runs as \(try program.processes())")
+    case "wait-for-one-of-the-cleanup": print("it gave \(try program.wait(stoppingAfter: 1))")
+    case let other:
+      throw Refused(
+        "the third word of \(place) is \(other): give killAlone, processes or wait-for-one-of-the-cleanup"
+      )
+    }
   case "let-go-after-the-signal":
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,

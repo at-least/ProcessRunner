@@ -310,6 +310,37 @@ func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(p
       ], "\(lines)")
   }
 
+  /// The value is there after a signal, and with no word of it: these calls throw for none, and the handler could not read
+  /// the processes, but neither can the call. So it is the call's cause that is said, with what mends that.
+  @Test(arguments: [
+    (
+      call: "killAlone",
+      said: "sleep 300 has ended, but what it had started in groups of its own may still run"
+    ),
+    (call: "processes", said: "what the program PID had started cannot be named"),
+    (
+      call: "wait-for-one-of-the-cleanup",
+      said:
+        "sleep 300 ended with \(stoppedAfter1Second). What it had started in groups of its own may still run"
+    ),
+  ])
+  func aCallThatThrowsForNoSignalGivesTheCauseOfItsOwnAfterOneToo(call: String, said: String)
+    throws
+  {
+    let (end, lines, _) = try signalled(
+      in: "refused-after-a-signal-with-still-no-file-left-to-open", by: call)
+    #expect(end == .exited(128 + SIGINT))
+    let numbers = lines.compactMap { $0.wholeMatch(of: /its number is ([0-9]+)/)?.output.1 }
+    let pid = try #require(numbers.first, "\(lines)")
+    #expect(
+      lines.filter { !$0.hasPrefix("ended sleep 300, ") }.suffix(3) == [
+        causeGiven,
+        "refused: \(said.replacing("PID", with: pid)), as the system's processes could not be read (no file was left to "
+          + "open): look for it with ps -eo pid,ppid,pgid,args. Close files that this process holds open, or raise its limit of "
+          + "open files (ulimit -n)", "cleaned up",
+      ], "\(lines)")
+  }
+
   /// The processes that run are files there, and what a program started is then not known.
   @Test func aSignalThatComesWithNoFileLeftToOpenSaysThatWhatTheProgramsStartedMayRunOn() throws {
     let (end, lines, _) = try signalled(in: "no-file-left-to-open")
