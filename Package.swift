@@ -29,7 +29,7 @@ let package = Package(
       name: "example", dependencies: ["ProcessRunner"], path: "Tests/Example",
       swiftSettings: strict),
     // a process of its own for what would reach every test in the process they share: a signal sent to it, a signal
-    // ignored before its first start, the lock of one of its C streams, its errors made to be held in their buffer, its
+    // it ignores itself, the lock of one of its C streams, its errors made to be held in their buffer, its
     // output and its errors sent to files, its limit of open files lowered, a folder of its own that it runs in.
     // It holds README.md's cleanup, ReadmesCleanup.swift, which a test compares with it and runs after a signal.
     // It asks SignalsAtTheStart whether the signal a place needs was ignored as it began, which no public name of

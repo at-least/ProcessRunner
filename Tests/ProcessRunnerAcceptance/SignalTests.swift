@@ -370,6 +370,7 @@ func aSignalTheProcessIgnoredItselfStartsAtItsDefaultInAProgram(name: String, si
 @Test(arguments: [
   "reader-gone-where-its-signal-was-ignored-before-handleSignals",
   "reader-gone-where-its-signal-was-ignored-before-the-first-start",
+  "reader-gone-where-its-signal-was-ignored-after-the-first-start",
 ])
 func aSIGPIPETheProcessIgnoredItselfEndsNoProgramAndNoWork(place: String) throws {
   let (end, lines, _) = try signalled(in: place)

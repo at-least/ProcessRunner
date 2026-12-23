@@ -101,10 +101,10 @@ each line your cleanup writes once its reader is gone raises one. To say somethi
 
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a
 shell SIGINT for a program it starts in the background): of the four it is not taken, and each program starts with it
-ignored too. SIGPIPE alone is also not taken, and stays ignored in your process, where that ignores it itself before its
-first program (or before `handleSignals()`, where it calls that first), as a network library does to read the error of a
-write whose reader is gone. Every signal but those ignored when your process was started starts at its default in a
-program, though your process ignores it.
+ignored too. A SIGPIPE that your process ignores itself stays ignored too, whether it does so before its first program or
+after, as a network library does to read the error of a write whose reader is gone. SIGINT, SIGTERM and SIGHUP are taken
+by the first program though your process ignores them by then. Every signal but those ignored when your process was
+started starts at its default in a program, though your process ignores it.
 
 ## License
 

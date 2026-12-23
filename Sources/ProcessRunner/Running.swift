@@ -20,8 +20,8 @@ public enum OutputDestination: Equatable, Sendable {
   /// process sees none of it.
   case ofThisProcess
   /// The file at the path, made where it is not there, emptied first. A program's output and its errors may be one file.
-  /// A path that does not begin with "/" is read in this process's folder, that of `input:` too, and not in the one `in:`
-  /// names, where the program reads such paths itself.
+  /// A path that does not begin with "/" is read in this process's folder, and not in the one `in:` names, where the
+  /// program reads such paths itself.
   case file(String)
 }
 
@@ -56,12 +56,13 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Starts the program `words` name, its first looked for on the PATH of `environment`, the variables it starts with,
-  /// and in /usr/bin and /bin where they hold no PATH. It has `input`, `output` and `errors` as its standard files. It
-  /// leads a process group of its own, with no signal blocked, none ignored but those ignored when this process began,
-  /// as `handleSignals()` says, and no other file of this process open, and on Linux what it runs is the first the
-  /// kernel kills for memory. Once it is to be ended it is asked to, and is killed `grace` seconds later with its
-  /// cleanup undone where that is not over: one that needs longer to delete what it made, or to end what it started, is
-  /// given its seconds here, as in `endingWithin: 60`.
+  /// and in /usr/bin and /bin where they hold no PATH. It has `input`, `output` and `errors` as its standard files: the
+  /// path of `input` is read in this process's folder, as that of `.file` is, and not in the one `in:` names. It leads a
+  /// process group of its own, with no signal blocked, none ignored but those ignored when this process began, as
+  /// `handleSignals()` says, and no other file of this process open, and on Linux what it runs is the first the kernel
+  /// kills for memory. Once it is to be ended it is asked to, and is killed `grace` seconds later with its cleanup undone
+  /// where that is not over: one that needs longer to delete what it made, or to end what it started, is given its
+  /// seconds here, as in `endingWithin: 60`.
   ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
   /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the
@@ -262,14 +263,11 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Its end, or the program itself where it still runs after `seconds`, to wait for again. With 0 seconds it asks
-  /// whether the program has ended by now, and gives it back where it has not: that is how a caller learns the end of a
-  /// program it does not want to wait for. Throws as `wait(stoppingAfter:)` does, also where the program had ended by
-  /// itself by the time the signal is seen, so that its end is not given. With 0 seconds too it then does not come back
-  /// at once: once a signal came it holds until a program started before it, and what that started, has ended or is
-  /// killed, for the seconds that takes. A caller that may not hold its thread asks `refuseIfInterrupted()` first, and
-  /// where that throws lets go of such a program on another thread, as letting go of it holds as long. A signal may still
-  /// come between the question and the wait: one that may never hold makes this call on another thread. For a program the
-  /// cleanup started after the signal nothing of this holds, and it is waited for with no such question.
+  /// whether the program has ended by now: that is how a caller learns the end of a program it does not want to wait for.
+  /// Throws as `wait(stoppingAfter:)` does, with 0 seconds too, and also where the program had ended by itself before
+  /// this call saw the signal, whose end is then not given. It throws for a signal only once the program and what it
+  /// started have ended or are killed, which may take as long as letting go of the program does: a caller whose thread
+  /// may not be held so long makes this call on another.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let startedAfterTheSignal = self.startedAfterTheSignal

@@ -429,9 +429,13 @@ func work() throws {
     raise(SIGPIPE)
     print("the cleanup's program ended with \(try program.wait())")
   case "reader-gone-where-its-signal-was-ignored-before-handleSignals",
-    "reader-gone-where-its-signal-was-ignored-before-the-first-start":
+    "reader-gone-where-its-signal-was-ignored-before-the-first-start",
+    "reader-gone-where-its-signal-was-ignored-after-the-first-start":
     // it would be left ignored whatever the library does with one this process ignores itself
     try refuseWhereIsNotTaken(SIGPIPE, named: "SIGPIPE")
+    if place.hasSuffix("after-the-first-start") {
+      try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+    }
     _ = signal(SIGPIPE, SIG_IGN)
     if place.hasSuffix("handleSignals") { handleSignals() }
     let program = try Running(["sleep", "0.3"], output: .ofThisProcess, errors: .ofThisProcess)

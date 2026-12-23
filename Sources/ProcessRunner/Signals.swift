@@ -139,11 +139,11 @@ func tell(of program: EndedProgram) {
 
 /// Takes SIGINT, SIGTERM, SIGHUP and SIGPIPE for this process from now on; the first start of a program does it too.
 /// One of the four that was ignored when this process began, as under nohup (SIGHUP) or as a program a shell starts in
-/// the background (SIGINT), is not taken and stays ignored. Nor is a SIGPIPE that this process ignores itself as the
-/// signals are taken, which is once, at the first start or the first call of this: one that reads the error of a write to
-/// a reader that is gone ignores it so. The other three are taken then though it ignores them. Each program starts with
-/// every signal ignored when this process began still ignored, and every other at its default, though this process
-/// ignores it.
+/// the background (SIGINT), is not taken and stays ignored. A SIGPIPE that this process ignores itself as the
+/// signals are taken is not taken either, as a process does that reads the error of the write instead; the other three are
+/// taken though it ignores them. The signals are taken once, at the first start or the first call of this: what this
+/// process sets for one of them later takes the place of that. Each program starts with every signal ignored when this
+/// process began still ignored, and every other at its default, though this process ignores it.
 ///
 /// The first signal is passed on to the programs that run, and each wait under way ends its program and throws. It ends
 /// this process no more than that: a start after the signal is refused, unless its `afterASignal` says that it is the
