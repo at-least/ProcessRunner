@@ -123,7 +123,7 @@ int readProcessTable(struct ProcessRow *rows, int room) {
   if (proc == -1) return -1;
   int written = 0;
   _Alignas(struct dirent64) char entries[4096];
-  long size;
+  long size = 0;
   while (written < room && (size = syscall(SYS_getdents64, proc, entries, sizeof entries)) > 0) {
     for (long at = 0; at < size && written < room;) {
       const struct dirent64 *entry = (const struct dirent64 *)(entries + at);
@@ -139,9 +139,17 @@ int readProcessTable(struct ProcessRow *rows, int room) {
       at += entry->d_reclen;
     }
   }
+  int error = errno;
   syscall(SYS_close, proc);
-  // this process is one at least, so with none written none could be read
-  return written == 0 ? -1 : written;
+  // what was read before it is not all
+  if (size < 0) {
+    errno = error;
+    return -1;
+  }
+  if (written > 0) return written;
+  // this process is one at least, so none could be read though no call failed: /proc is a folder that is not the system's
+  errno = ESRCH;
+  return -1;
 }
 
 #endif
