@@ -219,8 +219,13 @@ public struct Running: ~Copyable, Sendable {
         }
         let files = ([input] + written).filter { $0 != "/dev/null" }
         let opened = files.isEmpty ? "" : " or open \(Set(files).sorted().joined(separator: " "))"
+        let cause = causeOfABusyFile(
+          status,
+          program: candidates(
+            program, on: "", in: folder, from: FileManager.default.currentDirectoryPath)[0],
+          writingInto: written)
         throw Refused(
-          unsafe "cannot start \(Self.firstWords(of: words))\(place)\(opened): \(String(cString: strerror(status)))"
+          unsafe "cannot start \(Self.firstWords(of: words))\(place)\(opened): \(String(cString: strerror(status)))\(cause)"
         )
       }
       unsafe programs[slot].store(started, ordering: .sequentiallyConsistent)
@@ -580,6 +585,33 @@ private func scoredToDieFirst<Started>(_ start: () throws -> Started) rethrows -
     defer { try? own.write(to: file) }
   #endif
   return try start()
+}
+
+/// What a refused start says after the system's words where they are Linux's "Text file busy", which name neither the file
+/// nor who holds it, and are easily taken for another program's start under way, which would soon be over: the causes and
+/// the fix. It looks for no holder. Empty for any other status, and on macOS, which starts a program whose file is held.
+/// `program` is a path from the root, as the one who runs fuser is in another folder than the program starts in.
+private func causeOfABusyFile(
+  _ status: Int32, program: String, writingInto files: [String]
+) -> String {
+  #if os(Linux)
+    guard status == ETXTBSY else { return "" }
+    let held =
+      ": a process holds \(program) open for writing, or, where that is a script, the interpreter that its first line "
+      + "names. This library does not know which process: it is this one, where it has not closed the file, or one that "
+      + "was made, by another way than a start of this library, while the file was written, which has it open too and "
+      + "keeps it until it ends. fuser -v \(program) shows it while it is held; where that shows none, give it the "
+      + "interpreter's path. Have a program write the file, as in try run([\"cp\", from, to], output: …, errors: …): that "
+      + "program alone has it open then, and has ended once run returns"
+    let written = Set(files).subtracting(["/dev/null"]).sorted()
+    if written.isEmpty { return held }
+    return held
+      + ". Or the cause is another, and this library does not know which of the two it is: "
+      + "\(written.joined(separator: " or ")), which its output or its errors go to, is a program that runs, as fuser -v "
+      + "\(written.joined(separator: " ")) shows. Give another file, or end that program first"
+  #else
+    return ""
+  #endif
 }
 
 func candidates(_ program: String, on path: String, in folder: String?, from here: String)

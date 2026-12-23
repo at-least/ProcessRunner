@@ -257,8 +257,8 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
 
 @Test func aProgramIsFoundOnThePathItIsGiven() throws {
   try inFolder { folder in
-    // written by another process: a file this one wrote can be held open by a program another test starts, and is
-    // then busy to run
+    // written by a program: a file this process writes is held open too by the process of an exit test that is made
+    // meanwhile, and is busy to run until that ends
     try run(
       [
         "sh", "-c", #"printf '#!/bin/sh\necho found\n' > "$1"; chmod +x "$1""#, "sh",
@@ -442,6 +442,107 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
     "\($0)".hasPrefix("cannot start true or open /no-such-folder-of-the-tests/output: ")
   }
 }
+
+#if os(Linux)
+  /// What a refusal says after the system's words, of the program's file at `path`.
+  private func causeOfABusyFile(at path: String) -> String {
+    "a process holds \(path) open for writing, or, where that is a script, the interpreter that its first line names. "
+      + "This library does not know which process: it is this one, where it has not closed the file, or one that was made, "
+      + "by another way than a start of this library, while the file was written, which has it open too and keeps it "
+      + "until it ends. fuser -v \(path) shows it while it is held; where that shows none, give it the interpreter's "
+      + "path. Have a program write the file, as in try run([\"cp\", from, to], output: …, errors: …): that program alone "
+      + "has it open then, and has ended once run returns"
+  }
+
+  /// Written by a program, so that the test's process holds it only where the test opens it.
+  private func scriptWrittenByAProgram(in folder: String) throws -> String {
+    let script = "\(folder)/tool"
+    try run(
+      ["sh", "-c", #"printf '#!/bin/sh\n' > "$1"; chmod +x "$1""#, "sh", script],
+      output: .ofThisProcess, errors: .ofThisProcess)
+    return script
+  }
+
+  /// In a process of its own, as one that another test makes meanwhile would have the file open too.
+  @Test func aProgramWhoseFileThisProcessHoldsOpenForWritingIsRefusedWithTheCauseAndTheFix() async {
+    await #expect(processExitsWith: .success) {
+      try inFolder { folder in
+        let tool = try scriptWrittenByAProgram(in: folder)
+        let held = unsafe open(tool, O_WRONLY)
+        try #require(held != -1)
+        let onThePath = ProgramEnvironment.ofThisProcess(adding: ["PATH": folder])
+        let found = #expect(throws: Refused.self) {
+          try run(["tool"], environment: onThePath, output: .ofThisProcess, errors: .ofThisProcess)
+        }
+        #expect(
+          found?.description == "cannot start tool: Text file busy: \(causeOfABusyFile(at: tool))")
+        // the system reads the path in the folder the program starts in, and who runs fuser is in another
+        let inItsFolder = #expect(throws: Refused.self) {
+          try run(["./tool"], in: folder, output: .ofThisProcess, errors: .ofThisProcess)
+        }
+        #expect(
+          inItsFolder?.description
+            == "cannot start ./tool in \(folder): Text file busy: \(causeOfABusyFile(at: "\(folder)/./tool"))"
+        )
+        close(held)
+        try run(["tool"], environment: onThePath, output: .ofThisProcess, errors: .ofThisProcess)
+      }
+    }
+  }
+
+  /// As the process of an exit test holds what the tests write while it is made. In a process of its own, as the one
+  /// above.
+  @Test func aProgramWhoseFileAProcessMadeMeanwhileHoldsOpenIsRefusedUntilThatHasEnded() async {
+    await #expect(processExitsWith: .success) {
+      try inFolder { folder in
+        let tool = try scriptWrittenByAProgram(in: folder)
+        let held = unsafe open(tool, O_WRONLY)
+        try #require(held != -1)
+        let argv = unsafe [strdup("sleep"), strdup("300"), nil]
+        defer { for unsafe word in unsafe argv { unsafe free(word) } }
+        var holder = pid_t()
+        let status = unsafe posix_spawn(&holder, try programOnPath("sleep"), nil, nil, argv, nil)
+        close(held)
+        try #require(status == 0)
+        let refused = #expect(throws: Refused.self) {
+          try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
+        }
+        #expect(
+          refused?.description
+            == "cannot start \(tool): Text file busy: \(causeOfABusyFile(at: tool))")
+        kill(holder, SIGKILL)
+        #expect(waitpid(holder, nil, 0) == holder)
+        try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
+      }
+    }
+  }
+
+  @Test(arguments: [true, false])
+  func aProgramGivenAProgramThatRunsAsItsOutputOrItsErrorsIsRefusedWithThatCauseToo(
+    isItsOutput: Bool
+  ) throws {
+    try inFolder { folder in
+      // of its own name, as one program may be many by the name it is started by
+      let running = "\(folder)/sleep"
+      try run(
+        ["cp", try programOnPath("sleep"), running], output: .ofThisProcess, errors: .ofThisProcess)
+      let program = try Running([running, "300"], output: .ofThisProcess, errors: .ofThisProcess)
+      let refused = #expect(throws: Refused.self) {
+        try run(
+          ["true"], output: isItsOutput ? .file(running) : .ofThisProcess,
+          errors: isItsOutput ? .ofThisProcess : .file(running))
+      }
+      #expect(
+        refused?.description
+          == "cannot start true or open \(running): Text file busy: "
+          + causeOfABusyFile(at: try programOnPath("true"))
+          + ". Or the cause is another, and this library does not know which of the two it is: \(running), which its "
+          + "output or its errors go to, is a program that runs, as fuser -v \(running) shows. Give another file, or end "
+          + "that program first")
+      #expect(try program.howItEnded() == nil)
+    }
+  }
+#endif
 
 @Test func aProgramPastItsBoundIsStoppedWithItsGroupAndWhatItPrintedIsKept() throws {
   try inFolder { folder in
