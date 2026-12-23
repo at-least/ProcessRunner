@@ -670,6 +670,36 @@ func theFolderOfWhatAProgramPrintsIsOpenToThisUserAloneWhileItRuns(isAnAttempt: 
   #expect(try isAnAttempt ? attempt(words).text == "700" : answer(words) == "700")
 }
 
+private var theEndsOfProgramsAreLost: String {
+  #if os(Linux)
+    let how =
+      "ignores SIGCHLD, by itself or as it was started so, or has it handled with SA_NOCLDWAIT"
+  #else
+    let how = "ignores SIGCHLD by itself, or has it handled with SA_NOCLDWAIT"
+  #endif
+  return
+    "this process \(how), and the system keeps the end of no program for it then: call signal(SIGCHLD, SIG_DFL) before the "
+    + "first program"
+}
+
+/// macOS keeps the ends of the programs of such a process, and Linux does not. It is started by perl, as the sh of Debian
+/// leaves the SIGCHLD that its `trap` ignores at its default in what it runs; the place refuses where it was not ignored.
+@Test func aProcessStartedWithSIGCHLDIgnoredHasItsProgramsEndsOnMacOSAndIsRefusedTheStartOnLinux()
+  throws
+{
+  let (_, text) = try attempt(
+    [
+      "perl", "-e", #"$SIG{CHLD} = "IGNORE"; exec @ARGV or die "$!""#,
+      try besideTheTests("signalled-program"), "started-with-SIGCHLD-ignored",
+    ], stoppingAfter: secondsThatOnlyAFaultTakes)
+  #if os(Linux)
+    // the start of the place's cleanup is refused too
+    #expect(text == "refused: cannot start sh -c exit 3: \(theEndsOfProgramsAreLost)")
+  #else
+    #expect(text == "its program ended with exit status 3\nthe work went on\ncleaned up")
+  #endif
+}
+
 /// The system keeps the end of no program then. In a process of its own, as what it does at a signal holds for all of it.
 @Test(arguments: [true, false])
 func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgnored: Bool) async {
@@ -686,9 +716,7 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
       try Data("before".utf8).write(to: URL(fileURLWithPath: output))
       #expect(
         refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
-          == "cannot start true: this process ignores SIGCHLD, by itself or as it was started so, or has it handled with "
-          + "SA_NOCLDWAIT, and the system keeps the end of no program for it then: call signal(SIGCHLD, SIG_DFL) before "
-          + "the first program")
+          == "cannot start true: \(theEndsOfProgramsAreLost)")
       #expect(try String(contentsOfFile: output, encoding: .utf8) == "before")
       _ = signal(SIGCHLD, SIG_DFL)
       try run(["true"], output: .file(output), errors: .ofThisProcess)

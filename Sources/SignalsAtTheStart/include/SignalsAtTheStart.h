@@ -11,8 +11,9 @@ int signalWasIgnoredWhenTheProcessBegan(int signal);
 /// 1 where the signal is ignored as this is called, whoever made it so, else 0.
 int signalIsIgnoredNow(int signal);
 
-/// 1 where the system keeps the end of no child of this process as this is called: where SIGCHLD is ignored, or handled
-/// with SA_NOCLDWAIT, else 0.
+/// 1 where the system keeps the end of no child of this process as this is called, else 0: where this process ignored
+/// SIGCHLD itself, or handles it with SA_NOCLDWAIT, and on Linux also where it was started with SIGCHLD ignored. macOS
+/// keeps the ends for one that was started so and does nothing of its own about SIGCHLD.
 int endsOfProgramsAreLostNow(void);
 
 /// The first number past the system's signals, NSIG.

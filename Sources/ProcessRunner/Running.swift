@@ -113,8 +113,10 @@ public struct Running: ~Copyable, Sendable {
   /// of no such program says that first.
   ///
   /// A start is refused too, before any file is emptied, where its output or its errors would go to the file of the
-  /// program itself, and where SIGCHLD is ignored, by this process or as it was started, or handled with SA_NOCLDWAIT:
-  /// the system then keeps the end of no program. `signal(SIGCHLD, SIG_DFL)` before the first start mends that.
+  /// program itself, and where the system keeps the end of no program: where this process ignored SIGCHLD itself or
+  /// handles it with SA_NOCLDWAIT, and on Linux also where it was started with SIGCHLD ignored. On macOS one that was
+  /// started so, and does nothing of its own about it, runs its programs and has their ends.
+  /// `signal(SIGCHLD, SIG_DFL)` before the first start mends that.
   public init(
     _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
     input: String = "/dev/null",
@@ -217,8 +219,7 @@ public struct Running: ~Copyable, Sendable {
     // asked at each start, as nothing tells the library when it is set
     if endsOfProgramsAreLostNow() == 1 {
       throw Refused(
-        "cannot start \(Self.firstWords(of: words)): this process ignores SIGCHLD, by itself or as it was started so, or "
-          + "has it handled with SA_NOCLDWAIT, and the system keeps the end of no program for it then: call "
+        "cannot start \(Self.firstWords(of: words)): this process \(howTheEndsOfProgramsAreLost), and the system keeps the end of no program for it then: call "
           + "signal(SIGCHLD, SIG_DFL) before the first program")
     }
     for case .opens(let file) in steps
@@ -682,6 +683,15 @@ private func forget(_ pid: pid_t) -> String? {
     return known.removeValue(forKey: pid)
   }
 }
+
+/// Of this process, as `endsOfProgramsAreLostNow` finds it.
+#if canImport(Darwin)
+  private let howTheEndsOfProgramsAreLost =
+    "ignores SIGCHLD by itself, or has it handled with SA_NOCLDWAIT"
+#else
+  private let howTheEndsOfProgramsAreLost =
+    "ignores SIGCHLD, by itself or as it was started so, or has it handled with SA_NOCLDWAIT"
+#endif
 
 private let programSlots = 256
 

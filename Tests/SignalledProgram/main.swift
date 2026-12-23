@@ -25,6 +25,7 @@ import SignalsAtTheStart
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
+/// `started-with-SIGCHLD-ignored` takes none too.
 /// `starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed` takes none too, or a file to write for:
 /// it starts a script of no interpreter then, whose output goes to a file.
 /// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
@@ -1079,6 +1080,11 @@ func work() throws {
     try run(
       ["sh", "-c", #"kill -$2 $PPID; kill -$2 $$; echo survived > "$1""#, "sh", file, signal],
       output: .ofThisProcess, errors: .ofThisProcess)
+  case "started-with-SIGCHLD-ignored":
+    guard signalWasIgnoredWhenTheProcessBegan(SIGCHLD) == 1 else {
+      throw Refused("SIGCHLD was not ignored as this process began: look at what started it")
+    }
+    print("its program ended with \(try attempt(["sh", "-c", "exit 3"]).end)")
   case "ignored-by-itself":
     // one ignored as this process began is ignored in the program too, which would go on
     if file == "PIPE" { try refuseWhereIsNotTaken(SIGPIPE, named: "SIGPIPE") }

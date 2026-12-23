@@ -63,8 +63,10 @@ ended what it is to end, and says what may still run: `killAlone()`, `endAfterWh
 past its bound, and so `run`, `answer` and `attempt` past theirs. `processes()`, which ends nothing, throws too, as it
 cannot name them. Letting go of a program and `askToEnd()` cannot throw, and do not say it.
 
-Where your process ignores SIGCHLD, or was started so, the system keeps the end of no program for it: every start is
-refused then. Call `signal(SIGCHLD, SIG_DFL)` before the first program.
+Where your process ignores SIGCHLD or handles it with SA_NOCLDWAIT, the system keeps the end of no program for it: every
+start is refused then. On Linux that is so too where your process was started with SIGCHLD ignored; on macOS one that was
+started so, and does nothing of its own about it, runs its programs as ever. Call `signal(SIGCHLD, SIG_DFL)` before the
+first program.
 
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH` of the variables it starts
 with; where they hold none, a program named without a `/` is refused. They are your process's own, unless the call says
