@@ -5,9 +5,10 @@ import Testing
 // MARK: one file as input and as output
 
 /// The system would empty the file as it opens it for the output, after it was opened as the input and before the program
-/// reads it. By either link the path is another than the input's.
+/// reads it. By either link the path is another than the input's, and by its descriptor it is the input's in the program
+/// alone.
 @Test(
-  arguments: ["its own path", "a link", "a hard link"],
+  arguments: ["its own path", "a link", "a hard link", "/dev/stdin", "/dev/fd/0"],
   [["output"], ["errors"], ["output", "errors"]])
 func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String, uses: [String])
   throws
@@ -22,21 +23,52 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
     case "a hard link": try FileManager.default.linkItem(atPath: names, toPath: link)
     default: break
     }
-    let written = path == "its own path" ? names : link
+    let written =
+      switch path {
+      case "its own path": names
+      case "a link", "a hard link": link
+      default: path
+      }
     let refused = refusal {
       _ = try Running(
         ["sort"], input: names, output: uses.contains("output") ? .file(written) : nowhere,
         errors: uses.contains("errors") ? .file(written) : nowhere)
     }
     #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
-    let asWritten = written == names ? "" : " (\(link))"
+    let asWritten = written == names ? "" : " (\(written))"
     let its = uses.map { "its \($0)\(asWritten)" }.joined(separator: " and ")
     let arguments = uses.map { "\($0):" }.joined(separator: " and ")
+    // the errors of a program are not to stand in the place of what it reads
+    let inItsPlace =
+      uses.contains("output")
+      ? ", and put that in the place of \(names) once the program has ended" : ""
     #expect(
       refused
         == "cannot start sort: its input and \(its) are one file, \(names), which the system empties before the "
-        + "program reads it: give another file in \(arguments), and put that in the place of \(names) once the program has "
-        + "ended")
+        + "program reads it: give another file in \(arguments)\(inItsPlace)")
+  }
+}
+
+/// The name of this process's output is that of the program's as its errors are opened, which is another file. In a process of
+/// its own, as its output is the input here.
+@Test func errorsThatNameTheOutputAreNotTakenForTheInputThatTheOutputOfThisProcessIs() async {
+  await #expect(processExitsWith: .success) {
+    try inFolder { folder in
+      let (names, output) = ("\(folder)/names.txt", "\(folder)/output")
+      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+      let (own, itsInput) = (dup(1), unsafe open(names, O_WRONLY | O_APPEND))
+      dup2(itsInput, 1)
+      let refused = refusal {
+        let end = try Running(
+          ["sort"], input: names, output: .file(output), errors: .file("/dev/stdout")
+        ).wait(stoppingAfter: secondsThatOnlyAFaultTakes)
+        #expect(end == .exited(0))
+      }
+      dup2(own, 1)
+      #expect(refused == nil)
+      #expect(try String(contentsOfFile: output, encoding: .utf8) == "a\nb\n")
+      #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+    }
   }
 }
 

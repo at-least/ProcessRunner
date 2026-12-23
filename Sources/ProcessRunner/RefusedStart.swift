@@ -177,7 +177,7 @@ extension FileOfAStart {
   }
 
   /// That of who opens the path, as /dev/stdout names one. Nil where the path names none.
-  private var descriptorItNames: Int32? {
+  var descriptorItNames: Int32? {
     let byName = ["/dev/stdin": Int32(0), "/dev/stdout": 1, "/dev/stderr": 2]
     let byNumber = ["/dev/fd/", "/proc/self/fd/"].first { path.bytesBegin(with: $0) }
     return byName[path]
