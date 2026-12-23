@@ -193,7 +193,7 @@ public struct Running: ~Copyable, Sendable {
     let isOfTheCleanup = atASignal == .runsAsCleanup
     // looked for once: at a signal that comes after this look a program of the work's is asked to end by the handler,
     // where it is in the handler's list by then, and by this start, below, where it is not
-    if !isOfTheCleanup, theProgramsWereAskedToEndAtASignal() {
+    if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() {
       throw refusalOfTheSignal(toStart: words)
     }
     // held from this thread until the program is in the list that the handler reads; another thread may take one
@@ -274,8 +274,9 @@ public struct Running: ~Copyable, Sendable {
 
   /// Waits for its end however long it runs: for a server of the work's that is to run until a signal ends this
   /// process, and for a program whose words this process was given, where a bound is for the one who gave them to set.
-  /// It is never stopped for its time, so `.stopped` is never its end. Throws as `wait(stoppingAfter:)` does, so for no
-  /// signal where the program is the cleanup's: one that hangs is then ended by a second SIGINT or SIGTERM alone.
+  /// It is never stopped for its time, so `.stopped` is never its end. Throws as `wait(stoppingAfter:)` does. For a
+  /// program of the cleanup's it does not throw for a signal: one that hangs is then ended by a second SIGINT or
+  /// SIGTERM alone.
   public consuming func waitWithNoBound() throws -> End {
     var program = self
     while true {
@@ -291,7 +292,7 @@ public struct Running: ~Copyable, Sendable {
   private consuming func endNow() throws {
     let isOfTheCleanup = self.isOfTheCleanup
     _ = consume self
-    if !isOfTheCleanup, theProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
+    if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
   }
 
   /// Its end, or the program itself where it still runs after `seconds`, to wait for again. Whether it has ended by
@@ -309,7 +310,7 @@ public struct Running: ~Copyable, Sendable {
     while true {
       let end = Result { try Self.howItEnded(pid) }
       // looked for after the program's end, which is the signal's then, also where it was waited for elsewhere
-      if !isOfTheCleanup, theProgramsWereAskedToEndAtASignal() {
+      if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() {
         _ = consume self
         throw refusalOfTheSignal()
       }
@@ -363,7 +364,7 @@ public struct Running: ~Copyable, Sendable {
   public borrowing func howItEnded() throws -> End? {
     let end = Result { try Self.howItEnded(pid) }
     // looked for after the program's end, which is the signal's then, as in `wait(upTo:)`
-    if !isOfTheCleanup, theProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
+    if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
     return try end.get()
   }
 
@@ -390,8 +391,8 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// Where a signal to this process had the program asked before (by SIGINT at a SIGINT, else by SIGTERM), this sends
   /// it nothing. Where the first such signal comes after this, the program is sent nothing for it, and its wait throws
-  /// as ever. A program of the cleanup's is sent nothing for such a signal: this asks it before one and after, and its
-  /// wait gives its end.
+  /// as ever. A program of the cleanup's is sent nothing for such a signal: this asks it, once, whether before such a
+  /// signal or after, and its wait gives its end.
   public borrowing func askToEnd() {
     // read before the SIGTERM: what ends at it no longer links what it had started to the program
     let started = ProcessRunner.processes(startedBy: pid)
@@ -443,8 +444,9 @@ public struct Running: ~Copyable, Sendable {
     end(others, within: grace)
   }
 
-  /// One of the cleanup's is not asked to end at the signal, so nothing it started lost its link to it by that. The
-  /// number it has may be that of another process which ran as the signal came.
+  /// One of the cleanup's is not asked to end at the signal, so nothing it started lost its link to it by that. It may
+  /// also have been started after the signal, and its number be that of another process which ran as the signal came:
+  /// what that one had started would be taken for its own.
   private borrowing func otherGroupsItStarted() -> Set<pid_t> {
     let asItWasAsked = startedAsAsked.withLock { $0[pid] } ?? []
     return otherGroups(startedBy: pid)

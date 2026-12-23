@@ -60,8 +60,8 @@ refused by `Refused`, whose description says why and what to do.
 ## Signals
 
 The first program started takes SIGINT, SIGTERM, SIGHUP and SIGPIPE for your whole process, as the programs lead groups
-of their own, which a key of the terminal does not reach. What a program does then is said at its start: it is the
-work's, which ends at the first signal, or the cleanup's, which runs to its end.
+of their own, which a key of the terminal does not reach. What becomes of a program at such a signal is said at its
+start: it is the work's, which ends at the first signal, or the cleanup's, which runs to its end.
 
 At the first signal the programs of the work are asked to end, by SIGINT where the signal is that and by SIGTERM at any
 other, but none that `askToEnd()` asked before. The wait under way ends them, then what they started in groups of their
@@ -93,15 +93,17 @@ func doThenRemove(_ folder: String, _ work: () throws -> Void) throws {
 ```
 
 Look for your cleanup's starts in each `defer`, `catch` and `deinit`, in the `ended` of a `SignalReport`, in what runs
-after the work, and in the helpers those call, also where they run with no signal come: one that comes in the midst of
-them would end them. Mark none that goes on with the work, as a second try in a `catch` does. A helper that your work
-calls too takes the word from its caller, by a parameter `atASignal: AtASignal = .endsAsWork` that it gives on to its
-start. A start of the cleanup's left unmarked is ended at a signal, and skipped after one: its refusal names the program
-that was not started, but where the start is written with `try?` nobody sees it.
+after the work, and in the helpers those call. Mark them also where they mostly run with no signal come: a signal that
+comes while one runs ends it, if it is not marked. Mark none that goes on with the work, as a second try in a `catch`
+does. A helper that your work calls too takes the word from its caller, by a parameter
+`atASignal: AtASignal = .endsAsWork` that it gives on to its start. A start of the cleanup's left unmarked is ended at a
+signal, and skipped after one: its refusal names the program that was not started, but where the start is written with
+`try?` nobody sees it.
 
 A program of the cleanup's that hangs is not ended by the first Ctrl-C, but by a second SIGINT or SIGTERM. Where nobody
-can send that, as after a closed terminal, it runs until the bound of its wait, `programBound` where you give none, and
-without end in `waitWithNoBound()`: give a start of the cleanup's that may hang its own `stoppingAfter:`.
+can send that, as after a closed terminal, it runs until the bound of its wait, and without end in `waitWithNoBound()`.
+Where you give no bound it is `programBound`, which is made for work that takes long: give one that may hang a shorter
+`stoppingAfter:`, in the call of `run`, `attempt` or `answer`, or of the `wait` of a `Running`.
 
 As its wait does not throw for the signal, a start of the cleanup's in the midst of the work does not stop the work: the
 next start of the work's does, or `refuseIfInterrupted()`.
