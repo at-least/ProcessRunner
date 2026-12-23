@@ -807,6 +807,41 @@ func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(group: String) thro
   }
 }
 
+/// The child leads a group of its own and ignores SIGTERM. What ends at the ask, the program itself or the process between
+/// it and the child, no longer links the child to the program.
+@Test(arguments: [false, true])
+func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesOn: Bool) throws {
+  try inFolder { folder in
+    let pidFile = "\(folder)/pid"
+    let child =
+      #"setpgrp(0, 0); $SIG{TERM} = "IGNORE"; open(F, ">$ARGV[0].part"); print F $$; close F; "#
+      + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
+    // its output goes nowhere, so that one left running holds no pipe of the tests open
+    let running = try Running(
+      goesOn
+        ? [
+          "sh", "-c",
+          #"trap : TERM; sh -c 'echo $$ > "$2.between"; perl -e "$1" "$2" & wait' sh "$1" "$2" & "#
+            + "while :; do sleep 0.05; done", "sh", child, pidFile,
+        ] : ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
+      output: .file("/dev/null"), errors: .file("/dev/null"), endingWithin: 1)
+    waitForFile(pidFile)
+    let started = try processNamed(in: pidFile)
+    defer { kill(started, SIGKILL) }
+    running.askToEnd()
+    if goesOn {
+      let between = try processNamed(in: "\(pidFile).between")
+      #expect(try hasEndedOnceThere(between))
+      #expect(try running.wait(stoppingAfter: 0) == .stopped(after: 0))
+    } else {
+      #expect(try endOnceThere(of: running) == .signaled(SIGTERM))
+      #expect(try isRunning(started))
+      _ = consume running
+    }
+    #expect(try !isRunning(started))
+  }
+}
+
 /// One started in a group of its own is among them, as `swift test` starts the process that holds its tests, and none of
 /// another program is.
 @Test func theProcessesOfAProgramAreItsOwnAndThoseItStarted() throws {

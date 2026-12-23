@@ -39,6 +39,16 @@ func endOnceThere(of program: borrowing Running) throws -> End? {
   }
 }
 
+/// Whether a process that is no program of this one's ends within 60 seconds.
+func hasEndedOnceThere(_ pid: pid_t) throws -> Bool {
+  let limit = ContinuousClock.now + .seconds(60)
+  while try isRunning(pid) {
+    if ContinuousClock.now > limit { return false }
+    usleep(10_000)
+  }
+  return true
+}
+
 func besideTheTests(_ program: String) throws -> String {
   var folder = Bundle(for: Marker.self).bundleURL
   while folder.path != "/" {

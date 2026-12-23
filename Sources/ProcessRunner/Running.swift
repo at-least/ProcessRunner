@@ -29,8 +29,7 @@ public enum OutputDestination: Equatable, Sendable {
 /// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, but where
 /// `askToEnd()` asked it or a signal was passed on to it already, and killed once its seconds are over, then each group
 /// of what it started is asked and killed the same way. At the most, where each ignores SIGTERM, that takes some four
-/// times those seconds. Of one that has ended before it is let go of, what is left in its group is ended, as
-/// `howItEnded()` says.
+/// times those seconds. Of one that ended by itself before it is let go of, `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
   /// Such a one runs to its end: the signal is not passed on to it, and ends no wait for it.
@@ -326,9 +325,10 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// A wait that gives the end leaves what the program started running. Letting go of a program that has ended does not:
   /// what it left in its group is asked to end, unless it was asked before, and killed once the program's seconds are
-  /// over. What it started in groups of their own is left all the same, as nothing names it as the program's by then, but
-  /// for what ran as a signal to this process came. A caller that has the end and is to leave what runs gives the
-  /// program up by `wait(upTo: 0)`, which leaves it unless such a signal has come by then.
+  /// over. What it started in groups of their own is left all the same, as nothing names it as the program's by then:
+  /// only where the program still ran as a signal to this process came, or as `askToEnd()` asked it, is what it had
+  /// started then ended too. A caller that has the end and is to leave what runs gives the program up by
+  /// `wait(upTo: 0)`, which leaves it unless such a signal has come by then.
   public borrowing func howItEnded() throws -> End? {
     let end = Result { try Self.endByNow(of: pid) }
     // looked for after the program's end, which is the signal's then, as in `wait(upTo:)`
@@ -350,13 +350,20 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// A program that ends at this is as one that ended by itself: a wait that gives its end leaves running what it
   /// started, in groups of their own, which are not asked, and in its group what does not end at the SIGTERM. Who wants
-  /// that ended too lets go of the program while it runs instead, which says no end. Letting go of it once it has ended
-  /// ends what is left in its group alone, as `howItEnded()` says.
+  /// that ended too lets go of the program instead, also once it has ended: what it had started as this asked it is
+  /// ended then, in groups of their own too.
   ///
   /// Where a signal to this process was passed on to the program before, this does nothing, as the program was asked
   /// already. Where the first such signal comes after this, it is not passed on to the program, and its wait throws as
   /// ever.
-  public borrowing func askToEnd() { signalOnce(SIGTERM, to: pid) }
+  public borrowing func askToEnd() {
+    // read before the SIGTERM: what ends at it no longer links what it had started to the program
+    let started = ProcessRunner.processes(startedBy: pid)
+    slotsTaken.withLock { known in
+      if known[pid]?.startedAsItWasAsked == nil { known[pid]?.startedAsItWasAsked = started }
+    }
+    signalOnce(SIGTERM, to: pid)
+  }
 
   /// Ends what the program started in groups of their own, asked first and killed once its seconds are over, and gives
   /// the program the same seconds to end by itself, in which each it starts next is ended too, before it is ended as one
@@ -399,7 +406,10 @@ public struct Running: ~Copyable, Sendable {
   }
 
   private borrowing func otherGroupsItStarted() -> Set<pid_t> {
-    otherGroups(startedBy: pid).union(startedAfterTheSignal ? [] : otherGroupsLeft(by: pid))
+    let asItWasAsked = slotsTaken.withLock { $0[pid]?.startedAsItWasAsked } ?? []
+    return otherGroups(startedBy: pid)
+      .union(startedAfterTheSignal ? [] : otherGroupsLeft(by: pid, from: processesAtTheSignal()))
+      .union(otherGroupsLeft(by: pid, from: asItWasAsked))
   }
 
   /// Nil while it runs. Its number stays its own, as it is not waited for by this.
@@ -496,6 +506,8 @@ private struct ProgramOfASlot {
   let words: String
   /// By the cleanup, so none the signal ended.
   let startedAfterTheSignal: Bool
+  /// What it had started as `askToEnd()` first asked it, nil where that did not.
+  var startedAsItWasAsked: [ProcessRow]?
 }
 
 private let slotsTaken = Mutex<[pid_t: ProgramOfASlot]>([:])

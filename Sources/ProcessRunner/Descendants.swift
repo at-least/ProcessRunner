@@ -41,12 +41,11 @@ private func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [Proce
   return found
 }
 
-/// The process groups, but `pid`'s own, of what `pid` had started as the first signal came, and of what those started:
-/// the signal may have ended `pid` at once. None where no signal was passed on. `pid` is no program started after the
-/// signal, which may have the number of one that ran then.
-func otherGroupsLeft(by pid: pid_t) -> Set<pid_t> {
-  guard aSignalWasPassedOn() else { return [] }
-  return groupsLeft(by: pid, from: processesAtTheSignal(), to: processesNow())
+/// The process groups, but `pid`'s own, of what `pid` had started as `before` was read, and of what those started: since
+/// then a signal may have ended `pid`, or one between, at once.
+func otherGroupsLeft(by pid: pid_t, from before: [ProcessRow]) -> Set<pid_t> {
+  if before.isEmpty { return [] }
+  return groupsLeft(by: pid, from: before, to: processesNow())
     .subtracting([pid, getpgrp()]).filter { $0 > 1 }
 }
 
@@ -93,7 +92,10 @@ func readTheProcessesAtTheSignal() {
   countAtTheSignal.store(Int(read), ordering: .sequentiallyConsistent)
 }
 
-private func processesAtTheSignal() -> [ProcessRow] {
+/// The system's processes as the first signal came, none where no signal was passed on. A program started after the signal
+/// may have the number of one that ran then.
+func processesAtTheSignal() -> [ProcessRow] {
+  guard aSignalWasPassedOn() else { return [] }
   let read = countAtTheSignal.load(ordering: .sequentiallyConsistent)
   return unsafe Array(UnsafeBufferPointer(start: rowsAtTheSignal, count: max(read, 0)))
 }
