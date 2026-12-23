@@ -104,12 +104,11 @@ a signal as it comes, give `setSignalReport` a `SignalReport` before the first p
 
 A shell that runs a script starts what the script runs by `&` with SIGINT ignored. At a SIGINT nothing asks such a
 process of your program's group to end, unless it takes that signal by itself, and it is killed once the program's
-seconds are over. No SIGTERM follows the SIGINT for it all the same: that would be a second signal to a program that
+seconds are over. The library still sends no SIGTERM after the SIGINT: that would be a second signal to a program that
 handles them as this library does, and end it at once with its cleanup undone.
 
-Two force the end: a second SIGINT and a second SIGTERM, which is to say either of them after the first signal, whatever
-that was. Your process ends at once then, its cleanup undone, with its programs killed, but not what they started in
-groups of their own. A SIGPIPE or a SIGHUP after the first signal does nothing, for the reason `handleSignals()` gives.
+A SIGINT or a SIGTERM that comes after the first signal, whichever that was, forces the end: your process ends at once,
+its cleanup undone, with its programs killed, but not what they started in groups of their own. A SIGPIPE or a SIGHUP after the first signal does nothing, for the reason `handleSignals()` gives.
 
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a
 shell SIGINT for a program it starts in the background): of the four it is not taken, and each program starts with it

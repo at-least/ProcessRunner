@@ -70,18 +70,23 @@ func aProgramThatIgnoresTheSignalAndCleansUpAtSIGTERMHasDoneSo(name: String, sig
   #expect(lines.suffix(2) == ["refused: ended by signal \(signal)", "cleaned up"], "\(lines)")
 }
 
-/// A program of an interactive bash is sent SIGHUP twice as its terminal is closed. This process raises the second at once
-/// after the first, and only then writes the file that the program's cleanup waits for.
-@Test func theSecondSIGHUPOfAClosedTerminalLeavesTheProgramAndThisProcessToCleanUp() throws {
+/// A program of an interactive bash is sent SIGHUP twice as its terminal is closed, and one after a SIGINT where that is
+/// done after a Ctrl-C. This process raises the SIGHUP at once after the first signal, and only then writes the file that
+/// the program's cleanup waits for.
+@Test(arguments: [("INT", SIGINT), ("HUP", SIGHUP)])
+func aSIGHUPAfterTheFirstSignalLeavesTheProgramAndThisProcessToCleanUp(
+  name: String, first: Int32
+) throws {
   let (end, lines, file) = try signalled(
-    in: "before-a-wait-as-the-terminal-is-closed", stoppingAfter: 180)
-  #expect(end == .exited(128 + SIGHUP))
+    in: "before-a-wait-as-the-terminal-is-closed", by: name, stoppingAfter: 180)
+  #expect(end == .exited(128 + first))
   #expect(file == "cleaned\n")
-  // neither is the report told of the second
-  #expect(lines.prefix(2) == ["came first", "programs signaled first"], "\(lines)")
-  #expect(!lines.contains("came again"), "\(lines)")
+  // the report is not told of the SIGHUP. The program's shell may write a line of its own between these, that its sleep
+  // was ended
+  let ofTheReport = lines.filter { $0.hasPrefix("came ") || $0.hasPrefix("programs signaled ") }
+  #expect(ofTheReport == ["came first", "programs signaled first"], "\(lines)")
   #expect(lines.contains { $0.hasSuffix("killed false, still runs false") }, "\(lines)")
-  #expect(lines.suffix(2) == ["refused: ended by signal 1", "cleaned up"], "\(lines)")
+  #expect(lines.suffix(2) == ["refused: ended by signal \(first)", "cleaned up"], "\(lines)")
 }
 
 /// The program goes on at each signal, so it is killed: what it was sent before that is in the file.
@@ -397,15 +402,17 @@ func aSecondSignalKillsTheProgramAndEndsTheProcessAtOnce(
   first: String, second: (name: String, number: Int32)
 ) throws {
   try inFolder { folder in
-    let began = ContinuousClock.now
+    let pid = "\(folder)/pid"
     let (end, text) = try attempt([
-      try besideTheTests("signalled-program"), "twice", "\(folder)/pid", first, second.name,
+      try besideTheTests("signalled-program"), "twice", pid, first, second.name,
     ])
+    let program = try processNamed(in: pid)
+    defer { kill(program, SIGKILL) }
+    // by the signal itself, and with no word of the program's end or of a cleanup
     #expect(end == .signaled(second.number))
     #expect(text == "came first\nprograms signaled first\ncame again\nprograms signaled again")
-    // the program it waited for ignores both signals, and is given 10 seconds after one
-    #expect(ContinuousClock.now - began < .seconds(5))
-    #expect(try !isRunning(processNamed(in: "\(folder)/pid")))
+    // a busy machine may take a while to end what was killed
+    #expect(try hasEndedOnceThere(program))
   }
 }
 

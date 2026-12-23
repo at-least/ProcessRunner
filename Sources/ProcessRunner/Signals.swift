@@ -33,7 +33,7 @@ func theProgramsWereAskedToEndAtASignal() -> Bool {
 /// cleanup undone. SIGINT asks to end, and is kept, as a program may clean up at that one alone: Python's default does,
 /// and ends at once at a SIGTERM. A shell without job control, as one that runs a script, starts what it runs by & with
 /// SIGINT ignored, so at a SIGINT nothing asks such a process of a program's group to end, unless it takes that signal
-/// by itself, and it is killed once the program's seconds are over. No SIGTERM follows the SIGINT for it all the same:
+/// by itself, and it is killed once the program's seconds are over. The library still sends no SIGTERM after the SIGINT:
 /// that would be a second signal to a program that handles them as this library does, and end it at once with its
 /// cleanup undone.
 func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 { signal == SIGINT ? SIGINT : SIGTERM }
@@ -124,7 +124,8 @@ public struct EndedProgram: Sendable {
   ///     runs, as its start asks it as soon as it is made. At the first signal every wait holds until this returns, and
   ///     so do `howItEnded()`, `refuseIfInterrupted()` and a start that comes to make its program meanwhile.
   ///   - programsSignaled: after the programs were asked to end at the first signal, and after they were killed at a
-  ///     second one.
+  ///     second one. Its `signal` is the one that came to this process, not what the programs were sent, which is SIGTERM
+  ///     where the first is a SIGHUP or a SIGPIPE.
   ///   - ended: later, in no handler, for each program as `EndedProgram` says.
   public init(
     came: @escaping Came, programsSignaled: @escaping ProgramsSignaled,
@@ -161,8 +162,8 @@ func tell(of program: EndedProgram) {
 /// taken though it ignores them. The signals are taken once, at the first start or the first call of this: what this
 /// process sets for one of them later takes the place of that. Each program starts with every signal ignored when this
 /// process began still ignored, and every other at its default, though this process ignores it. Where this process began
-/// with SIGTERM ignored its programs ignore it too, so neither a signal other than SIGINT nor letting go of one ends a
-/// program that does not take SIGTERM by itself: it is killed once its seconds are over.
+/// with SIGTERM ignored, its programs ignore it too. One that does not take SIGTERM by itself is then asked to end by a
+/// SIGINT alone; otherwise it is killed once its seconds are over.
 ///
 /// At the first signal the programs that run are asked to end, by SIGINT where the signal is that and by SIGTERM at
 /// any other, but none that `Running.askToEnd()` asked before, and each wait under way ends its program and throws. It
@@ -216,8 +217,7 @@ private let handlersInstalled: Void = {
         unsafe report?.pointee.programsSignaled(signal, true)
         return
       }
-      signalPrograms(signal)
-      signalPrograms(SIGKILL)
+      killPrograms()
       unsafe report?.pointee.programsSignaled(signal, false)
       var none = sigaction()
       unsafe sigaction(signal, &none, nil)

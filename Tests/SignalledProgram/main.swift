@@ -8,9 +8,10 @@ import SignalsAtTheStart
 /// for `during-a-start`, `during-a-start-of-the-cleanup` and `asked-to-end-during-another-start` (`.input` and
 /// `.output` follow it) and for `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The
 /// third word of `ignored-from-the-start`, `before-a-wait-for-one-that-ignores-the-signal`,
-/// `before-a-wait-for-one-that-writes-its-signals`, `during-a-start` and `during-a-start-of-the-cleanup` is a signal's
-/// name, as INT, and so are the third and the fourth of `twice`, the first signal and the second. `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it
-/// runs in. Package.swift says why it is a process of its own.
+/// `before-a-wait-for-one-that-writes-its-signals`, `before-a-wait-as-the-terminal-is-closed`, `during-a-start` and
+/// `during-a-start-of-the-cleanup` is a signal's name, as INT, and so are the third and the fourth of `twice`, the first
+/// signal and the second. `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the
+/// folder it runs in. Package.swift says why it is a process of its own.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
 let file = words.dropFirst().first ?? "/dev/null"
@@ -73,9 +74,9 @@ let ignoringTheSignalAndCleaningUpAtSIGTERM = """
   while :; do sleep 0.05; done
   """
 
-/// Cleans up at SIGTERM, and is done with that only once it finds the file that says so.
+/// Cleans up at a signal, and is done with that only once it finds the file that says so.
 let cleaningUpOnceAFileIsThere = """
-  trap 'while [ ! -e "$1.may-end" ]; do sleep 0.01; done; echo cleaned > "$1"; exit 0' TERM
+  trap 'while [ ! -e "$1.may-end" ]; do sleep 0.01; done; echo cleaned > "$1"; exit 0' INT TERM
   : > "$1.ready"
   while :; do sleep 0.05; done
   """
@@ -345,12 +346,13 @@ func work() throws {
     try untilItsFileHoldsText()
     _ = try program.wait()
   case "before-a-wait-as-the-terminal-is-closed":
+    let first = try signalOfTheThirdWord()
     try refuseWhereIsNotTaken(SIGHUP, named: "SIGHUP")
     let program = try Running(
       ["sh", "-c", cleaningUpOnceAFileIsThere, "sh", file], output: .ofThisProcess,
       errors: .ofThisProcess, endingWithin: 60)
     try untilReady()
-    raise(SIGHUP)
+    raise(first.number)
     raise(SIGHUP)
     try Data().write(to: URL(fileURLWithPath: "\(file).may-end"))
     _ = try program.wait()
@@ -634,16 +636,17 @@ func work() throws {
   case "twice":
     let first = try signalOfTheThirdWord()
     let second = try signalNamed(by: words.dropFirst(3).first, "fourth")
-    let script = """
-      trap '' INT TERM
-      echo $$ > "$1"
-      kill -$2 $PPID
-      sleep 0.3
-      kill -$3 $PPID
-      sleep 60
-      """
+    // it sends the second once it is asked to end for the first: two that wait at once are taken in the order of their
+    // numbers, or as one. It goes on after that until it is killed. In perl, as a shell writes a line of its own where a
+    // program it waits for, as a sleep, ends by the signal to their group
+    let script = #"""
+      $SIG{INT} = $SIG{TERM} = sub { kill($ARGV[2], getppid()) };
+      open(F, ">$ARGV[0]"); print F $$; close F;
+      kill($ARGV[1], getppid());
+      select(undef, undef, undef, 0.05) while 1;
+      """#
     try run(
-      ["sh", "-c", script, "sh", file, first.name, second.name], output: .ofThisProcess,
+      ["perl", "-e", script, file, first.name, second.name], output: .ofThisProcess,
       errors: .ofThisProcess)
   case "between-programs":
     try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)

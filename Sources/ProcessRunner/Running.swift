@@ -547,14 +547,14 @@ private let startedAsAsked = Mutex<[pid_t: [ProcessRow]]>([:])
 func makeProgramSlots() { _ = unsafe programs }
 
 /// From a signal handler: a word read of each slot, and a call to the system.
-func signalPrograms(_ signal: Int32) {
+func killPrograms() {
   for slot in 0..<programSlots {
     let pid = pidOfTheProgram(in: slot)
-    if pid > 0 { kill(-pid, signal) }
+    if pid > 0 { kill(-pid, SIGKILL) }
   }
 }
 
-/// From a signal handler, as `signalPrograms`: at the first signal, by what `signalThatAsksToEnd` gives for it.
+/// From a signal handler, as `killPrograms`: at the first signal, by what `signalThatAsksToEnd` gives for it.
 func signalProgramsOnce(_ signal: Int32) {
   for slot in 0..<programSlots { signalOnce(signal, theProgramIn: slot) }
 }
