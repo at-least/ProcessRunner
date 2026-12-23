@@ -99,10 +99,12 @@ nobody sees it.
 What the programs started in groups of their own is read in the milliseconds before they are asked to end, so it is
 ended too where its program ends at once at that. Two are missed, as the system no longer names them as started by the
 program: a process whose parent had ended before that look, unless `askToEnd()` had asked the program while that parent
-still ran, and one started after the look whose parent has ended by the time the wait ends the program. A second signal
-ends your process at once, with its programs killed, but not what they started in groups of their own; a SIGPIPE after
-the first signal does nothing, as each line your cleanup writes once its reader is gone raises one. To say something of
-a signal as it comes, give `setSignalReport` a `SignalReport` before the first program.
+still ran, and one started after the look whose parent has ended by the time the wait ends the program. To say something
+of a signal as it comes, give `setSignalReport` a `SignalReport` before the first program.
+
+Two force the end: a second SIGINT and a second SIGTERM, which is to say either of them after the first signal, whatever
+that was. Your process ends at once then, its cleanup undone, with its programs killed, but not what they started in
+groups of their own. A SIGPIPE or a SIGHUP after the first signal does nothing, for the reason `handleSignals()` gives.
 
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a
 shell SIGINT for a program it starts in the background): of the four it is not taken, and each program starts with it

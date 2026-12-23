@@ -9,7 +9,7 @@ import SignalsAtTheStart
 /// `.output` follow it) and for `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The
 /// third word of `ignored-from-the-start`, `before-a-wait-for-one-that-ignores-the-signal`,
 /// `before-a-wait-for-one-that-writes-its-signals`, `during-a-start` and `during-a-start-of-the-cleanup` is a signal's
-/// name, as INT. `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it
+/// name, as INT, and so are the third and the fourth of `twice`, the first signal and the second. `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it
 /// runs in. Package.swift says why it is a process of its own.
 let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
@@ -67,6 +67,13 @@ let cleaningUp = """
 let ignoringTheSignalAndCleaningUpAtSIGTERM = """
   trap '' "$2"
   trap 'echo cleaned > "$1"; exit 0' TERM
+  : > "$1.ready"
+  while :; do sleep 0.05; done
+  """
+
+/// Cleans up at SIGTERM, and is done with that only once it finds the file that says so.
+let cleaningUpOnceAFileIsThere = """
+  trap 'while [ ! -e "$1.may-end" ]; do sleep 0.01; done; echo cleaned > "$1"; exit 0' TERM
   : > "$1.ready"
   while :; do sleep 0.05; done
   """
@@ -163,13 +170,17 @@ func raiseSIGINT() throws {
   raise(SIGINT)
 }
 
-/// Refused where it is one that the library does not take here, as `refuseWhereIsNotTaken` says.
 func signalOfTheThirdWord() throws -> (number: Int32, name: String) {
-  let name = words.dropFirst(2).first ?? ""
+  try signalNamed(by: words.dropFirst(2).first, "third")
+}
+
+/// Refused where it is one that the library does not take here, as `refuseWhereIsNotTaken` says.
+func signalNamed(by word: String?, _ which: String) throws -> (number: Int32, name: String) {
+  let name = word ?? ""
   let signals = ["INT": SIGINT, "TERM": SIGTERM, "HUP": SIGHUP, "PIPE": SIGPIPE]
   guard let number = signals[name] else {
     throw Refused(
-      "the third word of \(place) is \(name): give one of \(signals.keys.sorted().joined(separator: ", "))"
+      "the \(which) word of \(place) is \(name): give one of \(signals.keys.sorted().joined(separator: ", "))"
     )
   }
   try refuseWhereIsNotTaken(number, named: "SIG\(name)")
@@ -322,6 +333,16 @@ func work() throws {
     raise(signal.number)
     // a second one sent while the first still waits would be taken as one with it, where both are the same
     try untilItsFileHoldsText()
+    _ = try program.wait()
+  case "before-a-wait-as-the-terminal-is-closed":
+    try refuseWhereIsNotTaken(SIGHUP, named: "SIGHUP")
+    let program = try Running(
+      ["sh", "-c", cleaningUpOnceAFileIsThere, "sh", file], output: .ofThisProcess,
+      errors: .ofThisProcess, endingWithin: 60)
+    try untilReady()
+    raise(SIGHUP)
+    raise(SIGHUP)
+    try Data().write(to: URL(fileURLWithPath: "\(file).may-end"))
     _ = try program.wait()
   case "ignored", "ignored-in-a-wait-of-no-time":
     let program = try Running(
@@ -601,16 +622,19 @@ func work() throws {
     ).wait()
     print("the cleanup's program ended with \(end)")
   case "twice":
-    try refuseWhereSIGINTIsNotTaken()
+    let first = try signalOfTheThirdWord()
+    let second = try signalNamed(by: words.dropFirst(3).first, "fourth")
     let script = """
-      trap '' INT
+      trap '' INT TERM
       echo $$ > "$1"
-      kill -INT $PPID
+      kill -$2 $PPID
       sleep 0.3
-      kill -INT $PPID
+      kill -$3 $PPID
       sleep 60
       """
-    try run(["sh", "-c", script, "sh", file], output: .ofThisProcess, errors: .ofThisProcess)
+    try run(
+      ["sh", "-c", script, "sh", file, first.name, second.name], output: .ofThisProcess,
+      errors: .ofThisProcess)
   case "between-programs":
     try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     raise(SIGTERM)

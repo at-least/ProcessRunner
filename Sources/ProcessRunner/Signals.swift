@@ -160,10 +160,14 @@ func tell(of program: EndedProgram) {
 /// At the first signal the programs that run are asked to end, by SIGINT where the signal is that and by SIGTERM at
 /// any other, but none that `Running.askToEnd()` asked before, and each wait under way ends its program and throws. It
 /// ends this process no more than that: a start after the signal is refused, unless its `afterASignal` says that it is
-/// the cleanup's, and work that starts no program asks `refuseIfInterrupted()`. A second signal kills the programs and
-/// ends this process at once, with its cleanup undone; what they started in groups of their own runs on, and so does a
-/// program that another thread is just starting, whose number is not known yet. A SIGPIPE after the first signal does
-/// nothing: each line a cleanup writes after the reader is gone raises one.
+/// the cleanup's, and work that starts no program asks `refuseIfInterrupted()`.
+///
+/// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs and ends this process at once,
+/// with its cleanup undone; what they started in groups of their own runs on, and so does a program that another thread
+/// is just starting, whose number is not known yet. A SIGPIPE or a SIGHUP after the first signal does nothing, and the
+/// report is not told of it, as nobody asks by either for the end to be forced: each line a cleanup writes after the
+/// reader is gone raises a SIGPIPE, and as its terminal is closed a program of an interactive bash is sent two SIGHUP,
+/// one by the system and one by bash.
 public func handleSignals() { _ = handlersInstalled }
 
 /// The signals a program starts at their default: all but those ignored when this process began, which a program
@@ -192,9 +196,9 @@ private let handlersInstalled: Void = {
       defer { errno = errorBefore }
       let (isFirst, _) = interruption.compareExchange(
         expected: 0, desired: signal, ordering: .sequentiallyConsistent)
-      // each line the cleanup says after its reader is gone raises one more, which asks for nothing new, and would end
-      // the cleanup's own programs
-      if !isFirst, signal == SIGPIPE { return }
+      // neither asks for the end to be forced, as handleSignals() says: one taken for a second signal would kill the
+      // programs in their cleanup, the cleanup's own too, and end this process
+      if !isFirst, signal == SIGPIPE || signal == SIGHUP { return }
       let report = unsafe reportNow()
       unsafe report?.pointee.came(signal, isFirst, info)
       if isFirst {

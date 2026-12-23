@@ -70,6 +70,20 @@ func aProgramThatIgnoresTheSignalAndCleansUpAtSIGTERMHasDoneSo(name: String, sig
   #expect(lines.suffix(2) == ["refused: ended by signal \(signal)", "cleaned up"], "\(lines)")
 }
 
+/// A program of an interactive bash is sent SIGHUP twice as its terminal is closed. This process raises the second at once
+/// after the first, and only then writes the file that the program's cleanup waits for.
+@Test func theSecondSIGHUPOfAClosedTerminalLeavesTheProgramAndThisProcessToCleanUp() throws {
+  let (end, lines, file) = try signalled(
+    in: "before-a-wait-as-the-terminal-is-closed", stoppingAfter: 180)
+  #expect(end == .exited(128 + SIGHUP))
+  #expect(file == "cleaned\n")
+  // neither is the report told of the second
+  #expect(lines.prefix(2) == ["came first", "passed on first"], "\(lines)")
+  #expect(!lines.contains("came again"), "\(lines)")
+  #expect(lines.contains { $0.hasSuffix("killed false, still runs false") }, "\(lines)")
+  #expect(lines.suffix(2) == ["refused: ended by signal 1", "cleaned up"], "\(lines)")
+}
+
 /// The program goes on at each signal, so it is killed: what it was sent before that is in the file.
 @Test(arguments: [
   ("INT", SIGINT, "INT\n"), ("TERM", SIGTERM, "TERM\n"), ("HUP", SIGHUP, "TERM\n"),
@@ -371,15 +385,21 @@ func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
   }
 }
 
-@Test func aSecondSignalKillsTheProgramAndEndsTheProcessAtOnce() throws {
+/// Whatever the first was. A second SIGHUP or SIGPIPE does not, as the tests of a closed terminal and of a reader that is
+/// gone hold.
+@Test(
+  arguments: ["INT", "TERM", "HUP", "PIPE"], [(name: "INT", number: SIGINT), ("TERM", SIGTERM)])
+func aSecondSignalKillsTheProgramAndEndsTheProcessAtOnce(
+  first: String, second: (name: String, number: Int32)
+) throws {
   try inFolder { folder in
     let began = ContinuousClock.now
     let (end, text) = try attempt([
-      try besideTheTests("signalled-program"), "twice", "\(folder)/pid",
+      try besideTheTests("signalled-program"), "twice", "\(folder)/pid", first, second.name,
     ])
-    #expect(end == .signaled(SIGINT))
+    #expect(end == .signaled(second.number))
     #expect(text == "came first\npassed on first\ncame again\npassed on again")
-    // the program it waited for ignores the signal, and is given 10 seconds after one
+    // the program it waited for ignores both signals, and is given 10 seconds after one
     #expect(ContinuousClock.now - began < .seconds(5))
     #expect(try !isRunning(processNamed(in: "\(folder)/pid")))
   }
@@ -445,6 +465,10 @@ private let placesThatNeedASignal:
     }
     + [
       (place: "ignored-by-itself", second: "PIPE", signal: "PIPE", said: "SIGPIPE"),
+      (
+        place: "before-a-wait-as-the-terminal-is-closed", second: nil, signal: "HUP",
+        said: "SIGHUP"
+      ),
       (
         place: "raises-a-signal-it-ignored-itself", second: "\(SIGHUP)", signal: "HUP",
         said: "signal \(SIGHUP)"
