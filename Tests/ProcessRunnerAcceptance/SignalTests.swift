@@ -403,9 +403,10 @@ func aSecondSignalKillsTheProgramAndEndsTheProcessAtOnce(
 ) throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    let (end, text) = try attempt([
-      try besideTheTests("signalled-program"), "twice", pid, first, second.name,
-    ])
+    // longer than the 60 seconds the program is given to end, and shorter than the 120 after which it ends by itself
+    let (end, text) = try attempt(
+      [try besideTheTests("signalled-program"), "twice", pid, first, second.name],
+      stoppingAfter: 90)
     let program = try processNamed(in: pid)
     defer { kill(program, SIGKILL) }
     // by the signal itself, and with no word of the program's end or of a cleanup

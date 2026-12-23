@@ -614,9 +614,12 @@ private func causesOfABusyFile(
   let itsFile = quotedForAShell(candidates(program, on: "", in: folder, from: here)[0])
   let ofTheProgram =
     ": Linux starts no program while a process holds its file open for writing, or that of the interpreter which a "
-    + "script's first line names. fuser -v \(itsFile) shows the process as long as it holds the file, another user's only "
-    + "to root; where it shows none and the program is a script, give it the interpreter's path; where it shows none for "
-    + "that either, the process has let go: start again. This library does not know which process it is. The most "
+    + "script's first line names. fuser -v \(itsFile) "
+    + "shows the process as long as it holds the file; where it shows none, run it as root, as another user's is "
+    + "shown to root alone; where it shows root none either and the program is a script, give it the interpreter's "
+    + "path; where it shows none for that either, no process holds it now: start again, and where that is refused "
+    + "too, the holder is the process that starts it, or a program that one started, and ends with it. This "
+    + "library does not know which process it is. The most "
     + "frequent first: the program that writes the file, or what that left running, has not ended: wait for its end "
     + "before this start. Or this process has the file open: close it before this start. Or a process that was made, by "
     + "another way than a start of this library, while this process had the file open for writing has it open too: have "
@@ -626,8 +629,8 @@ private func causesOfABusyFile(
   let theirFiles = outputs.map { quotedForAShell(candidates($0, on: "", in: nil, from: here)[0]) }
   return ofTheProgram
     + ". Or the cause is another: \(outputs.joined(separator: " or ")), which its output or its errors go to, is a "
-    + "program that runs, which fuser -v \(theirFiles.joined(separator: " ")) shows then: give another file, or end that "
-    + "program first"
+    + "program that runs, which fuser -v \(theirFiles.joined(separator: " ")) shows then, or the one to be started: give "
+    + "another file, or end the program that runs first"
 }
 
 /// The path as it is where a shell reads it as one word, and in quotes where it would take it apart.

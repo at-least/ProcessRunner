@@ -447,9 +447,12 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   /// What a refusal says after the system's words, of the program's file, `path` as a shell reads it.
   private func causesOfABusyFile(at path: String) -> String {
     "Linux starts no program while a process holds its file open for writing, or that of the interpreter which a "
-      + "script's first line names. fuser -v \(path) shows the process as long as it holds the file, another user's only "
-      + "to root; where it shows none and the program is a script, give it the interpreter's path; where it shows none "
-      + "for that either, the process has let go: start again. This library does not know which process it is. The most "
+      + "script's first line names. fuser -v \(path) "
+      + "shows the process as long as it holds the file; where it shows none, run it as root, as another user's is "
+      + "shown to root alone; where it shows root none either and the program is a script, give it the "
+      + "interpreter's path; where it shows none for that either, no process holds it now: start again, and where "
+      + "that is refused too, the holder is the process that starts it, or a program that one started, and ends "
+      + "with it. This library does not know which process it is. The most "
       + "frequent first: the program that writes the file, or what that left running, has not ended: wait for its end "
       + "before this start. Or this process has the file open: close it before this start. Or a process that was made, by "
       + "another way than a start of this library, while this process had the file open for writing has it open too: have "
@@ -603,9 +606,23 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
     }
   }
 
+  /// The start opens the file for the program's output before it gives it to the system to run.
+  @Test func aProgramGivenItsOwnFileAsItsOutputIsRefusedWithThatCauseToo() throws {
+    try inFolder { folder in
+      let tool = try scriptWrittenByAProgram(in: folder)
+      let refused = #expect(throws: Refused.self) {
+        try run([tool], output: .file(tool), errors: .ofThisProcess)
+      }
+      #expect(
+        refused?.description
+          == "cannot start \(tool) or open \(tool): Text file busy: "
+          + causesOfABusyFile(at: tool) + outputThatRuns(tool, asAShellReadsIt: tool))
+    }
+  }
+
   private func outputThatRuns(_ file: String, asAShellReadsIt path: String) -> String {
     ". Or the cause is another: \(file), which its output or its errors go to, is a program that runs, which "
-      + "fuser -v \(path) shows then: give another file, or end that program first"
+      + "fuser -v \(path) shows then, or the one to be started: give another file, or end the program that runs first"
   }
 #endif
 

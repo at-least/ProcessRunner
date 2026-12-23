@@ -637,17 +637,23 @@ func work() throws {
     let first = try signalOfTheThirdWord()
     let second = try signalNamed(by: words.dropFirst(3).first, "fourth")
     // it sends the second once it is asked to end for the first: two that wait at once are taken in the order of their
-    // numbers, or as one. It goes on after that until it is killed. In perl, as a shell writes a line of its own where a
-    // program it waits for, as a sleep, ends by the signal to their group
+    // numbers, or as one. It goes on after that until it is killed, or for 120 seconds, which is longer than the test
+    // waits for this process: one that ended as this process is gone would pass for one that was killed. In perl, as a
+    // shell writes a line of its own where a program it waits for, as a sleep, ends by the signal to their group
     let script = #"""
-      $SIG{INT} = $SIG{TERM} = sub { kill($ARGV[2], getppid()) };
-      open(F, ">$ARGV[0]"); print F $$; close F;
-      kill($ARGV[1], getppid());
-      select(undef, undef, undef, 0.05) while 1;
+      my ($file, $first, $second, $parent) = @ARGV;
+      my $end = time + 120;
+      # where this process was killed alone perl has another parent, the system's first process, which is not to be sent any
+      sub signal_parent { kill($_[0], $parent) if getppid() == $parent }
+      $SIG{INT} = $SIG{TERM} = sub { signal_parent($second) };
+      open(F, ">$file"); print F $$; close F;
+      signal_parent($first);
+      select(undef, undef, undef, 0.05) while time < $end;
       """#
-    try run(
-      ["perl", "-e", script, file, first.name, second.name], output: .ofThisProcess,
-      errors: .ofThisProcess)
+    _ = try Running(
+      ["perl", "-e", script, file, first.name, second.name, "\(getpid())"],
+      output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 60
+    ).wait()
   case "between-programs":
     try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     raise(SIGTERM)

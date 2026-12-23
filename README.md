@@ -108,7 +108,8 @@ seconds are over. The library still sends no SIGTERM after the SIGINT: that woul
 handles them as this library does, and end it at once with its cleanup undone.
 
 A SIGINT or a SIGTERM that comes after the first signal, whichever that was, forces the end: your process ends at once,
-its cleanup undone, with its programs killed, but not what they started in groups of their own. A SIGPIPE or a SIGHUP after the first signal does nothing, for the reason `handleSignals()` gives.
+its cleanup undone, with its programs killed, but not what they started in groups of their own. A SIGPIPE or a SIGHUP
+after the first signal does nothing, for the reason `handleSignals()` gives.
 
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a
 shell SIGINT for a program it starts in the background): of the four it is not taken, and each program starts with it
