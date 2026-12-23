@@ -69,6 +69,13 @@ let writingItsSignals = #"""
   select(undef, undef, undef, 0.05) while 1;
   """#
 
+/// Whether a process runs, asked by a program of the cleanup's, as a signal has come by then.
+func saysWhetherItRuns(_ pid: Int32) throws {
+  let state = try attempt(["ps", "-o", "stat=", "-p", "\(pid)"], afterASignal: .startsAsCleanup)
+    .text
+  print(state.isEmpty || state.hasPrefix("Z") ? "the program has ended" : "the program runs")
+}
+
 /// Its file is there once it ran.
 let writing = ["sh", "-c", #"echo ran > "$1""#, "sh", file]
 
@@ -307,6 +314,40 @@ func work() throws {
     untilItsFileHoldsText()
     if place == "asked-to-end-before-the-signal" { try raiseSIGINT() } else { program.askToEnd() }
     _ = try program.wait()
+  case "asked-how-it-ended-after-the-signal":
+    let program = try Running(
+      ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 300"#, "sh", file],
+      output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 1)
+    untilReady()
+    try raiseSIGINT()
+    do {
+      print("asked how it ended: \(String(describing: try program.howItEnded()))")
+    } catch {
+      print("asked how it ended: \(error)")
+    }
+    let pid = program.processes()[0]
+    try saysWhetherItRuns(pid)
+    _ = consume program
+    try saysWhetherItRuns(pid)
+  case "asked-how-one-that-had-ended-did-after-the-signal":
+    let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+    while try program.howItEnded() == nil { usleep(10_000) }
+    try raiseSIGINT()
+    _ = try program.howItEnded()
+  case "asked-how-the-cleanups-program-ended":
+    handleSignals()
+    raise(SIGTERM)
+    let program = try Running(
+      ["sh", "-c", #"while [ ! -e "$1" ]; do sleep 0.05; done; exit 4"#, "sh", file],
+      output: .ofThisProcess, errors: .ofThisProcess, afterASignal: .startsAsCleanup)
+    print("it runs: \(try program.howItEnded() == nil)")
+    try Data().write(to: URL(fileURLWithPath: file))
+    var end: End?
+    while end == nil {
+      end = try program.howItEnded()
+      usleep(10_000)
+    }
+    print("it ended: \(end == .exited(4))")
   case "let-go-in-the-cleanup":
     handleSignals()
     try raiseSIGINT()

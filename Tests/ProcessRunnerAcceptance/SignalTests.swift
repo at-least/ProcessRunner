@@ -70,6 +70,36 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
+/// It ignores the signal, and is ended as it is let go of alone.
+@Test func afterASignalTheLookAtAProgramThrowsAndLeavesItToTheCaller() throws {
+  let (end, lines, _) = try signalled(in: "asked-how-it-ended-after-the-signal", stoppingAfter: 60)
+  #expect(end == .exited(128 + SIGINT))
+  try #require(lines.count == 8, "\(lines)")
+  #expect(
+    lines[2...3] == ["asked how it ended: ended by signal 2", "the program runs"], "\(lines)")
+  // a busy machine may take a while to end what was killed: that it has ended is asked below
+  #expect(lines[4].contains("killed true"), "\(lines)")
+  #expect(
+    lines.suffix(3) == ["the program has ended", "the work went on", "cleaned up"], "\(lines)")
+}
+
+/// The end of the program is the signal's then, as for a wait.
+@Test func afterASignalTheLookAtAProgramThatHadEndedByItselfThrowsToo() throws {
+  let (end, lines, _) = try signalled(
+    in: "asked-how-one-that-had-ended-did-after-the-signal", stoppingAfter: 60)
+  #expect(end == .exited(128 + SIGINT))
+  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+}
+
+@Test func theLookAtAProgramOfTheCleanupGivesItsEndAfterASignal() throws {
+  let (end, lines, _) = try signalled(
+    in: "asked-how-the-cleanups-program-ended", stoppingAfter: 60)
+  #expect(end == .exited(128 + SIGTERM))
+  #expect(
+    lines.suffix(4) == ["it runs: true", "it ended: true", "the work went on", "cleaned up"],
+    "\(lines)")
+}
+
 /// It was sent no signal yet, so it is asked to end before it is killed.
 @Test func aProgramOfTheCleanupThatIsLetGoOfIsAskedToEnd() throws {
   let (_, lines, file) = try signalled(in: "let-go-in-the-cleanup")

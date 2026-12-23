@@ -30,8 +30,8 @@ func aSignalWasPassedOn() -> Bool {
 /// that comes later is sent to the program whichever is given, unless `Running.askToEnd()` asked it to end before, and the
 /// program's wait throws.
 public enum AfterASignal: Sendable {
-  /// The program is started, as the cleanup's: it is sent none of that signal, no wait for it throws for the signal,
-  /// and what it leaves running as it ends by itself is left. For a start of the cleanup's alone.
+  /// The program is started, as the cleanup's: it is sent none of that signal, no wait for it and no `howItEnded()`
+  /// throws for the signal, and what it leaves running as it ends by itself is left. For a start of the cleanup's alone.
   case startsAsCleanup
   /// The start throws, and starts nothing: its refusal names the signal, the program that was not started, and
   /// `afterASignal: .startsAsCleanup`, which a start of the cleanup's is given. A start given no `afterASignal` is
@@ -107,7 +107,7 @@ public struct EndedProgram: Sendable {
   ///     that sent it, one of the programs or of what they started: what is to be read of the sender is read here. A
   ///     program whose start was under way on another thread as the signal came may be sent it while this still runs, as
   ///     its start sends it the signal as soon as it is made. At the first signal every wait holds until this
-  ///     returns, and so do `refuseIfInterrupted()` and a start that comes to make its program meanwhile.
+  ///     returns, and so do `howItEnded()`, `refuseIfInterrupted()` and a start that comes to make its program meanwhile.
   ///   - passedOn: after the programs were sent it and, at a second signal, killed.
   ///   - ended: later, in no handler, for each program the signal ended.
   public init(

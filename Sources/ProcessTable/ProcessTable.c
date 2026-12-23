@@ -4,6 +4,23 @@
 
 #include "ProcessTable.h"
 
+#include <signal.h>
+#include <sys/wait.h>
+
+int readChildEnd(int pid, struct ChildEnd *end) {
+  // left at 0 where the child still runs
+  siginfo_t read = {0};
+  if (waitid(P_PID, (id_t)pid, &read, WEXITED | WNOHANG | WNOWAIT) != 0) return -1;
+  struct ChildEnd found = {0};
+  if (read.si_signo == SIGCHLD) {
+    found.hasEnded = 1;
+    found.isBySignal = read.si_code != CLD_EXITED;
+    found.number = read.si_status & 0xff;
+  }
+  *end = found;
+  return 0;
+}
+
 #if defined(__APPLE__)
 
 #include <libproc.h>

@@ -711,12 +711,79 @@ func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) th
 @Test func aProgramThatHadEndedByItselfBeforeItIsAskedToGivesItsOwnEnd() throws {
   let running = try Running(
     ["sh", "-c", "exit 4"], output: .ofThisProcess, errors: .ofThisProcess)
-  // until it has ended, and left to be waited for
-  var ended = unsafe siginfo_t()
-  try #require(
-    unsafe waitid(P_PID, id_t(running.processes()[0]), &ended, WEXITED | WNOWAIT) == 0)
+  try #require(try endOnceThere(of: running) == .exited(4))
   running.askToEnd()
   #expect(try running.wait(stoppingAfter: 60) == .exited(4))
+}
+
+/// The third gives its parent a status of more than 8 bits, of which a wait keeps the last 8.
+@Test(arguments: [
+  ("exit 3", End.exited(3)), ("kill -KILL $$", .signaled(SIGKILL)),
+  ("exec perl -e 'exit 300'", .exited(44)),
+])
+func howAProgramEndedIsAskedAgainAndAgainAndLeftToTheWait(script: String, wanted: End) throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let program = try Running(
+      ["sh", "-c", #"while [ ! -e "$1" ]; do sleep 0.05; done; "# + script, "sh", file],
+      output: .ofThisProcess, errors: .ofThisProcess)
+    #expect(try program.howItEnded() == nil)
+    #expect(try program.howItEnded() == nil)
+    try Data().write(to: URL(fileURLWithPath: file))
+    #expect(try endOnceThere(of: program) == wanted)
+    #expect(try program.howItEnded() == wanted)
+    #expect(try program.wait(stoppingAfter: 60) == wanted)
+  }
+}
+
+@Test func twoProgramsAreLookedAtInTurnUntilOneHasEnded() throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let server = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    let second = try Running(
+      ["sh", "-c", #"while [ ! -e "$1" ]; do sleep 0.05; done; exit 5"#, "sh", file],
+      output: .ofThisProcess, errors: .ofThisProcess)
+    let limit = ContinuousClock.now + .seconds(60)
+    var ends: (server: End?, second: End?) = (nil, nil)
+    var looks = 0
+    while true {
+      ends = (try server.howItEnded(), try second.howItEnded())
+      looks += 1
+      if ends.server != nil || ends.second != nil || ContinuousClock.now > limit { break }
+      // each was looked at while both ran
+      if looks == 2 { try Data().write(to: URL(fileURLWithPath: file)) }
+      usleep(10_000)
+    }
+    #expect(looks > 2)
+    #expect(ends.second == .exited(5))
+    #expect(ends.server == nil)
+  }
+}
+
+/// A wait leaves both. One in a group of its own is named as the program's no more once that has ended.
+@Test(arguments: [(group: "", isLeft: false), (group: "setpgrp(0, 0);", isLeft: true)])
+func aProgramThatHasEndedAndIsLetGoOfTakesWhatItLeftInItsGroupWithIt(group: String, isLeft: Bool)
+  throws
+{
+  try inFolder { folder in
+    let pidFile = "\(folder)/pid"
+    let child =
+      group + #"open(F, ">$ARGV[0].part"); print F $$; close F; "#
+      + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
+    // its output goes nowhere, so that one left running holds no pipe of the tests open
+    let program = try Running(
+      [
+        "sh", "-c", #"perl -e "$1" "$2" & while [ ! -e "$2" ]; do sleep 0.05; done"#, "sh", child,
+        pidFile,
+      ],
+      output: .file("/dev/null"), errors: .file("/dev/null"))
+    try #require(try endOnceThere(of: program) == .exited(0))
+    let left = try processNamed(in: pidFile)
+    defer { kill(left, SIGKILL) }
+    #expect(try isRunning(left))
+    _ = consume program
+    #expect(try isRunning(left) == isLeft)
+  }
 }
 
 /// As one that ends by itself does. What it started ignores the signal, which reaches it in the program's group alone.

@@ -42,9 +42,10 @@ where that takes longer: give it its seconds at its start, by `Running`'s `endin
 - `attempt` gives how a program ended and all it printed, whatever the end.
 - `Running` is a program under way. Its start takes `output:` and `errors:` as `run` does, and `input:`, the path of a
   file the program reads; without it the program reads nothing. `wait` gives its end, also after `askToEnd()` asked it
-  to end, or gives it back when it still runs after a time. `waitWithNoBound()` gives its end however long it runs: for
-  a server that is to run until a signal ends your process, and for a program whose words your own caller gave, where a
-  bound is that caller's to set. `processes()` names the processes it runs as, to look at one that hangs before it is
+  to end, or gives it back when it still runs after a time. `howItEnded()` gives its end, or nil while it runs, and
+  waits for nothing, for a caller that looks at several programs. `waitWithNoBound()` gives its end however long it runs:
+  for a server that is to run until a signal ends your process, and for a program whose words your own caller gave, where
+  a bound is that caller's to set. `processes()` names the processes it runs as, to look at one that hangs before it is
   ended, and `endAfterWhatItStarted()` ends one that passes on another's output so that it writes all of it.
 
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH` of the variables it starts

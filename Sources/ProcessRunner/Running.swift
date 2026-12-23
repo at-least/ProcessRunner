@@ -29,7 +29,8 @@ public enum OutputDestination: Equatable, Sendable {
 /// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, but where
 /// `askToEnd()` asked it or a signal was passed on to it already, and killed once its seconds are over, then each group
 /// of what it started is asked and killed the same way. At the most, where each ignores SIGTERM, that takes some four
-/// times those seconds.
+/// times those seconds. Of one that has ended before it is let go of, what is left in its group is ended, as
+/// `howItEnded()` says.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
   /// Such a one runs to its end: the signal is not passed on to it, and ends no wait for it.
@@ -273,11 +274,11 @@ public struct Running: ~Copyable, Sendable {
     if !startedAfterTheSignal, aSignalWasPassedOn() { throw refusalOfTheSignal() }
   }
 
-  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. With 0 seconds it asks
-  /// whether the program has ended by now: that is how a caller learns the end of a program it does not want to wait for.
-  /// Throws as `wait(stoppingAfter:)` does, with 0 seconds too. It throws for a signal only once the program and what it
-  /// started have ended or are killed, which may take as long as letting go of the program does: a caller whose thread
-  /// may not be held so long makes this call on another.
+  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. Whether it has ended by now,
+  /// and how, is asked of `howItEnded()`, which leaves the program to the caller. Throws as `wait(stoppingAfter:)` does,
+  /// with 0 seconds too. It throws for a signal only once the program and what it started have ended or are killed, which
+  /// may take as long as letting go of the program does: a caller whose thread may not be held so long makes this call
+  /// on another.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let startedAfterTheSignal = self.startedAfterTheSignal
@@ -285,19 +286,20 @@ public struct Running: ~Copyable, Sendable {
     // short at first, as most programs (git, a version) end in a few milliseconds
     var pause: useconds_t = 1_000
     while true {
-      let hasEnded = Result { try Self.hasEnded(pid) }
+      let end = Result { try Self.endByNow(of: pid) }
       // looked for after the program's end, which is the signal's then, also where it was waited for elsewhere
       if !startedAfterTheSignal, aSignalWasPassedOn() {
         _ = consume self
         throw refusalOfTheSignal()
       }
-      switch hasEnded {
-      case .success(false): break
-      case .success(true):
+      switch end {
+      case .success(nil): break
+      case .success(let end?):
         discard self
         // before its number is free to be given to another process
         forget(pid)
-        return .ended(try Self.takeTheEnd(of: pid))
+        guard waitpid(pid, nil, 0) == pid else { throw Self.refusalOfTheWait(for: pid) }
+        return .ended(end)
       case .failure(let error):
         // a refused wait is of no child of this process, none to end; its number may be given to another's, which a
         // signal passed on would reach
@@ -312,6 +314,28 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
+  /// How the program ended, and nil while it runs. It waits for nothing, ends nothing and takes nothing away: asked again
+  /// it gives the same, and so does a wait after it. For a caller that looks at several programs in turn, or whose
+  /// thread may not be held.
+  ///
+  /// Once a signal has asked this process to end it throws as the waits do, also where the program has ended by itself,
+  /// but it ends nothing, and holds no longer than until the signal was passed on. The program is still the caller's to
+  /// let go of, which holds for the seconds that takes. For a program that the cleanup started after the signal it does
+  /// not throw for that. It throws also where this process waited for the program by another way, as its end is gone
+  /// then: `wait(upTo: 0)` gives such a one up and sends it nothing.
+  ///
+  /// A wait that gives the end leaves what the program started running. Letting go of a program that has ended does not:
+  /// what it left in its group is asked to end, unless it was asked before, and killed once the program's seconds are
+  /// over. What it started in groups of their own is left all the same, as nothing names it as the program's by then, but
+  /// for what ran as a signal to this process came. A caller that has the end and is to leave what runs gives the
+  /// program up by `wait(upTo: 0)`, which leaves it unless such a signal has come by then.
+  public borrowing func howItEnded() throws -> End? {
+    let end = Result { try Self.endByNow(of: pid) }
+    // looked for after the program's end, which is the signal's then, as in `wait(upTo:)`
+    if !startedAfterTheSignal, aSignalWasPassedOn() { throw refusalOfTheSignal() }
+    return try end.get()
+  }
+
   /// The numbers of the processes the program runs as now: its own first, then each one it started and those started,
   /// but one whose parent has ended. For a look at a program that hangs, as its stacks, before it is let go of: a number
   /// is another process's soon after its own has ended, so it is used at once and not kept.
@@ -320,13 +344,14 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Asks the program to end, as letting go of it does first, by SIGTERM to its group, and returns at once: a wait then
-  /// gives how it ended, `.exited` or `.signaled(SIGTERM)`, where it does within the time of that wait. It is asked
-  /// once: a second call sends it nothing, nor does letting go of it or a wait past its time, which gives it its seconds
-  /// from then on and kills it.
+  /// gives how it ended, `.exited` or `.signaled(SIGTERM)`, where it does within the time of that wait, and
+  /// `howItEnded()` gives it with no wait. It is asked once: a second call sends it nothing, nor does letting go of it or
+  /// a wait past its time, which gives it its seconds from then on and kills it.
   ///
-  /// A program that ends at this is as one that ended by itself: what it started is left running, in groups of their
-  /// own, which are not asked, and in its group what does not end at the SIGTERM. Who wants that ended too lets go of
-  /// the program instead, which says no end.
+  /// A program that ends at this is as one that ended by itself: a wait that gives its end leaves running what it
+  /// started, in groups of their own, which are not asked, and in its group what does not end at the SIGTERM. Who wants
+  /// that ended too lets go of the program while it runs instead, which says no end. Letting go of it once it has ended
+  /// ends what is left in its group alone, as `howItEnded()` says.
   ///
   /// Where a signal to this process was passed on to the program before, this does nothing, as the program was asked
   /// already. Where the first such signal comes after this, it is not passed on to the program, and its wait throws as
@@ -377,22 +402,12 @@ public struct Running: ~Copyable, Sendable {
     otherGroups(startedBy: pid).union(startedAfterTheSignal ? [] : otherGroupsLeft(by: pid))
   }
 
-  /// Its number stays its own, as it is not waited for by this.
-  static func hasEnded(_ pid: pid_t) throws -> Bool {
-    // left at 0 where it still runs
-    var ended = unsafe siginfo_t()
-    guard unsafe waitid(P_PID, id_t(pid), &ended, WEXITED | WNOHANG | WNOWAIT) == 0 else {
-      throw refusalOfTheWait(for: pid)
-    }
-    return unsafe ended.si_signo == SIGCHLD
-  }
-
-  /// Of one that has ended, whose number the system may give again from now on.
-  private static func takeTheEnd(of pid: pid_t) throws -> End {
-    var raw: Int32 = 0
-    guard unsafe waitpid(pid, &raw, 0) == pid else { throw refusalOfTheWait(for: pid) }
-    let signal = raw & 0x7f
-    return signal == 0 ? .exited((raw >> 8) & 0xff) : .signaled(signal)
+  /// Nil while it runs. Its number stays its own, as it is not waited for by this.
+  static func endByNow(of pid: pid_t) throws -> End? {
+    var end = ChildEnd()
+    guard unsafe readChildEnd(pid, &end) == 0 else { throw refusalOfTheWait(for: pid) }
+    if end.hasEnded == 0 { return nil }
+    return end.isBySignal == 1 ? .signaled(end.number) : .exited(end.number)
   }
 
   private static func refusalOfTheWait(for pid: pid_t) -> Refused {

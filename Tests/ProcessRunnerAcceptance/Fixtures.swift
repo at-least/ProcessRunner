@@ -28,6 +28,17 @@ func waitForFile(_ path: String) {
   while !FileManager.default.fileExists(atPath: path) { usleep(10_000) }
 }
 
+/// Its end once it has one, or nil where it still runs after 60 seconds.
+func endOnceThere(of program: borrowing Running) throws -> End? {
+  let limit = ContinuousClock.now + .seconds(60)
+  while true {
+    // before the time is looked at, so that one that ended while this process was held is not missed
+    if let end = try program.howItEnded() { return end }
+    if ContinuousClock.now > limit { return nil }
+    usleep(10_000)
+  }
+}
+
 func besideTheTests(_ program: String) throws -> String {
   var folder = Bundle(for: Marker.self).bundleURL
   while folder.path != "/" {
