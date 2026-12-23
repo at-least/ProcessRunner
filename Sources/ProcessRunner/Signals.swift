@@ -42,7 +42,9 @@ func theWorksProgramsWereAskedToEndAtASignal() -> Bool {
 ///
 /// Where this process began with SIGTERM ignored, its programs start with it ignored too, and one that does not take it by
 /// itself would be asked by nothing. There each is sent the signal that came: this process did not begin with that one
-/// ignored, as the handler took it, so a program starts with it at its default. Both are plain reads, for the handler.
+/// ignored, as the handler took it, so a program starts with it at its default. What that costs: a program that takes
+/// SIGTERM by itself and not the signal that came ends at once there, with its cleanup undone. Both are plain reads, for
+/// the handler.
 func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 {
   signal == SIGINT || signalWasIgnoredWhenTheProcessBegan(SIGTERM) == 1 ? signal : SIGTERM
 }
@@ -204,8 +206,9 @@ func tell(of program: EndedProgram) {
 /// on, and are started after the signal too.
 ///
 /// Where this process began with SIGTERM ignored, its programs ignore it too, so there they are asked by the signal that
-/// came, whichever of the other three it was. Letting go of a program, a wait past its time and `Running.askToEnd()` send
-/// SIGTERM there too: one that does not take it by itself is not asked by it, and is killed once its seconds are over.
+/// came, whichever of the other three it was, and one that cleans up at SIGTERM alone ends at once with its cleanup undone.
+/// Letting go of a program, a wait past its time and `Running.askToEnd()` send SIGTERM there too: one that does not take
+/// it by itself is not asked by it, and is killed once its seconds are over.
 ///
 /// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs, the cleanup's too, and ends
 /// this process at once, with its cleanup undone; what they started in groups of their own runs on, and so does a
