@@ -108,7 +108,27 @@ struct ProcessesNotRead: Error {
   var isAtTheSignal = false
 
   private var cause: String {
-    error == EMFILE ? "no file was left to open" : unsafe String(cString: strerror(error))
+    switch error {
+    case EMFILE: "no file was left to open"
+    #if os(Linux)
+      // `readProcessTable` gives it for this alone. The system's words of it, "No such process", would be read as of the
+      // program
+      case ESRCH: "/proc held no process"
+    #endif
+    default: unsafe String(cString: strerror(error))
+    }
+  }
+  private var mend: String {
+    if let mend = mendOfNoFileLeftToOpen(error) { return mend }
+    #if os(Linux)
+      if error == ESRCH {
+        return
+          "That /proc is not the system's: where this process runs in a container or by chroot, give that the system's "
+          + "/proc; else mount it, as by mount -t proc proc /proc run as root. ps reads the same /proc, and finds nothing "
+          + "before that"
+      }
+    #endif
+    return "Look for why the system refuses them to this process: on Linux they are read in /proc"
   }
   private var whenAtTheSignal: String { isAtTheSignal ? " as the signal came" : "" }
 
@@ -120,9 +140,6 @@ struct ProcessesNotRead: Error {
   /// `said` is what was done and what was not, which this gives the reason of. No mend where that is of the signal, as
   /// `Refused` says.
   func refusal(_ said: String, andAlso: String = "", end: End? = nil) -> Refused {
-    let mend =
-      mendOfNoFileLeftToOpen(error)
-      ?? "Look for why the system refuses them to this process: on Linux they are read in /proc"
     let rest = isAtTheSignal ? "" : ". \(andAlso)\(mend)"
     return Refused(
       "\(said), \(whyItMayRun())\(rest)", end: end, notOnThePath: nil,

@@ -28,7 +28,8 @@ import SignalsAtTheStart
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
-/// `started-with-SIGCHLD-ignored` and `starts-one-in-the-folder-it-runs-in-by-its-path` take none too.
+/// `started-with-SIGCHLD-ignored`, `starts-one-in-the-folder-it-runs-in-by-its-path` and
+/// `ends-one-where-proc-holds-no-process` take none too.
 /// `starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed` takes none too, or a file to write for:
 /// it starts a script of no interpreter then, whose output goes to a file.
 /// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
@@ -1364,6 +1365,22 @@ func work() throws {
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       _ = try program.wait()
+    case "ends-one-where-proc-holds-no-process":
+      // by this process, which reads its words in /proc as it begins
+      try run(
+        ["mount", "-t", "tmpfs", "none", "/proc"], output: .ofThisProcess, errors: .ofThisProcess)
+      let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+      print("its number is \(program.pid)")
+      do {
+        print("it runs as \(try program.processes())")
+      } catch {
+        sayWhyTheProcessesWereNotRead(error)
+        print("asked what it runs as: \(error)")
+      }
+      do { try program.killAlone() } catch {
+        sayWhyTheProcessesWereNotRead(error)
+        throw error
+      }
     case "asks-one-to-end-with-no-file-left-to-open":
       let program = try Running(
         ["sh", "-c", "sleep 300 & wait"], output: .ofThisProcess, errors: .ofThisProcess,

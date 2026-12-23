@@ -15,11 +15,11 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// Nil where there was no PATH to look on.
   public let notOnThePath: NotOnThePath?
   /// Where the cause is that the system's processes could not be read, as on Linux with no file left for this process to
-  /// open: why, in words for a sentence of the caller's, as "no file was left to open", or the system's own of another
-  /// error. " as the signal came" stands after them where the handler of a signal could not read them and this process can
-  /// by now, which `Running.killAlone()` alone gives. Where they cannot be read now either, it gives the words without that.
-  /// What may still run, how to look for it and, but where " as the signal came" stands, what mends the cause are in the
-  /// description alone.
+  /// open: why, in words for a sentence of the caller's, as "no file was left to open" or "/proc held no process", or the
+  /// system's own of another error. " as the signal came" stands after them where the handler of a signal could not read
+  /// them and this process can by now, which `Running.killAlone()` alone gives. Where they cannot be read now either, it
+  /// gives the words without that. What may still run, how to look for it and, but where " as the signal came" stands, what
+  /// mends the cause are in the description alone.
   ///
   /// For a caller that knows better than this library what follows for its program, as one whose program takes with it all
   /// that it started, or that has said the same cause just before. `Running.processes()`, `Running.killAlone()`,

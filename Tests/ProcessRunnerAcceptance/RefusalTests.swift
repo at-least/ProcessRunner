@@ -438,6 +438,27 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
           + "as root"), "\(text)")
   }
 
+  /// The system's words of that error are "No such process", which would be read as of the program.
+  @Test(.enabled(if: mayMakeASystemOfItsOwn, "it takes the right to user namespaces (unshare)"))
+  func whereProcIsAFolderThatHoldsNoProcessThatIsTheCauseAndNotThatTheProgramIsGone() throws {
+    let (_, text) = try attempt([
+      "unshare", "--user", "--map-root-user", "--mount", try besideTheTests("signalled-program"),
+      "ends-one-where-proc-holds-no-process",
+    ])
+    let pid = try #require(text.firstMatch(of: /^its number is ([0-9]+)\n/)?.output.1, "\(text)")
+    let given = "why the processes were not read: \"/proc held no process\""
+    let notLookedFor =
+      ", as the system's processes could not be read (/proc held no process): look for it with ps -eo "
+      + "pid,ppid,pgid,args. That /proc is not the system's: where this process runs in a container or by chroot, give "
+      + "that the system's /proc; else mount it, as by mount -t proc proc /proc run as root. ps "
+      + "reads the same /proc, and finds nothing before that"
+    #expect(
+      text
+        == "its number is \(pid)\n\(given)\nasked what it runs as: what the program \(pid) had started cannot be named"
+        + "\(notLookedFor)\n\(given)\nrefused: sleep 300 has ended, but what it had started in groups of its own may still "
+        + "run\(notLookedFor)\ncleaned up")
+  }
+
   /// The system refuses to open it for as long as it runs, whatever its rights are by then.
   @Test func anOutputThatIsAProgramThatRunsIsNamedAlsoWhereItMayNoLongerBeRun() throws {
     try inFolder { folder in
