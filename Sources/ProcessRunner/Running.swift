@@ -172,8 +172,7 @@ public struct Running: ~Copyable, Sendable {
     // sorted, as a dictionary has another order in each process: a program that goes by the order of its variables does the
     // same at each run
     let variablesInOrder = variables.sorted { $0.key < $1.key }
-    try refuseANUL(in: words, steps: steps, variables: variablesInOrder)
-    try refuseANameReadAsAnother(among: variablesInOrder, before: words)
+    try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: variablesInOrder)
     var actions = unsafe emptyFileActions()
     var results = unsafe [prepare(&actions, toDo: steps)]
     defer { unsafe posix_spawn_file_actions_destroy(&actions) }

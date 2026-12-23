@@ -35,32 +35,21 @@ func refuseToEmptyTheInput(
   )
 }
 
-/// The system ends each word, path and variable at a NUL, and would take what stands before it for the whole.
-func refuseANUL(
-  in words: [String], steps: [StepOfAStart], variables: [(key: String, value: String)]
+/// The system ends each word, path and variable at a NUL, and would take what stands before it for the whole. It ends the
+/// name of a variable at its first "=" too, and knows none of no name.
+func refuseWhatTheSystemReadsAsAnother(
+  words: [String], steps: [StepOfAStart], variables: [(key: String, value: String)]
 ) throws(Refused) {
-  guard let found = whatHoldsANUL(among: words, steps: steps, variables: variables) else { return }
-  let start = Running.firstWords(
-    of: words.map { word in
-      let part = PartOfAText(of: word)
-      return part.isAll ? part.shown : "\(part.shown) (\(bytes(of: word)))"
-    })
-  throw Refused(
-    "cannot start \(start): \(found.which) holds a NUL, a byte of 0, at which the system ends what it reads, and it would "
-      + "have read \(found.read): split the text at its NULs, as where they divide the paths that find -print0 writes, or "
-      + "give the \(found.whole) that was meant")
-}
-
-/// The first of them, what the system would have read of it, and what the whole is, in the words of the refusal.
-private func whatHoldsANUL(
-  among words: [String], steps: [StepOfAStart], variables: [(key: String, value: String)]
-) -> (which: String, read: String, whole: String)? {
   for (index, word) in words.enumerated() {
     if let read = word.bytesBeforeANUL {
       let which = "word \(index + 1) of its words,"
-      return index < Running.shownWords
-        ? ("\(which) \(counted(word)),", counted(read), "word")
-        : ("\(which) of \(bytes(of: word)),", "the first \(bytes(of: read)) of it", "word")
+      throw index < Running.shownWords
+        ? refusalOfANUL(
+          in: "\(which) \(counted(word)),", read: counted(read), whole: "word", before: words)
+        : refusalOfANUL(
+          in: "\(which) of \(bytes(of: word)),", read: "the first \(bytes(of: read)) of it",
+          whole: "word",
+          before: words)
     }
   }
   for step in steps {
@@ -71,45 +60,118 @@ private func whatHoldsANUL(
       case .enters(let folder): (folder, "the path of the folder it is to start in (in:)")
       }
     if let read = path.bytesBeforeANUL {
-      return ("\(which), \(counted(path)),", counted(read), "path")
+      throw refusalOfANUL(
+        in: "\(which), \(counted(path)),", read: counted(read), whole: "path", before: words)
     }
   }
   for (name, value) in variables {
-    if let read = name.bytesBeforeANUL {
-      return (
-        "the name of its variable, \(counted(name)),", "\(counted(read)), and none of its value",
-        "name"
-      )
+    let its = NameOfAVariable(name)
+    if let read = name.bytesBeforeANUL { throw its.refusalOfItsNUL(read: read, before: words) }
+    // who started this process may have given it one of no name, and no start is refused for what its caller did not write
+    if name.isEmpty || its.behindTheEquals != nil, environmentOfThisProcess[name] != value {
+      throw its.refusalOfItsEquals(before: words)
     }
     if let read = value.bytesBeforeANUL {
-      return (
-        "the value of its variable \"\(PartOfAText(of: name).shown)\", of \(bytes(of: value)),",
-        "the first \(bytes(of: read)) of it. The value is not shown, as it may be a secret", "value"
-      )
+      throw refusalOfANUL(
+        in: "the value of its variable \"\(PartOfAText(of: name).shown)\", of \(bytes(of: value)),",
+        read: "the first \(bytes(of: read)) of it. The value is not shown, as it may be a secret",
+        whole: "value",
+        before: words)
     }
   }
-  return nil
 }
 
-/// The system ends the name of a variable at its first "=", and knows none of no name.
-func refuseANameReadAsAnother(
-  among variables: [(key: String, value: String)], before words: [String]
-) throws(Refused) {
-  for (name, value) in variables where name.isEmpty || name.bytesHold("=") {
-    // who started this process may have given it such a one, and no start is refused for what its caller did not write
-    if environmentOfThisProcess[name] == value { continue }
+/// `mend` is one of its own where the split is not all there is to do.
+private func refusalOfANUL(
+  in which: String, read: String, whole: String, before words: [String], mend: String? = nil
+) -> Refused {
+  let start = Running.firstWords(
+    of: words.map { word in
+      let part = PartOfAText(of: word)
+      return part.isAll ? part.shown : "\(part.shown) (\(bytes(of: word)))"
+    })
+  let split =
+    "split the text at its NULs, as where they divide the paths that find -print0 writes, or give the \(whole) that was meant"
+  return Refused(
+    "cannot start \(start): \(which) holds a NUL, a byte of 0, at which the system ends what it reads, and it would have "
+      + "read \(read): \(mend ?? split)")
+}
+
+/// The name that a variable is given by. What stands behind a "=" in it is counted in a refusal and not shown: such a name is
+/// most often a whole NAME=value, whose value may be a secret.
+private struct NameOfAVariable {
+  let whole: String
+  let upToTheEquals: String
+  /// Nil where the name holds no "=".
+  let behindTheEquals: String?
+
+  init(_ name: String) {
+    let parts = name.parts(betweenBytesOf: "=")
+    whole = name
+    upToTheEquals = parts[0]
+    behindTheEquals = parts.count > 1 ? parts.dropFirst().joined(separator: "=") : nil
+  }
+
+  private static let mendOfNone = "give the variable a name, or leave it out"
+
+  private func notShown(_ behind: String) -> String {
+    "\(bytes(of: behind)), not shown, as \(behind.utf8.count == 1 ? "it" : "they") may be a secret"
+  }
+
+  private var mendOfTheEquals: String {
+    "give \"\(PartOfAText(of: upToTheEquals).shown)\" as the name, and what stands behind the \"=\" as its value"
+  }
+
+  func refusalOfItsEquals(before words: [String]) -> Refused {
     let start =
-      "cannot start \(Running.firstWords(of: words)): the name of a variable given in environment: is"
-    if name.isEmpty {
-      throw Refused(
-        "\(start) empty, and the system would have read no variable of it: give the variable a name, or leave it out"
+      "cannot start \(Running.firstWords(of: words)): the name of a variable given in environment:"
+    let endsIt = "\"=\", at which the system ends a name"
+    guard let behind = behindTheEquals else {
+      return Refused(
+        "\(start) is empty, and the system would have read no variable of it: \(Self.mendOfNone)")
+    }
+    if upToTheEquals.isEmpty {
+      let more = behind.isEmpty ? "" : ". Behind that \"=\" stands more (\(notShown(behind)))"
+      return Refused(
+        "\(start) begins with \(endsIt), and it would have read no variable of it\(more): \(Self.mendOfNone)"
       )
     }
-    let parts = name.parts(betweenBytesOf: "=")
-    throw Refused(
-      "\(start) \"\(name)\", which holds \"=\", at which the system ends a name: it would have read the variable "
-        + "\"\(parts[0])\", its value beginning with \"\(parts.dropFirst().joined(separator: "="))=\": give a name "
-        + "without \"=\", and as its value what is to stand behind that")
+    let shown = PartOfAText(of: upToTheEquals).shown
+    let read = "it would have read the variable \"\(shown)\", its value beginning with"
+    if behind.isEmpty {
+      return Refused(
+        "\(start) holds \(endsIt): \(read) \"=\": give \"\(shown)\" as the name")
+    }
+    return Refused(
+      "\(start) holds \(endsIt): \(read) what stands behind that \"=\" (\(notShown(behind))): \(mendOfTheEquals)"
+    )
+  }
+
+  /// `read` is what stands before the NUL.
+  func refusalOfItsNUL(read: String, before words: [String]) -> Refused {
+    let noneOfItsValue = "\(counted(read)), and none of its value"
+    guard let behind = behindTheEquals else {
+      return refusalOfANUL(
+        in: "the name of its variable, \(counted(whole)),", read: noneOfItsValue, whole: "name",
+        before: words)
+    }
+    let itIs = upToTheEquals.isEmpty ? "has nothing before" : "is \(counted(upToTheEquals)) up to"
+    let which =
+      "the name of its variable, which \(itIs) its first \"=\" and goes on behind that (\(notShown(behind))),"
+    if upToTheEquals.isEmpty {
+      return refusalOfANUL(
+        in: which, read: "no variable of it", whole: "name", before: words, mend: Self.mendOfNone)
+    }
+    // the NUL stands before the "=", which the system does not come to
+    guard let value = behind.bytesBeforeANUL, upToTheEquals.bytesBeforeANUL == nil else {
+      return refusalOfANUL(in: which, read: noneOfItsValue, whole: "name", before: words)
+    }
+    return refusalOfANUL(
+      in: which,
+      read:
+        "the variable \(counted(upToTheEquals)), with the first \(bytes(of: value)) behind that \"=\" as its value",
+      whole: "name", before: words,
+      mend: "\(mendOfTheEquals), and that split at its NULs or as it was meant")
   }
 }
 
