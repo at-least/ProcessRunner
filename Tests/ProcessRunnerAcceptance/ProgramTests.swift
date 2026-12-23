@@ -702,7 +702,7 @@ private enum CallThatIsGivenABound: CaseIterable {
 }
 
 /// Side by side, as arguments: where the library ignores the bound each program runs for its 300 seconds, and one after
-/// another they would outlast what onegate.json gives all these tests. `attempt` has a test of its own above.
+/// another they would outlast what one-gate.json gives all these tests. `attempt` has a test of its own above.
 @Test(arguments: CallThatIsGivenABound.allCases)
 private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGivenABound) throws {
   let (words, stopped) = (["sleep", "300"], End.stopped(after: 1))
