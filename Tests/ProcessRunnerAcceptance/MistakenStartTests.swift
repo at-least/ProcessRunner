@@ -2,6 +2,52 @@ import Foundation
 import ProcessRunner
 import Testing
 
+// MARK: one file as input and as output
+
+/// The system would empty the file as it opens it for the output, after it was opened as the input and before the program
+/// reads it. By either link the path is another than the input's.
+@Test(
+  arguments: ["its own path", "a link", "a hard link"],
+  [["output"], ["errors"], ["output", "errors"]])
+func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String, uses: [String])
+  throws
+{
+  try inFolder { folder in
+    let (names, link) = ("\(folder)/names.txt", "\(folder)/link")
+    try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+    switch path {
+    case "a link":
+      try FileManager.default.createSymbolicLink(
+        atPath: link, withDestinationPath: "names.txt")
+    case "a hard link": try FileManager.default.linkItem(atPath: names, toPath: link)
+    default: break
+    }
+    let written = path == "its own path" ? names : link
+    let refused = refusal {
+      _ = try Running(
+        ["sort"], input: names, output: uses.contains("output") ? .file(written) : nowhere,
+        errors: uses.contains("errors") ? .file(written) : nowhere)
+    }
+    #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+    let asWritten = written == names ? "" : " (\(link))"
+    let its = uses.map { "its \($0)\(asWritten)" }.joined(separator: " and ")
+    let arguments = uses.map { "\($0):" }.joined(separator: " and ")
+    #expect(
+      refused
+        == "cannot start sort: its input and \(its) are one file, \(names), which the system empties before the "
+        + "program reads it: give another file in \(arguments), and put that in the place of \(names) once the program has "
+        + "ended")
+  }
+}
+
+/// A device holds nothing to be emptied. Each open of the second makes a terminal, of which it is one end.
+@Test(arguments: ["/dev/null", "/dev/ptmx"])
+func aProgramReadsAndWritesTheOneFileWhereThatIsADevice(device: String) throws {
+  let end = try Running(["true"], input: device, output: .file(device), errors: .file(device))
+    .wait(stoppingAfter: secondsThatOnlyAFaultTakes)
+  #expect(end == .exited(0))
+}
+
 // MARK: sorted
 
 /// `env` prints them as it was given them. One run in 20! would find them in this order by chance.

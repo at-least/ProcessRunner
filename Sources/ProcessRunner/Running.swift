@@ -116,11 +116,14 @@ public struct Running: ~Copyable, Sendable {
   /// of no such program says that first.
   ///
   /// A start is refused too, before any file is emptied, where its output or its errors would go to the file of the
-  /// program itself, and where the system keeps the end of no program: where this process ignored SIGCHLD itself or
-  /// handles it with SA_NOCLDWAIT, and on Linux also where it was started with SIGCHLD ignored. On macOS one that was
-  /// started so, and does nothing of its own about it, runs its programs and has their ends.
-  /// `signal(SIGCHLD, SIG_DFL)` before the start and after whatever ignores SIGCHLD mends that, and so does a handler
-  /// without SA_NOCLDWAIT; on Linux also to have this process started by one that does not ignore SIGCHLD.
+  /// program itself, or to that of its input, by a link too: the system would empty that one before the program reads it.
+  /// A device, as /dev/null or a terminal, holds nothing to empty, and may be both.
+  ///
+  /// So is it where the system keeps the end of no program: where this process ignored SIGCHLD itself or handles it with
+  /// SA_NOCLDWAIT, and on Linux also where it was started with SIGCHLD ignored. On macOS one that was started so, and does
+  /// nothing of its own about it, runs its programs and has their ends. `signal(SIGCHLD, SIG_DFL)` before the start and
+  /// after whatever ignores SIGCHLD mends that, and so does a handler without SA_NOCLDWAIT; on Linux also to have this
+  /// process started by one that does not ignore SIGCHLD.
   public init(
     _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
     input: String = "/dev/null",
@@ -251,6 +254,7 @@ public struct Running: ~Copyable, Sendable {
           + "\(file.use == .output ? "goes" : "go") to the file of the program itself: give another file in \(use):"
       )
     }
+    try refuseToEmptyTheInput(input, before: words, in: folder, steps: steps)
     // what this process printed stays before what the program prints. A stream of the caller's own is the caller's to
     // flush, as the words on this start ask: fflush(nil) would wait for the lock of each stream there is, and one that
     // another thread reads would hold the start until its read ends
