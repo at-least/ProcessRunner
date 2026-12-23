@@ -13,7 +13,12 @@ import Testing
       #"perl -e 'setpgrp(0, 0); exec("sh", "-c", "sleep 300 & sleep 300; true")' & wait"#,
     ], output: .file("/dev/null"), errors: .file("/dev/null"))
   var started = running.processes()
+  // far more than a machine that is held takes for the three it starts
+  let limit = ContinuousClock.now + .seconds(120)
   while started.count < 4 {
+    try #require(
+      ContinuousClock.now < limit,
+      "4 processes are wanted, the program and the three it starts: found \(started)")
     usleep(10_000)
     started = running.processes()
   }

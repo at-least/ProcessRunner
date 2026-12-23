@@ -2,15 +2,20 @@ import Foundation
 import ProcessRunner
 import Testing
 
+/// The seconds that a place of the test program has. More than `secondsThatOnlyAFaultTakes`, which each look inside a place
+/// has (Tests/SignalledProgram/main.swift), so that a look which finds nothing says what it looked for before the place is
+/// stopped. Fewer than the 300 seconds that the programs of a place run for, so that one which a fault leaves alone is not
+/// waited for until it ends by itself.
+private let boundOfAPlace = 2 * secondsThatOnlyAFaultTakes
+
 private func signalled(
-  in place: String, by signal: String? = nil, calling call: String? = nil,
-  stoppingAfter seconds: Int = programBound
+  in place: String, by signal: String? = nil, calling call: String? = nil
 ) throws -> (end: End, lines: [String], file: String?) {
   try inFolder { folder in
     let file = "\(folder)/file"
     let (end, text) = try attempt(
       [try besideTheTests("signalled-program"), place, file] + [signal, call].compactMap { $0 },
-      stoppingAfter: seconds)
+      stoppingAfter: boundOfAPlace)
     return (
       end, text.split(separator: "\n").map(String.init),
       try? String(contentsOfFile: file, encoding: .utf8)
@@ -52,14 +57,13 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
 /// of one that was killed that it is gone.
 @Test(arguments: ["ignored", "ignored-in-a-wait-of-no-time"])
 func aProgramThatIgnoresTheSignalIsKilledAndToldSo(place: String) throws {
-  let began = ContinuousClock.now
   let (end, lines, _) = try signalled(in: place)
   #expect(end == .exited(128 + SIGINT))
   #expect(lines.contains { $0.hasSuffix("killed true, still runs false") }, "\(lines)")
-  // more would be seen by no comparison of time that a machine which is held passes
+  // the seconds of its start, and not the library's own 10: how long this took would not tell the two apart on a machine
+  // that is held
   #expect(lines.contains("its seconds to end were 1"), "\(lines)")
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
-  #expect(ContinuousClock.now - began < .seconds(300))
 }
 
 /// A program that uses this library ends at once at a second signal, its cleanup undone, so one let go of after the signal
@@ -73,11 +77,11 @@ func aProgramLetGoOfIsSentOneSignalToEnd(place: String) throws {
 }
 
 /// SIGPIPE and SIGHUP are of this process's reader and terminal, and its programs are to end. One sent the signal itself
-/// would be killed once its 60 seconds are over, with nothing cleaned up.
+/// would be killed once its seconds are over, with nothing cleaned up.
 @Test(arguments: [("PIPE", SIGPIPE), ("HUP", SIGHUP)])
 func aProgramThatIgnoresTheSignalAndCleansUpAtSIGTERMHasDoneSo(name: String, signal: Int32) throws {
   let (end, lines, file) = try signalled(
-    in: "before-a-wait-for-one-that-ignores-the-signal", by: name, stoppingAfter: 180)
+    in: "before-a-wait-for-one-that-ignores-the-signal", by: name)
   #expect(end == .exited(128 + signal))
   #expect(file == "cleaned\n")
   #expect(lines.contains { $0.hasSuffix("killed false, still runs false") }, "\(lines)")
@@ -92,7 +96,7 @@ func aSIGHUPAfterTheFirstSignalLeavesTheProgramAndThisProcessToCleanUp(
   name: String, first: Int32
 ) throws {
   let (end, lines, file) = try signalled(
-    in: "before-a-wait-as-the-terminal-is-closed", by: name, stoppingAfter: 180)
+    in: "before-a-wait-as-the-terminal-is-closed", by: name)
   #expect(end == .exited(128 + first))
   #expect(file == "cleaned\n")
   // the report is not told of the SIGHUP. The program's shell may write a line of its own between these, that its sleep
@@ -112,7 +116,7 @@ func aProgramIsSentSIGINTAtOneAndSIGTERMAtAnyOtherAndOnce(
   name: String, signal: Int32, sent: String
 ) throws {
   let (end, lines, file) = try signalled(
-    in: "before-a-wait-for-one-that-writes-its-signals", by: name, stoppingAfter: 60)
+    in: "before-a-wait-for-one-that-writes-its-signals", by: name)
   #expect(end == .exited(128 + signal))
   #expect(file == sent)
   #expect(
@@ -126,15 +130,16 @@ func aProgramIsSentSIGINTAtOneAndSIGTERMAtAnyOtherAndOnce(
 func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: String, sent: String)
   throws
 {
-  let (end, lines, file) = try signalled(in: place, stoppingAfter: 60)
+  let (end, lines, file) = try signalled(in: place)
   #expect(end == .exited(128 + SIGINT))
   #expect(file == sent)
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
-/// The other start is held by a pipe that has no other end until the program has ended, or for 60 seconds.
+/// The other start is held by a pipe that has no other end until the program has ended, or for `secondsThatOnlyAFaultTakes`
+/// where that is not seen.
 @Test func anAskToEndDoesNotWaitForAnotherThreadsStart() throws {
-  let (end, lines, _) = try signalled(in: "asked-to-end-during-another-start", stoppingAfter: 120)
+  let (end, lines, _) = try signalled(in: "asked-to-end-during-another-start")
   #expect(end == .exited(0))
   #expect(
     lines == [
@@ -145,13 +150,13 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
 
 /// It ignores the signal, and is ended as it is let go of alone.
 @Test func afterASignalTheLookAtAProgramThrowsAndLeavesItToTheCaller() throws {
-  let (end, lines, _) = try signalled(in: "asked-how-it-ended-after-the-signal", stoppingAfter: 60)
+  let (end, lines, _) = try signalled(in: "asked-how-it-ended-after-the-signal")
   #expect(end == .exited(128 + SIGINT))
   try #require(lines.count == 8, "\(lines)")
   #expect(
     lines[2...3] == ["asked how it ended: ended by signal 2", "it runs after that: true"],
     "\(lines)")
-  // a busy machine may take a while to end what was killed, and the report then says that it still runs
+  // whether it still runs is not looked at: the report says so of one that has not ended a second after it was killed
   #expect(lines[4].contains("killed true"), "\(lines)")
   #expect(
     lines.suffix(3) == ["the program has ended", "the work went on", "cleaned up"], "\(lines)")
@@ -160,7 +165,7 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
 /// The end of the program is the signal's then, as for a wait.
 @Test func afterASignalTheLookAtAProgramThatHadEndedByItselfThrowsToo() throws {
   let (end, lines, _) = try signalled(
-    in: "asked-how-one-that-had-ended-did-after-the-signal", stoppingAfter: 60)
+    in: "asked-how-one-that-had-ended-did-after-the-signal")
   #expect(end == .exited(128 + SIGINT))
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
@@ -169,7 +174,7 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
 /// throws.
 @Test func theLookAtAProgramAsASignalIsBeingHandledThrows() throws {
   let (end, lines, _) = try signalled(
-    in: "asked-how-it-ended-as-the-signal-comes", stoppingAfter: 60)
+    in: "asked-how-it-ended-as-the-signal-comes")
   #expect(end == .exited(128 + SIGINT))
   // the thread of the signal says that the programs were asked only after the look may go on
   let others = lines.filter { $0 != "programs signaled first" }
@@ -179,7 +184,7 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
 
 @Test func theLookAtAProgramOfTheCleanupGivesItsEndAfterASignal() throws {
   let (end, lines, _) = try signalled(
-    in: "asked-how-the-cleanups-program-ended", stoppingAfter: 60)
+    in: "asked-how-the-cleanups-program-ended")
   #expect(end == .exited(128 + SIGTERM))
   #expect(
     lines.suffix(4) == [
@@ -217,12 +222,12 @@ func aSignalThatComesWhileAProgramIsBeingEndedEndsTheWaitToo(place: String) thro
 func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    let (end, text) = try attempt([try besideTheTests("signalled-program"), place, pid])
+    let (end, text) = try attempt(
+      [try besideTheTests("signalled-program"), place, pid], stoppingAfter: boundOfAPlace)
     #expect(end == .exited(128 + SIGINT), "\(text)")
     let started = try processNamed(in: pid)
     defer { kill(started, SIGKILL) }
-    // in the first place the library waits a second for its end, and as long again once it is killed: a busy machine may
-    // take longer
+    // for `other-group` the library waits a second for its end, and as long again once it is killed, and then no more
     #expect(try hasEndedOnceThere(started))
   }
 }
@@ -233,7 +238,7 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
   #expect(end == .exited(128 + SIGINT))
   #expect(
     lines.dropFirst(2) == [
-      "ended sleep 60, killed false, still runs false", "refused: ended by signal 2", "cleaned up",
+      "ended sleep 300, killed false, still runs false", "refused: ended by signal 2", "cleaned up",
     ], "\(lines)")
 }
 
@@ -260,7 +265,7 @@ func aProgramOfTheWorksIsAskedToEndAtASignalThatComesDuringItsStart(
   #expect(
     lines.dropFirst(2) == [
       "the start's program was ended by signal \(sent)",
-      "ended sleep 60, killed false, still runs false", "refused: ended by signal \(number)",
+      "ended sleep 300, killed false, still runs false", "refused: ended by signal \(number)",
       "cleaned up",
     ], "\(lines)")
 }
@@ -287,8 +292,7 @@ func atASignalAProgramOfTheWorksIsAskedToEndAndOneOfTheCleanupRunsToItsEnd(
   signal: (name: String, number: Int32), call: String
 ) throws {
   let (end, lines, file) = try signalled(
-    in: "one-of-each-kind-runs-as-the-signal-comes", by: signal.name, calling: call,
-    stoppingAfter: 240)
+    in: "one-of-each-kind-runs-as-the-signal-comes", by: signal.name, calling: call)
   #expect(end == .exited(128 + signal.number))
   #expect(file == nil)
   let looks =
@@ -320,8 +324,7 @@ func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(
   call: String, sent: String?, said: String?
 ) throws {
   let (end, lines, file) = try signalled(
-    in: "ends-the-cleanups-program-that-ran-as-the-signal-came", by: "INT", calling: call,
-    stoppingAfter: 240)
+    in: "ends-the-cleanups-program-that-ran-as-the-signal-came", by: "INT", calling: call)
   #expect(end == .exited(128 + SIGINT))
   #expect(file == sent)
   #expect(
@@ -333,7 +336,7 @@ func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(
 /// itself, once that has.
 @Test func aProgramOfTheCleanupThatRanAsTheSignalCameIsEndedAfterWhatItStarted() throws {
   let (end, lines, file) = try signalled(
-    in: "ends-the-cleanups-program-after-what-it-started", stoppingAfter: 240)
+    in: "ends-the-cleanups-program-after-what-it-started")
   #expect(end == .exited(128 + SIGINT))
   #expect(file == "TERM\n")
   #expect(
@@ -353,7 +356,7 @@ func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(
       [
         try besideTheTests("signalled-program"),
         "the-cleanups-program-ends-by-itself-and-leaves-another-group", pid,
-      ], stoppingAfter: 120)
+      ], stoppingAfter: boundOfAPlace)
     let left = try processNamed(in: pid)
     #expect(end == .exited(128 + SIGINT))
     #expect(
@@ -365,7 +368,7 @@ func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(
 /// A place in the list of programs is given again, and what it held of the cleanup's program is not the next one's.
 @Test func aProgramOfTheWorksIsAskedToEndWhereOneOfTheCleanupRanBefore() throws {
   let (end, lines, file) = try signalled(
-    in: "the-works-program-runs-where-one-of-the-cleanups-did", stoppingAfter: 120)
+    in: "the-works-program-runs-where-one-of-the-cleanups-did")
   #expect(end == .exited(128 + SIGINT))
   #expect(file == "INT\n")
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
@@ -466,7 +469,7 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
 /// The signal is another thread's, which goes on to ask the programs to end only once the cleanup's program is ready: that
 /// one is in the list then, and its start did not hold for the handler.
 @Test func aProgramOfTheCleanupStartedAsASignalIsBeingHandledIsSentNothing() throws {
-  let (end, lines, file) = try signalled(in: "cleanup-as-the-signal-comes", stoppingAfter: 240)
+  let (end, lines, file) = try signalled(in: "cleanup-as-the-signal-comes")
   #expect(end == .exited(128 + SIGINT))
   #expect(file == nil)
   #expect(
@@ -488,7 +491,7 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
 func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
   place: String, said: String, written: String?
 ) throws {
-  let (end, lines, file) = try signalled(in: place, stoppingAfter: 240)
+  let (end, lines, file) = try signalled(in: place)
   #expect(end == .exited(128 + SIGINT), "\(lines)")
   #expect(file == written)
   try #require(lines.count == 6, "\(lines)")
@@ -504,7 +507,7 @@ func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
     // shorter than the hour after which what it leaves ends by itself, so that one waited for fails this
     let (end, text) = try attempt(
       [try besideTheTests("signalled-program"), "cleanup-leaves-a-program", pid],
-      stoppingAfter: 120)
+      stoppingAfter: boundOfAPlace)
     #expect(end == .exited(128 + SIGTERM))
     #expect(text.contains("the cleanup's program ended with exit status 0"), "\(text)")
     let left = try processNamed(in: pid)
@@ -521,15 +524,13 @@ func aSecondSignalKillsTheProgramAndEndsTheProcessAtOnce(
 ) throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    // longer than the 60 seconds the program is given to end, and shorter than the 120 after which it ends by itself
     let (end, text) = try attempt(
       [try besideTheTests("signalled-program"), "twice", pid, first, second.name],
-      stoppingAfter: 90)
+      stoppingAfter: boundOfAPlace)
     let program = try processNamed(in: pid)
     // by the signal itself, and with no word of the program's end or of a cleanup
     #expect(end == .signaled(second.number))
     #expect(text == "came first\nprograms signaled first\ncame again\nprograms signaled again")
-    // a busy machine may take a while to end what was killed
     #expect(try hasEndedOrIsKilled(program))
   }
 }
@@ -547,7 +548,7 @@ func aSecondSignalKillsAProgramOfTheCleanupThatRanAsTheFirstCame(
       [
         try besideTheTests("signalled-program"), "twice-as-the-cleanups-program-runs", pid,
         first.name, second.name,
-      ], stoppingAfter: 90)
+      ], stoppingAfter: boundOfAPlace)
     let program = try processNamed(in: pid)
     #expect(end == .signaled(second.number))
     #expect(text == "came first\nprograms signaled first\ncame again\nprograms signaled again")
@@ -585,7 +586,8 @@ func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: S
     let ignoring =
       signal == "HUP" ? ["nohup"] : ["sh", "-c", "trap '' \(signal); exec \"$@\"", "sh"]
     let (end, text) = try attempt(
-      ignoring + [try besideTheTests("signalled-program"), "ignored-from-the-start", file, signal])
+      ignoring + [try besideTheTests("signalled-program"), "ignored-from-the-start", file, signal],
+      stoppingAfter: boundOfAPlace)
     #expect(end == .exited(0), "\(text)")
     #expect(text == "the work went on\ncleaned up")
     #expect((try? String(contentsOfFile: file, encoding: .utf8)) == "survived\n")
@@ -644,7 +646,7 @@ func aPlaceThatNeedsASignalRefusesWhereThatWasIgnoredWhenItsProcessBegan(
         "sh", "-c", "trap '' \(signal); exec \"$@\"", "sh",
         try besideTheTests("signalled-program"), place, second ?? "\(folder)/file",
         signal,
-      ], stoppingAfter: 60)
+      ], stoppingAfter: boundOfAPlace)
     #expect(end == .exited(0), "\(text)")
     // the shell that let-go-after-the-signal started may say, before the refusal, that its sleep was ended
     #expect(text.contains("refused: \(said) was ignored as this process began, "), "\(text)")
@@ -661,9 +663,10 @@ func aPlaceThatNeedsASignalRefusesWhereThatWasIgnoredWhenItsProcessBegan(
 @Test(arguments: [("PIPE", SIGPIPE), ("USR1", SIGUSR1)])
 func aSignalTheProcessIgnoredItselfStartsAtItsDefaultInAProgram(name: String, signal: Int32) throws
 {
-  let (end, text) = try attempt([
-    try besideTheTests("signalled-program"), "ignored-by-itself", name,
-  ])
+  let (end, text) = try attempt(
+    [
+      try besideTheTests("signalled-program"), "ignored-by-itself", name,
+    ], stoppingAfter: boundOfAPlace)
   #expect(end == .exited(0), "\(text)")
   #expect(text == "the program ended with signal \(signal)\nthe work went on\ncleaned up")
 }
@@ -686,9 +689,10 @@ func aSIGPIPETheProcessIgnoredItselfEndsNoProgramAndNoWork(place: String) throws
 
 @Test(arguments: [SIGINT, SIGTERM, SIGHUP])
 func aSignalOtherThanSIGPIPEIsTakenThoughTheProcessIgnoredItItself(signal: Int32) throws {
-  let (end, text) = try attempt([
-    try besideTheTests("signalled-program"), "raises-a-signal-it-ignored-itself", "\(signal)",
-  ])
+  let (end, text) = try attempt(
+    [
+      try besideTheTests("signalled-program"), "raises-a-signal-it-ignored-itself", "\(signal)",
+    ], stoppingAfter: boundOfAPlace)
   #expect(end == .exited(128 + signal), "\(text)")
   #expect(text.hasSuffix("refused: ended by signal \(signal)\ncleaned up"), "\(text)")
 }

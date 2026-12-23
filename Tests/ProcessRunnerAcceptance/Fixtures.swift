@@ -3,9 +3,29 @@ import ProcessRunner
 
 /// Seconds that no run with the library right uses up, on a machine that is held for a minute too. A test gives them to a
 /// program that ends as soon as it is asked to (`endingWithin:`), so that it is not killed first; to a wait for a program
-/// that ends by itself; and as the most that may pass where the library is to end a program at once. The program of such a
-/// test runs for longer (`sleep 300`), so that one which a fault left alone is not taken for one that was ended.
+/// that ends by itself, and to each look below for what a program has done; and as the most that may pass where the library
+/// is to end a program at once. It has to stay below the 300 seconds that the program of such a test runs for (`sleep 300`,
+/// `runningFor300Seconds`), so that one which a fault left alone is not taken for one that was ended.
 let secondsThatOnlyAFaultTakes = 120
+
+/// Where a program writes whose words a test does not look at. One that a fault leaves running holds the files it was given
+/// open: were they this process's own, `swift test`, which reads those by a pipe, would print nothing more until it ends.
+let nowhere = OutputDestination.file("/dev/null")
+
+/// For a shell, to run for some 300 seconds and end with 5, so that one which a fault leaves alone ends by itself. In short
+/// turns, as a shell does what it traps for a signal only between two programs.
+let runningFor300Seconds =
+  "i=0; while [ $i -lt 6000 ]; do sleep 0.05; i=$((i + 1)); done; exit 5"
+
+/// The words of a program that runs until the file is there, then does what `ending` says. Without the file it ends with 5
+/// after some 300 seconds, so that one which a fault leaves alone ends by itself.
+func runningUntilThere(_ file: String, then ending: String) -> [String] {
+  [
+    "sh", "-c",
+    #"i=0; while [ ! -e "$1" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done; "#
+      + ending, "sh", file,
+  ]
+}
 
 func inFolder<Made>(_ work: (String) throws -> Made) throws -> Made {
   let folder = FileManager.default.temporaryDirectory.appending(
@@ -30,22 +50,23 @@ func isRunning(_ pid: pid_t) throws -> Bool {
   return !state.isEmpty && !state.hasPrefix("Z")
 }
 
-/// Holds until a program of the test's has written it. One that has not within 60 seconds fails the test, and is let go
-/// of as the test ends by that.
+/// Holds until a program of the test's has written it. One that has not within `secondsThatOnlyAFaultTakes` fails the test,
+/// and is let go of as the test ends by that.
 func waitForFile(_ path: String) throws {
-  let limit = ContinuousClock.now + .seconds(60)
+  let limit = ContinuousClock.now + .seconds(secondsThatOnlyAFaultTakes)
   while !FileManager.default.fileExists(atPath: path) {
     if ContinuousClock.now > limit {
       throw Refused(
-        "\(path) is not there after 60 seconds: look at the program that is to write it")
+        "\(path) is not there after \(secondsThatOnlyAFaultTakes) seconds: look at the program that is to write it"
+      )
     }
     usleep(10_000)
   }
 }
 
-/// Its end once it has one, or nil where it still runs after 60 seconds.
+/// Its end once it has one, or nil where it still runs after `secondsThatOnlyAFaultTakes`.
 func endOnceThere(of program: borrowing Running) throws -> End? {
-  let limit = ContinuousClock.now + .seconds(60)
+  let limit = ContinuousClock.now + .seconds(secondsThatOnlyAFaultTakes)
   while true {
     // before the time is looked at, so that one that ended while this process was held is not missed
     if let end = try program.howItEnded() { return end }
@@ -54,9 +75,10 @@ func endOnceThere(of program: borrowing Running) throws -> End? {
   }
 }
 
-/// Whether a process that is no program of this one's ends within 60 seconds.
+/// Whether a process that is no program of this one's ends within `secondsThatOnlyAFaultTakes`: a busy machine may take a
+/// while to end what was killed.
 func hasEndedOnceThere(_ pid: pid_t) throws -> Bool {
-  let limit = ContinuousClock.now + .seconds(60)
+  let limit = ContinuousClock.now + .seconds(secondsThatOnlyAFaultTakes)
   while try isRunning(pid) {
     if ContinuousClock.now > limit { return false }
     usleep(10_000)
