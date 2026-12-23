@@ -21,8 +21,8 @@ struct RefusedStart {
       return Refused(
         "\(start): \(systemsWords): no file is left to open. \(mend), before this start")
     }
-    // refused as no process could be made, so that the start opened no file: a look, made as one can be again, would empty
-    // the files that are written to
+    // refused as no process could be made, so that the start opened no file: a look, made as one can be again, would make
+    // those that are not there
     let isOfNoStep = [EAGAIN, ENOMEM].contains(error)
     switch isOfNoStep ? nil : stepRefused(with: error, of: steps) {
     case .opens(let file):

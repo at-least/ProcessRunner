@@ -20,9 +20,10 @@ enum StepOfAStart {
 }
 
 extension StepOfAStart {
-  /// After a refused start: whether it is of a file that the start was to empty and that holds something. Of a file that may
-  /// be opened and not be emptied, as one that may only be appended to, the system says EPERM, which it says of hardly any
-  /// program: such a file is the cause then, and no later step was done.
+  /// After a refused start: whether it is of a file that the start was to empty and that holds something. A file that may be
+  /// opened and not be emptied, as one that may only be appended to, is refused with EPERM. So are a few programs, as one
+  /// with capabilities that a container does not give, but the start has emptied the file by then. One that may only be
+  /// appended to and is empty is not told from an emptied one.
   fileprivate var isOfAFileNotEmptied: Bool {
     guard case .opens(let file) = self, file.use != .input, let status = fileStatus(file.path)
     else {
