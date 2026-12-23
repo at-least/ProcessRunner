@@ -234,3 +234,83 @@ func aPathThatHoldsANULIsRefusedAndTheOneBeforeItIsNeitherReadNorEmptied(use: St
         + "opened: that path is one of a folder, not of a file: give another file in input:")
   }
 }
+
+// MARK: a refused start and its files
+
+/// As the words at `Running.init` say. The first is refused by this library, and each other by the system: at the program, at
+/// the folder, and at the errors and the input, which it opens last and first.
+@Test
+func aStartThatTheSystemRefusesHasEmptiedTheFilesBeforeTheCauseAndOneThatTheLibraryRefusesNone()
+  throws
+{
+  try inFolder { folder in
+    let (output, errors) = ("\(folder)/output", "\(folder)/errors")
+    let tool = "\(folder)/tool"
+    try makeFileThatRuns(tool, holding: "#!/no-such-folder-of-the-tests/sh\n")
+    func left(by start: () throws -> Void) throws -> [String] {
+      for file in [output, errors] {
+        try Data("before".utf8).write(to: URL(fileURLWithPath: file))
+      }
+      #expect(throws: Refused.self) { try start() }
+      return try [output, errors].map { try String(contentsOfFile: $0, encoding: .utf8) }
+    }
+    #expect(
+      try left {
+        try run(["\(folder)/none"], output: .file(output), errors: .file(errors))
+      } == ["before", "before"])
+    #expect(
+      try left { try run([tool], output: .file(output), errors: .file(errors)) } == ["", ""])
+    // root may enter it
+    if isNotRoot {
+      let closed = "\(folder)/closed"
+      try FileManager.default.createDirectory(atPath: closed, withIntermediateDirectories: false)
+      try #require(unsafe chmod(closed, 0) == 0)
+      // so that it can be removed with the folder it is in
+      defer { unsafe chmod(closed, 0o700) }
+      #expect(
+        try left { try run(["true"], in: closed, output: .file(output), errors: .file(errors)) }
+          == ["", ""])
+    }
+    #expect(
+      try left {
+        try run(["true"], output: .file(output), errors: .file("\(folder)/none/errors"))
+      } == ["", "before"])
+    #expect(
+      try left {
+        _ = try Running(
+          ["true"], input: "\(folder)/none", output: .file(output), errors: .file(errors))
+      } == ["before", "before"])
+  }
+}
+
+/// The start holds at its errors, a pipe that nobody reads yet, with its output emptied by then: what another program writes
+/// there is written now, and then the pipe is read, so that the start goes on, is refused and looks for the cause. In a
+/// process of its own, as a start that holds keeps every other of the process waiting.
+@Test func aRefusedStartLeavesWhatAnotherProgramWroteIntoItsOutputSinceItWasEmptied() async {
+  await #expect(processExitsWith: .success) {
+    try inFolder { folder in
+      let (output, errors) = ("\(folder)/output", "\(folder)/errors")
+      let tool = "\(folder)/tool"
+      try makeFileThatRuns(tool, holding: "#!/no-such-folder-of-the-tests/sh\n")
+      try Data("before".utf8).write(to: URL(fileURLWithPath: output))
+      try #require(unsafe mkfifo(errors, 0o600) == 0)
+      Thread {
+        var status = stat()
+        while unsafe stat(output, &status) == 0, status.st_size > 0 { usleep(1_000) }
+        let written = unsafe open(output, O_WRONLY | O_APPEND)
+        _ = unsafe write(written, "meanwhile", 9)
+        close(written)
+        // kept open, as the look for the cause opens it too
+        _ = unsafe open(errors, O_RDONLY)
+      }.start()
+      let refused = refusal {
+        try run([tool], output: .file(output), errors: .file(errors))
+      }
+      #expect(
+        refused?.hasPrefix(
+          "cannot start \(tool): No such file or directory: the program is there, but not what ")
+          == true)
+      #expect(try String(contentsOfFile: output, encoding: .utf8) == "meanwhile")
+    }
+  }
+}

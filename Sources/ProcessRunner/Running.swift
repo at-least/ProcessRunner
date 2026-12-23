@@ -125,11 +125,19 @@ public struct Running: ~Copyable, Sendable {
   /// program itself, or to that of its input, by a link too: the system would empty that one before the program reads it.
   /// A device, as /dev/null or a terminal, holds nothing to empty, and may be both.
   ///
-  /// So is it where the system keeps the end of no program: where this process ignored SIGCHLD itself or handles it with
-  /// SA_NOCLDWAIT, and on Linux also where it was started with SIGCHLD ignored. On macOS one that was started so, and does
-  /// nothing of its own about it, runs its programs and has their ends. `signal(SIGCHLD, SIG_DFL)` before the start and
-  /// after whatever ignores SIGCHLD mends that, and so does a handler without SA_NOCLDWAIT; on Linux also to have this
-  /// process started by one that does not ignore SIGCHLD.
+  /// A refused start may have emptied the files of `output` and `errors` all the same, or made them. It has where the system
+  /// refused the program itself, as a script whose interpreter is not there, or the folder it was to start in: the system
+  /// opens `input`, `output` and `errors` first, in that order, then enters the folder and runs the program. Where it could
+  /// not open one of the three, those before that one are emptied, and it and those after it are not. None is where the
+  /// system could make no process, as at a limit of processes, nor where this library refused the start before it asked the
+  /// system: each refusal said above and below, and that of a folder that is not there, of a program that is not found or may
+  /// not be run, and of a start after a signal.
+  ///
+  /// A start is refused before its files are emptied too where the system keeps the end of no program: where this process
+  /// ignored SIGCHLD itself or handles it with SA_NOCLDWAIT, and on Linux also where it was started with SIGCHLD ignored. On
+  /// macOS one that was started so, and does nothing of its own about it, runs its programs and has their ends.
+  /// `signal(SIGCHLD, SIG_DFL)` before the start and after whatever ignores SIGCHLD mends that, and so does a handler
+  /// without SA_NOCLDWAIT; on Linux also to have this process started by one that does not ignore SIGCHLD.
   public init(
     _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
     input: String = "/dev/null",

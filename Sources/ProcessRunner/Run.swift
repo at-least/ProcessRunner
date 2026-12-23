@@ -6,6 +6,10 @@ import Foundation
 /// still run where that could not be looked for, as `Running.wait(stoppingAfter:)` says. The first call takes four
 /// signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not started, and
 /// one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
+///
+/// Where the start is refused, the files of `output` and `errors` are as they were if this library refused it, as for a
+/// program that is on no PATH, and emptied already if the system refused the program, as a script whose interpreter is not
+/// there: the words at the start of `Running` say which refusal has emptied which.
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   output: OutputDestination, errors: OutputDestination,
