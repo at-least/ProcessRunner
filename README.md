@@ -129,7 +129,8 @@ SIGPIPE or a SIGHUP after the first signal does nothing, for the reason `handleS
 
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a
 shell SIGINT for a program it starts in the background): of the four it is not taken, and each program starts with it
-ignored too. A SIGPIPE that your process ignores itself stays ignored too, whether it does so before its first program or
+ignored too. Where SIGTERM is such a one, the programs of the work are asked to end by the signal that came, whichever
+that is. A SIGPIPE that your process ignores itself stays ignored too, whether it does so before its first program or
 after, as a network library does to read the error of a write whose reader is gone. SIGINT, SIGTERM and SIGHUP are taken
 by the first program, or by `handleSignals()` where your process calls that first, though your process ignores them by
 then; what it sets for one of them after that takes the place of the library's handling. Every signal but those ignored

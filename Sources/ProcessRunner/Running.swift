@@ -393,7 +393,7 @@ public struct Running: ~Copyable, Sendable {
   /// Of a program that had ended by itself before, what it left in its group is asked all the same. A program that runs
   /// as another user is sent nothing, which this does not say.
   ///
-  /// Where a signal to this process had the program asked before (by SIGINT at a SIGINT, else by SIGTERM), this sends
+  /// Where a signal to this process had the program asked before, by the one that `handleSignals()` names, this sends
   /// it nothing. Where the first such signal comes after this, the program is sent nothing for it, and its wait throws
   /// as ever. A program of the cleanup's is sent nothing for such a signal: this asks it, once, whether before such a
   /// signal or after, and its wait gives its end.

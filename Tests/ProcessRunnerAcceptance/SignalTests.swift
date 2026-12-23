@@ -123,6 +123,26 @@ func aProgramIsSentSIGINTAtOneAndSIGTERMAtAnyOtherAndOnce(
     lines.suffix(2) == ["refused: ended by signal \(signal)", "cleaned up"], "\(lines)")
 }
 
+/// A program starts with SIGTERM ignored where its process did, and one that does not take it by itself would be asked by
+/// nothing and killed with its cleanup undone. The signal that came is one that the process did not begin with ignored.
+@Test(arguments: [("HUP", SIGHUP), ("PIPE", SIGPIPE)])
+func whereTheProcessBeganWithSIGTERMIgnoredAProgramIsSentTheSignalThatCame(
+  name: String, signal: Int32
+) throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let (end, text) = try attempt(
+      [
+        "sh", "-c", "trap '' TERM; exec \"$@\"", "sh", try besideTheTests("signalled-program"),
+        "before-a-wait-for-one-that-writes-its-signals", file, name,
+      ], stoppingAfter: boundOfAPlace)
+    #expect(end == .exited(128 + signal), "\(text)")
+    let sent = try String(contentsOfFile: file, encoding: .utf8)
+    #expect(sent == "\(name)\n")
+    #expect(text.hasSuffix("refused: ended by signal \(signal)\ncleaned up"), "\(text)")
+  }
+}
+
 /// Whichever of the two came first is the one the program is sent, and the wait throws for the signal all the same.
 @Test(arguments: [
   ("asked-to-end-before-the-signal", "TERM\n"), ("asked-to-end-after-the-signal", "INT\n"),

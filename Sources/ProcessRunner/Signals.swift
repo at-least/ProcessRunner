@@ -39,7 +39,13 @@ func theWorksProgramsWereAskedToEndAtASignal() -> Bool {
 /// it takes that signal by itself, and it is killed once the program's seconds are over. The library still sends no
 /// SIGTERM after the SIGINT: that would be a second signal to a program that handles them as this library does, and end
 /// it at once with its cleanup undone.
-func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 { signal == SIGINT ? SIGINT : SIGTERM }
+///
+/// Where this process began with SIGTERM ignored, its programs start with it ignored too, and one that does not take it by
+/// itself would be asked by nothing. There each is sent the signal that came: this process did not begin with that one
+/// ignored, as the handler took it, so a program starts with it at its default. Both are plain reads, for the handler.
+func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 {
+  signal == SIGINT || signalWasIgnoredWhenTheProcessBegan(SIGTERM) == 1 ? signal : SIGTERM
+}
 
 /// Whether a program is the work's or the cleanup's, which its start says and which holds for as long as it runs: what
 /// becomes of it at the first signal that asks this process to end, whether that comes before its start, during it or
@@ -150,7 +156,8 @@ public struct EndedProgram: Sendable {
   ///     work's that comes to make its program meanwhile. Nothing of the cleanup's on another thread holds for it.
   ///   - programsSignaled: after the work's programs were asked to end at the first signal, and after every program was
   ///     killed at a second SIGINT or SIGTERM. Its `signal` is the one that came to this process, not what the programs
-  ///     were sent, which is SIGTERM where the first is a SIGHUP or a SIGPIPE.
+  ///     were sent, which is SIGTERM where the first is a SIGHUP or a SIGPIPE, unless this process began with SIGTERM
+  ///     ignored: they are sent the one that came then.
   ///   - ended: later, in no handler, for each program as `EndedProgram` says.
   public init(
     came: @escaping Came, programsSignaled: @escaping ProgramsSignaled,
@@ -186,15 +193,17 @@ func tell(of program: EndedProgram) {
 /// signals are taken is not taken either, as a process does that reads the error of the write instead; the other three are
 /// taken though it ignores them. The signals are taken once, at the first start or the first call of this: what this
 /// process sets for one of them later takes the place of that. Each program starts with every signal ignored when this
-/// process began still ignored, and every other at its default, though this process ignores it. Where this process began
-/// with SIGTERM ignored, its programs ignore it too. One that does not take SIGTERM by itself is then asked to end by a
-/// SIGINT alone; otherwise it is killed once its seconds are over.
+/// process began still ignored, and every other at its default, though this process ignores it.
 ///
 /// At the first signal the work's programs that run are asked to end, by SIGINT where the signal is that and by SIGTERM
 /// at any other, but none that `Running.askToEnd()` asked before, and each wait under way for one ends it and throws.
 /// It ends this process no more than that: a start of the work's after the signal is refused, and work that starts no
 /// program asks `refuseIfInterrupted()`. The programs whose start says by `atASignal` that they are the cleanup's run
 /// on, and are started after the signal too.
+///
+/// Where this process began with SIGTERM ignored, its programs ignore it too, so there they are asked by the signal that
+/// came, whichever of the other three it was. Letting go of a program, a wait past its time and `Running.askToEnd()` send
+/// SIGTERM there too: one that does not take it by itself is not asked by it, and is killed once its seconds are over.
 ///
 /// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs, the cleanup's too, and ends
 /// this process at once, with its cleanup undone; what they started in groups of their own runs on, and so does a
