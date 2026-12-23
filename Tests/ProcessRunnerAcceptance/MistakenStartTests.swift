@@ -53,6 +53,36 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
   }
 }
 
+/// The system has a link of its own by the input's name, and nobody is to put a file in its place. In a process of its own, as
+/// it changes its input.
+@Test func anOutputThatIsTheInputOfThisProcessIsToBeReplacedByItsOwnPath() async {
+  await #expect(processExitsWith: .success) {
+    try inFolder { folder in
+      let names = "\(folder)/names.txt"
+      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+      let opened = unsafe open(names, O_RDONLY)
+      dup2(opened, 0)
+      for (input, output, shown, place) in [
+        ("/dev/stdin", names, " (\(names))", names),
+        ("/dev/stdin", "/dev/stdin", "", "the file which this process has as its standard input"),
+        (
+          "/dev/fd/0", "/dev/stdin", " (/dev/stdin)",
+          "the file which this process has as its standard input"
+        ),
+      ] {
+        #expect(
+          refusal {
+            _ = try Running(["sort"], input: input, output: .file(output), errors: nowhere)
+          }
+            == "cannot start sort: its input and its output\(shown) are one file, \(input), which the system empties before the "
+            + "program reads it: give another file in output:, and put that in the place of \(place) once the program has ended "
+            + "with exit status 0")
+      }
+      #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+    }
+  }
+}
+
 #if os(Linux)
   /// Its link is another name to the system, and the same text to Swift. A Mac's file system holds no two such names.
   @Test func aLinkWhoseNameDiffersFromTheInputsByItsBytesAloneIsNamedInTheRefusal() throws {

@@ -8,11 +8,12 @@ func refuseToEmptyTheInput(
   _ input: String, before words: [String], in folder: String?, steps: [StepOfAStart]
 ) throws(Refused) {
   guard fileStatus(input).map({ $0.st_mode & S_IFMT }) == S_IFREG else { return }
+  let files = steps.compactMap { step in if case .opens(let file) = step { file } else { nil } }
   var written: [FileOfAStart] = []
   // what the program has as each descriptor by then: a path that names one, as /dev/stdin does, is opened in the program,
   // where it is another file than in this process
   var opened: [Int32: String] = [:]
-  for case .opens(let file) in steps {
+  for file in files {
     let path = file.descriptorItNames.flatMap { opened[$0] } ?? file.path
     opened[file.use.descriptor] = path
     if file.use != .input, isOneFile(path, input) { written.append(file) }
@@ -21,8 +22,14 @@ func refuseToEmptyTheInput(
   let its = written.map {
     "its \($0.use.rawValue)\($0.path.bytesAre(input) ? "" : " (\($0.path))")"
   }
+  // the name of a descriptor is a link of the system's, and no file is to be put in the place of that
+  let byItsPath = files.first { $0.use != .errors && $0.descriptorItNames == nil }?.path
+  let descriptor = files.first { $0.use == .input }?.descriptorItNames ?? 0
+  let place =
+    byItsPath
+    ?? "the file which this process has as its \(descriptor == 0 ? "standard input" : "descriptor \(descriptor)")"
   // what a program had printed as it failed is not to stand in the place of what it reads, nor are its errors
-  let onceDone = "in the place of \(input) once the program has ended with exit status 0"
+  let onceDone = "in the place of \(place) once the program has ended with exit status 0"
   let mend =
     switch written.map(\.use) {
     case [.output]: "give another file in output:, and put that \(onceDone)"
