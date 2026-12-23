@@ -24,3 +24,57 @@ func refuseToEmptyTheInput(
       + "give another file in \(arguments), and put that in the place of \(input) once the program has ended"
   )
 }
+
+/// The system ends each word, path and variable at a NUL, and would take what stands before it for the whole.
+func refuseANUL(
+  in words: [String], steps: [StepOfAStart], variables: [(key: String, value: String)]
+) throws(Refused) {
+  guard let found = whatHoldsANUL(among: words, steps: steps, variables: variables) else { return }
+  throw Refused(
+    "cannot start \(Running.firstWords(of: words.map(withEachNULShown))): \(found.which) holds a NUL, a byte of 0, at "
+      + "which the system ends what it reads, and it would have read \(found.read): give it without the NUL. One is most "
+      + "often there where a text whose parts NULs divide, as find -print0 writes it, was not split at them, or where a "
+      + "C string was read past its end")
+}
+
+/// The first of them, and what the system would have read of it, in the words of the refusal.
+private func whatHoldsANUL(
+  among words: [String], steps: [StepOfAStart], variables: [(key: String, value: String)]
+) -> (which: String, read: String)? {
+  for (index, word) in words.enumerated() {
+    if let read = word.bytesBeforeANUL {
+      return ("word \(index + 1) of its words, \"\(withEachNULShown(word))\",", "\"\(read)\"")
+    }
+  }
+  for step in steps {
+    let (path, which) =
+      switch step {
+      case .opens(let file):
+        (file.path, "the path of the file of its \(file.use.rawValue) (\(file.use.rawValue):)")
+      case .enters(let folder): (folder, "the path of the folder it is to start in (in:)")
+      }
+    if let read = path.bytesBeforeANUL {
+      return ("\(which), \"\(withEachNULShown(path))\",", "\"\(read)\"")
+    }
+  }
+  for (name, value) in variables {
+    if let read = name.bytesBeforeANUL {
+      return (
+        "the name of its variable \"\(withEachNULShown(name))\"",
+        "\"\(read)\", and none of its value"
+      )
+    }
+    if let read = value.bytesBeforeANUL {
+      return (
+        "the value of its variable \(name)",
+        "the first \(read.utf8.count) bytes of it. The value is not shown, as it may be a secret"
+      )
+    }
+  }
+  return nil
+}
+
+/// Whoever reads the refusal sees nothing of a NUL itself.
+private func withEachNULShown(_ text: String) -> String {
+  text.parts(betweenBytesOf: "\0").joined(separator: #"\0"#)
+}

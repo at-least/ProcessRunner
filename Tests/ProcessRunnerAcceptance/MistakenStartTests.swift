@@ -48,6 +48,81 @@ func aProgramReadsAndWritesTheOneFileWhereThatIsADevice(device: String) throws {
   #expect(end == .exited(0))
 }
 
+// MARK: a NUL
+
+private let endsAtANUL =
+  "holds a NUL, a byte of 0, at which the system ends what it reads, and it would have read "
+private let withoutTheNUL =
+  "give it without the NUL. One is most often there where a text whose parts NULs divide, as find -print0 writes it, was "
+  + "not split at them, or where a C string was read past its end"
+
+/// The files would be opened, and the output emptied, before the program is run.
+@Test func aWordThatHoldsANULIsRefusedAndNothingIsRunWithWhatStandsBeforeIt() throws {
+  try inFolder { folder in
+    let (kept, output) = ("\(folder)/kept", "\(folder)/output")
+    for file in [kept, output] { try Data("before".utf8).write(to: URL(fileURLWithPath: file)) }
+    let shown = "\(kept)\\0old"
+    #expect(
+      refusal {
+        try run(["rm", "-f", "\(kept)\0old"], output: .file(output), errors: .ofThisProcess)
+      }
+        == "cannot start rm -f \(shown): word 3 of its words, \"\(shown)\", \(endsAtANUL)\"\(kept)\": \(withoutTheNUL)"
+    )
+    for file in [kept, output] {
+      #expect(try String(contentsOfFile: file, encoding: .utf8) == "before")
+    }
+    #expect(
+      refusal { try run(["true\0false"], output: nowhere, errors: nowhere) }
+        == "cannot start true\\0false: word 1 of its words, \"true\\0false\", \(endsAtANUL)\"true\": \(withoutTheNUL)"
+    )
+  }
+}
+
+@Test(arguments: ["input", "output", "errors", "folder"])
+func aPathThatHoldsANULIsRefusedAndTheOneBeforeItIsNeitherReadNorEmptied(use: String) throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    try Data("before".utf8).write(to: URL(fileURLWithPath: file))
+    let before = use == "folder" ? folder : file
+    let path = "\(before)\0old"
+    let refused = refusal {
+      let end = try Running(
+        ["true"], in: use == "folder" ? path : nil, input: use == "input" ? path : "/dev/null",
+        output: use == "output" ? .file(path) : nowhere,
+        errors: use == "errors" ? .file(path) : nowhere
+      ).wait()
+      #expect(end == .exited(0))
+    }
+    let which =
+      use == "folder"
+      ? "the path of the folder it is to start in (in:)"
+      : "the path of the file of its \(use) (\(use):)"
+    #expect(
+      refused
+        == "cannot start true: \(which), \"\(before)\\0old\", \(endsAtANUL)\"\(before)\": \(withoutTheNUL)"
+    )
+    #expect(try String(contentsOfFile: file, encoding: .utf8) == "before")
+  }
+}
+
+/// A value may be a secret, so the refusal shows none of it.
+@Test func aVariableThatHoldsANULIsRefusedAndItsValueIsNotShown() {
+  for (environment, which) in [
+    (
+      ProgramEnvironment.ofThisProcess(adding: ["A": "1", "TOKEN": "sécret\0rest"]),
+      "the value of its variable TOKEN \(endsAtANUL)the first 7 bytes of it. The value is not shown, as it may be a secret"
+    ),
+    (
+      .only(["A\0B": "1", "PATH": "/usr/bin:/bin"]),
+      "the name of its variable \"A\\0B\" \(endsAtANUL)\"A\", and none of its value"
+    ),
+  ] {
+    #expect(
+      refusal { try run(["true"], environment: environment, output: nowhere, errors: nowhere) }
+        == "cannot start true: \(which): \(withoutTheNUL)")
+  }
+}
+
 // MARK: sorted
 
 /// `env` prints them as it was given them. One run in 20! would find them in this order by chance.

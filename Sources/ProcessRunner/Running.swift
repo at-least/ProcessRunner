@@ -113,7 +113,11 @@ public struct Running: ~Copyable, Sendable {
   /// The first start in a process takes SIGINT, SIGTERM, SIGHUP and SIGPIPE from then on, as `handleSignals()` says.
   /// Once one of them has asked this process to end the start is refused, unless `atASignal` says that it is the
   /// cleanup's, which holds for as long as the program runs: see `AtASignal`. A start of no words, in no such folder or
-  /// of no such program says that first.
+  /// of no such program says that first, and so does one that is refused for what it was given, as said here.
+  ///
+  /// A start is refused before any file is opened where one of its words, a path or the name or the value of a variable
+  /// holds a NUL, a byte of 0: the system ends each at that, and would start the program with less than was given, as
+  /// `rm -rf /data/` for "/data/\0old".
   ///
   /// A start is refused too, before any file is emptied, where its output or its errors would go to the file of the
   /// program itself, or to that of its input, by a link too: the system would empty that one before the program reads it.
@@ -152,6 +156,11 @@ public struct Running: ~Copyable, Sendable {
     }
     handleSignals()
     let steps = StepOfAStart.all(input: input, output: output, errors: errors, folder: folder)
+    let variables = environment.variables
+    // sorted, as a dictionary has another order in each process: a program that goes by the order of its variables does the
+    // same at each run
+    let variablesInOrder = variables.sorted { $0.key < $1.key }
+    try refuseANUL(in: words, steps: steps, variables: variablesInOrder)
     var actions = unsafe emptyFileActions()
     var results = unsafe [prepare(&actions, toDo: steps)]
     defer { unsafe posix_spawn_file_actions_destroy(&actions) }
@@ -189,7 +198,6 @@ public struct Running: ~Copyable, Sendable {
           + "here. Look at this process's limit of open files (ulimit -n), which has to be above 3, and at the memory left "
           + "to it")
     }
-    let variables = environment.variables
     if let folder {
       if folder.isEmpty {
         throw Refused(
@@ -231,10 +239,7 @@ public struct Running: ~Copyable, Sendable {
         notOnThePath: (error as? Refused)?.notOnThePath)
     }
     let argv = unsafe words.map { unsafe strdup($0) } + [nil]
-    // sorted, as a dictionary has another order in each process: a program that goes by the order of its variables does the
-    // same at each run
-    let envp =
-      unsafe variables.sorted { $0.key < $1.key }.map { unsafe strdup("\($0)=\($1)") } + [nil]
+    let envp = unsafe variablesInOrder.map { unsafe strdup("\($0)=\($1)") } + [nil]
     defer {
       for unsafe pointer in unsafe argv + envp {
         unsafe free(pointer)

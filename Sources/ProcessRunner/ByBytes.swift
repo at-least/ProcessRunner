@@ -14,4 +14,8 @@ extension String {
     utf8.split(separator: UInt8(ascii: mark), omittingEmptySubsequences: false)
       .map { String(decoding: $0, as: UTF8.self) }
   }
+  /// What the system reads of it, whose strings end at the first NUL, a byte of 0. Nil where it holds none.
+  var bytesBeforeANUL: String? {
+    utf8.firstIndex(of: 0).map { String(decoding: utf8[..<$0], as: UTF8.self) }
+  }
 }
