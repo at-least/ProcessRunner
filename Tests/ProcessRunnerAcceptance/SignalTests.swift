@@ -235,6 +235,17 @@ func aSignalThatComesWhileAProgramIsBeingEndedEndsTheWaitToo(place: String) thro
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
+/// The program uses this library, and asks what it started by the signal. A SIGTERM of this process's beside that would be the
+/// second signal, at which one that handles signals so ends at once, its cleanup undone.
+@Test(arguments: ["before-the-first-look", "in-the-first-look"])
+func anEndAfterWhatAProgramStartedLeavesThatToTheProgramOnceASignalHasCome(when: String) throws {
+  let (end, lines, file) = try signalled(
+    in: "ends-one-after-what-it-started-as-a-signal-comes", by: when)
+  #expect(end == .exited(128 + SIGINT))
+  #expect(file == "INT\n")
+  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+}
+
 /// So that a cleanup meets nothing still writing in what it removes.
 @Test func everyProcessOfTheProgramsGroupIsWaitedForBeforeTheCleanup() throws {
   let (end, lines, file) = try signalled(in: "group")

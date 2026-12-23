@@ -1422,6 +1422,21 @@ private let runningInAGroupOfItsOwn =
     }
   }
 
+  /// It wrote all it held, and nothing ended it.
+  @Test func anEndOfOneThatHadEndedByItselfSaysSoWhereWhatItStartedCouldNotBeLookedFor() throws {
+    let (_, text) = try attempt(
+      [
+        try besideTheTests("signalled-program"),
+        "ends-one-that-had-ended-by-itself-with-no-file-left-to-open",
+      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+    #expect(
+      text
+        == "refused: true had ended by itself, but what it had started in groups of its own may still run, as the "
+        + "system's processes could not be read (no file was left to open): look for it with ps -eo "
+        + "pid,ppid,pgid,args. Close files that this process holds open, or raise its limit of open files (ulimit -n), "
+        + "before the next call of endAfterWhatItStarted()\ncleaned up")
+  }
+
   /// The first look is made and ends what the program started, which then ends by itself or is still there at the next.
   @Test func aLookAfterTheFirstThatCouldNotBeMadeIsSaidToo() throws {
     try inFolder { folder in

@@ -29,12 +29,13 @@ public enum OutputDestination: Equatable, Sendable {
 /// or `.signaled` ends nothing: what the program started runs on, in its group and in groups of their own. One let go
 /// of is ended first, with every process it started, and the thread waits for that: its group is asked to end by
 /// SIGTERM, unless `askToEnd()` or, where it is the work's, a signal to this process had asked it before, and is killed
-/// once its seconds are over. Then each group of what it started is asked and killed the same way. At the most, where
-/// each ignores SIGTERM, that takes some four times those seconds, and beside them as long as a start under way on
-/// another thread takes, which this waits for before it asks those other groups. On Linux, with no file left for this
-/// process to open, the processes cannot be read: what the program started in groups of their own is not known then and
-/// runs on, and neither this nor `askToEnd()` nor `killAlone()` says so, but `endAfterWhatItStarted()` throws. Of one
-/// that ended by itself before it is let go of, `howItEnded()` says what is ended.
+/// once its seconds are over. Then each group of what it started is asked and killed the same way. Where each ignores
+/// SIGTERM that takes some two times those seconds, and at the most, where each is still there as long again after it
+/// was killed, some four times; and beside them as long as a start under way on another thread takes, which this waits
+/// for before it asks those other groups. On Linux, with no file left for this process to open, the processes cannot be
+/// read: what the program started in groups of their own is not known then and runs on, and neither this nor
+/// `askToEnd()` nor `killAlone()` says so, but `endAfterWhatItStarted()` throws. Of one that ended by itself before it
+/// is let go of, `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
   /// Such a one is not asked to end for the first signal, whenever that comes, and the signal ends no wait for it.
@@ -443,11 +444,18 @@ public struct Running: ~Copyable, Sendable {
   /// another prints then writes what it still holds of it, as `swift test` does with its tests' output, which is lost
   /// where the program itself is asked to end first; it runs the tests of one target after another's. Then the program is
   /// ended as one let go of is, whether it has ended by itself or not: with what it left in its group, and with each
-  /// group of what it had started by the last look at the processes, or as `askToEnd()` asked it. What it starts in a
-  /// group of its own after that look, just before it ends by itself, is not found, as nothing links it to the program by
-  /// then, and runs on. Throws as `wait` does, and has ended all of that by then too. Where this process waited for the
-  /// program by another way it throws, and nothing is sent to its number, unless it is the work's and a signal to this
-  /// process has come: see `howItEnded()`.
+  /// group of what it had started by the last look at the processes, or as `askToEnd()` asked it. Two in groups of their
+  /// own are not found and run on: a process whose parent had ended before a look could find it, and one started after
+  /// the last look, just before the program ends by itself or is ended.
+  ///
+  /// Where each ignores SIGTERM and the program starts another at the end of its seconds, this takes some five times
+  /// those seconds, and at the most, where each is still there as long again after it was killed, some nine times; and
+  /// beside them as long as a start under way on another thread takes.
+  ///
+  /// Throws as `wait` does, and has ended all of that by then too. A signal that comes ends the looks: what the program
+  /// started is left to it to ask, and is asked by this only once the program has ended, but what this had asked before
+  /// the signal it goes on to end first. Where this process waited for the program by another way it throws, and nothing
+  /// is sent to its number, unless it is the work's and a signal to this process has come: see `howItEnded()`.
   ///
   /// Where the processes cannot be read, as on Linux with no file left for this process to open, the program is ended at
   /// once as one let go of is, and this throws a `Refused` that says what may still run.
@@ -462,10 +470,13 @@ public struct Running: ~Copyable, Sendable {
     let isOfTheCleanup = self.isOfTheCleanup
     var limit: ContinuousClock.Instant?
     var notRead: ProcessesNotRead?
+    var hasEndedByItself = false
     do {
-      // asked before the first look too: where this process waited for it by another way, its number may be another's
-      while try endWithin(limit == nil ? 0 : 0.01) == nil {
-        if let limit, aSignalAskedItToEnd() || ContinuousClock.now > limit { break }
+      while true {
+        // asked before the first look too: where this process waited for it by another way, its number may be another's
+        hasEndedByItself = try endWithin(limit == nil ? 0 : 0.01) != nil
+        if hasEndedByItself || aSignalAskedItToEnd() { break }
+        if let limit, ContinuousClock.now > limit { break }
         let now: [ProcessRow]
         do throws(ProcessesNotRead) {
           now = try processesNow()
@@ -481,7 +492,11 @@ public struct Running: ~Copyable, Sendable {
               !before.contains { $0.pid == row.pid && $0.started == row.started }
             }
         }
-        end(otherGroups(startedBy: pid, among: now, where: isEndedFirst), within: grace)
+        let groups = otherGroups(startedBy: pid, among: now, where: isEndedFirst)
+        // `isEndedFirst` may take long. A program that handles signals as this library does asks what it started by the
+        // signal, and a SIGTERM beside that would be a second one, which cuts the cleanup of such a one short
+        if aSignalAskedItToEnd() { break }
+        end(groups, within: grace)
         limit = limit ?? ContinuousClock.now + .seconds(grace)
       }
     } catch {
@@ -504,8 +519,9 @@ public struct Running: ~Copyable, Sendable {
           + "endAfterWhatItStarted()"
         : "Look for why the system refuses them to this process: on Linux they are read in /proc"
       throw Refused(
-        "\(ended.words ?? "the program \(pid)") was ended, but what it had started in groups of its own may still run, "
-          + "\(notRead.whyItMayRun()). What the program held unwritten may be lost. \(mend)")
+        "\(ended.words ?? "the program \(pid)") \(hasEndedByItself ? "had ended by itself" : "was ended"), but what it had "
+          + "started in groups of its own may still run, \(notRead.whyItMayRun()). "
+          + "\(hasEndedByItself ? "" : "What the program held unwritten may be lost. ")\(mend)")
     }
   }
 

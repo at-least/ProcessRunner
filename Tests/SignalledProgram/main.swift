@@ -15,7 +15,8 @@ import SignalsAtTheStart
 /// `one-of-each-kind-runs-as-the-signal-comes` and of `ends-the-cleanups-program-that-ran-as-the-signal-came` is the
 /// call that the place makes, as its `switch` names them. The third of `lets-go-of-one-that-leaves-what-nobody-waits-for`
 /// is what the program does first in perl, as setpgrp(0, 0), or empty. That of
-/// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, as its `switch` names it.
+/// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
+/// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
 /// program that a place leaves running holds no pipe of `swift test` open.
@@ -578,6 +579,43 @@ func work() throws {
       throw Refused("cannot wait for \(pid): \(errno)")
     }
     _ = try program.wait()
+  case "runs-one-that-writes-its-signals":
+    // for the place below, whose program handles signals as this library does
+    _ = try Running(
+      ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
+      endingWithin: secondsThatOnlyAFaultTakes
+    ).wait()
+  case "ends-one-after-what-it-started-as-a-signal-comes":
+    try refuseWhereSIGINTIsNotTaken()
+    let program = try Running(
+      [CommandLine.arguments[0], "runs-one-that-writes-its-signals", file],
+      output: .file("/dev/null"), errors: .file("/dev/null"),
+      endingWithin: secondsThatOnlyAFaultTakes)
+    try untilReady()
+    // on this thread, and until the program has asked the one it started
+    func signalComes() {
+      raise(SIGINT)
+      do { try untilItsFileHoldsText() } catch { print("it was sent nothing: \(error)") }
+      Thread {
+        // for one that the library sends it too: a machine that is held for so long just there hides that fault, and fails
+        // nothing with the library right
+        sleep(1)
+        do { try letItEnd() } catch { print("it is not let end: \(error)") }
+      }.start()
+    }
+    switch words.dropFirst(2).first ?? "" {
+    case "before-the-first-look":
+      signalComes()
+      try program.endAfterWhatItStarted()
+    case "in-the-first-look":
+      try program.endAfterWhatItStarted { _ in
+        if !isInterrupted { signalComes() }
+        return true
+      }
+    case let other:
+      throw Refused(
+        "the third word of \(place) is \(other): give before-the-first-look or in-the-first-look")
+    }
   case "no-file-left-to-open":
     let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
     try withNoFileLeftToOpen { try raiseSIGINT() }
@@ -1081,6 +1119,12 @@ func work() throws {
         throw Refused(
           "the third word of \(place) is \(other): give from-the-first-look or after-a-signal")
       }
+      let letFilesBeOpened = leaveNoFileToOpen()
+      defer { letFilesBeOpened() }
+      try program.endAfterWhatItStarted()
+    case "ends-one-that-had-ended-by-itself-with-no-file-left-to-open":
+      let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+      while try program.howItEnded() == nil { usleep(10_000) }
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       try program.endAfterWhatItStarted()
