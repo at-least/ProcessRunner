@@ -30,7 +30,8 @@ import SignalsAtTheStart
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// `started-with-SIGCHLD-ignored`, `starts-one-in-the-folder-it-runs-in-by-its-path` and
-/// `ends-one-where-proc-holds-no-process` take none too.
+/// `ends-one-where-proc-holds-no-process` take none too; with an empty folder as its second word, the last has that as the
+/// root, where no /proc is.
 /// `starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed` takes none too, or a file to write for:
 /// it starts a script of no interpreter then, whose output goes to a file.
 /// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
@@ -1421,10 +1422,17 @@ func work() throws {
       defer { letFilesBeOpened() }
       _ = try program.wait()
     case "ends-one-where-proc-holds-no-process":
-      // by this process, which reads its words in /proc as it begins
-      try run(
-        ["mount", "-t", "tmpfs", "none", "/proc"], output: .ofThisProcess, errors: .ofThisProcess)
       let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+      // its cleanup starts a program, which the empty folder does not hold
+      let itsRoot = unsafe open("/", O_RDONLY | O_DIRECTORY)
+      defer { if unsafe fchdir(itsRoot) != 0 || chroot(".") != 0 { print("still in \(file)") } }
+      // by this process, which reads its words in /proc as it begins
+      if file == "/dev/null" {
+        try run(
+          ["mount", "-t", "tmpfs", "none", "/proc"], output: .ofThisProcess, errors: .ofThisProcess)
+      } else if unsafe chroot(file) != 0 {
+        throw Refused(unsafe "chroot to \(file) failed: \(String(cString: strerror(errno)))")
+      }
       print("its number is \(program.pid)")
       do {
         print("it runs as \(try program.processes())")

@@ -437,19 +437,28 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
           + "as root"), "\(text)")
   }
 
-  /// The system's words of that error are "No such process", which would be read as of the program.
-  @Test(.enabled(if: mayMakeASystemOfItsOwn, "it takes the right to user namespaces (unshare)"))
-  func whereProcIsAFolderThatHoldsNoProcessThatIsTheCauseAndNotThatTheProgramIsGone() throws {
-    let (_, text) = try attempt([
-      "unshare", "--user", "--map-root-user", "--mount", try besideTheTests("signalled-program"),
-      "ends-one-where-proc-holds-no-process",
-    ])
+  /// The system's words of these errors are "No such process", which would be read as of the program, and "No such file or
+  /// directory", which names none.
+  @Test(
+    .enabled(if: mayMakeASystemOfItsOwn, "it takes the right to user namespaces (unshare)"),
+    arguments: [true, false])
+  func whereProcHoldsNoProcessOrIsNotThereThatIsTheCauseAndNotThatTheProgramIsGone(isThere: Bool)
+    throws
+  {
+    let text = try inFolder { folder in
+      try attempt(
+        [
+          "unshare", "--user", "--map-root-user", "--mount",
+          try besideTheTests("signalled-program"), "ends-one-where-proc-holds-no-process",
+        ] + (isThere ? [] : [folder])
+      ).text
+    }
     let pid = try #require(text.firstMatch(of: /^its number is ([0-9]+)\n/)?.output.1, "\(text)")
     let given = "why the processes were not read: \"/proc held no process\""
     let notLookedFor =
       ", as the system's processes could not be read (/proc held no process): look for it with ps -eo "
       + "pid,ppid,pgid,args. That /proc is not the system's: where this process runs in a container or by chroot, give "
-      + "that the system's /proc; else mount it, as by mount -t proc proc /proc run as root. ps "
+      + "that the system's /proc; else mount it, as by mkdir -p /proc && mount -t proc proc /proc run as root. ps "
       + "reads the same /proc, and finds nothing before that"
     #expect(
       text

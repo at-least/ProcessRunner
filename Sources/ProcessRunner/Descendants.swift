@@ -111,9 +111,9 @@ struct ProcessesNotRead: Error {
     switch error {
     case EMFILE: "no file was left to open"
     #if os(Linux)
-      // `readProcessTable` gives it for this alone. The system's words of it, "No such process", would be read as of the
-      // program
-      case ESRCH: "/proc held no process"
+      // `readProcessTable` gives them for this alone, the second where no /proc is there. The system's words of the first,
+      // "No such process", would be read as of the program, and those of the second name no file
+      case ESRCH, ENOENT: "/proc held no process"
     #endif
     default: unsafe String(cString: strerror(error))
     }
@@ -121,11 +121,11 @@ struct ProcessesNotRead: Error {
   private var mend: String {
     if let mend = mendOfNoFileLeftToOpen(error) { return mend }
     #if os(Linux)
-      if error == ESRCH {
+      if error == ESRCH || error == ENOENT {
         return
           "That /proc is not the system's: where this process runs in a container or by chroot, give that the system's "
-          + "/proc; else mount it, as by mount -t proc proc /proc run as root. ps reads the same /proc, and finds nothing "
-          + "before that"
+          + "/proc; else mount it, as by mkdir -p /proc && mount -t proc proc /proc run as root. ps reads the same /proc, "
+          + "and finds nothing before that"
       }
     #endif
     return "Look for why the system refuses them to this process: on Linux they are read in /proc"
