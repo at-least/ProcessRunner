@@ -89,7 +89,7 @@ program, also where the signal came between two; work that starts no program ask
 then too.
 
 What has to be done all the same is your cleanup: what removes, ends or gives back what the work made. Give each such
-start `atASignal: .runsAsCleanup`, which `run`, `attempt` and `answer` take together with a bound alone,
+start `atASignal: .runsAsCleanup`, which `run`, `attempt` and `answer` take only together with a bound,
 `stoppingAfter:`. Its program is sent nothing at the first signal, whether that comes before the start, during it or
 while the program runs, and no wait for it throws for the signal. A start of the cleanup's in a `defer`:
 
@@ -121,7 +121,6 @@ started, but where the start is written with `try?` nobody sees it.
 
 A program of the cleanup's that hangs is not ended by the first Ctrl-C, but by a second SIGINT or SIGTERM. Where nobody
 can send that, as after a closed terminal, it runs until the bound of its wait, and without end in `waitWithNoBound()`.
-So a call of `run`, `attempt` or `answer` that is marked names its bound, and the compiler refuses one that names none.
 A `Running` has its bound at its `wait(stoppingAfter:)`: name it there, as without it that is `programBound`, which is
 made for work that takes long.
 

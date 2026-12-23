@@ -228,7 +228,7 @@ public struct Running: ~Copyable, Sendable {
       let use = file.use.rawValue
       throw Refused(
         "cannot start \(Self.firstWords(of: words))\(folder.map { " in \($0)" } ?? ""): its \(use) "
-          + "\(file.use == .output ? "goes" : "go") to the file of the program itself, which the start would empty: give another file in \(use):"
+          + "\(file.use == .output ? "goes" : "go") to the file of the program itself: give another file in \(use):"
       )
     }
     // what this process printed stays before what the program prints. A stream of the caller's own is the caller's to
@@ -600,9 +600,9 @@ public struct Running: ~Copyable, Sendable {
       let error = errno
       let mend =
         error == ECHILD
-        ? "this process took its end by another way, as by a wait of its own for any child (waitpid(-1, …)), or "
-          + "ignores SIGCHLD since the start: leave the wait for the programs of this library to the library, and SIGCHLD "
-          + "at its default"
+        ? "this process took its end by another way, as by a wait of its own for any child (waitpid(-1, …)), or has "
+          + "ignored SIGCHLD at some time since the start: leave the wait for the programs of this library to the library, "
+          + "and SIGCHLD at its default"
         : "what mends it is not known here: look at the program with ps -o pid,ppid,stat,args -p \(pid)"
       throw Refused(
         unsafe "cannot wait for the program \(pid): \(String(cString: strerror(error))): \(mend)")

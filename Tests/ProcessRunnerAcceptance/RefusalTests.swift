@@ -585,8 +585,8 @@ func aProgramGivenItsOwnFileToWriteIsRefusedAndTheFileIsKept(use: String) throws
           ["./tool"], in: folder, output: isItsOutput ? .file(link) : nowhere,
           errors: isItsOutput ? nowhere : .file(link))
       }
-        == "cannot start ./tool in \(folder): its \(isItsOutput ? "output goes" : "errors go") to the file of the program itself, "
-        + "which the start would empty: give another file in \(use):")
+        == "cannot start ./tool in \(folder): its \(isItsOutput ? "output goes" : "errors go") to the file of the program itself: "
+        + "give another file in \(use):")
     #expect(try String(contentsOfFile: tool, encoding: .utf8) == text)
   }
 }

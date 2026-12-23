@@ -71,7 +71,7 @@ public enum AtASignal: Sendable {
   ///
   /// For a start of the cleanup's alone. One that hangs is not ended by the first signal, and where nobody sends a second
   /// SIGINT or SIGTERM it runs until the bound of its wait, and without end where that is `Running.waitWithNoBound()`. So
-  /// `run`, `attempt` and `answer` take the mark together with a bound alone. A `Running` takes it without one, and has
+  /// `run`, `attempt` and `answer` take the mark only together with a bound. A `Running` takes it without one, and has
   /// its bound at its wait: give `wait(stoppingAfter:)` one there, as it is `programBound` where none is given. Its wait
   /// does not stop the work either, where one is made in the midst of that: the next start of the work's does, or
   /// `refuseIfInterrupted()`.

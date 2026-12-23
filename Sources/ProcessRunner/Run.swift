@@ -16,8 +16,8 @@ public func run(
     stoppingAfter: seconds, atASignal: .endsAsWork)
 }
 
-/// As `run(_:in:environment:output:errors:stoppingAfter:)`, for a program whose start says whose it is, as `AtASignal`
-/// tells. It names the bound too: one of the cleanup's that hangs is ended by nothing else but a second signal.
+/// As `run(_:in:environment:output:errors:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells
+/// what that does, and why the bound is named too.
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   output: OutputDestination, errors: OutputDestination,
@@ -69,8 +69,8 @@ public func attempt(
     words, in: folder, environment: environment, stoppingAfter: seconds, atASignal: .endsAsWork)
 }
 
-/// As `attempt(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is, as `AtASignal` tells. It
-/// names the bound too: one of the cleanup's that hangs is ended by nothing else but a second signal.
+/// As `attempt(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what that
+/// does, and why the bound is named too.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter seconds: Int, atASignal: AtASignal
@@ -102,8 +102,8 @@ public func answer(
     words, in: folder, environment: environment, stoppingAfter: seconds, atASignal: .endsAsWork)
 }
 
-/// As `answer(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is, as `AtASignal` tells. It
-/// names the bound too: one of the cleanup's that hangs is ended by nothing else but a second signal.
+/// As `answer(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what that
+/// does, and why the bound is named too.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter seconds: Int, atASignal: AtASignal
