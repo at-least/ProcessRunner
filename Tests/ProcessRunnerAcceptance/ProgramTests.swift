@@ -1117,7 +1117,8 @@ private func aCallThatGivesTheEndOfAProgramLeavesRunningWhatThatStarted(
 
 /// The words of a program that starts another in a group of its own, which ignores SIGTERM and writes its number to the file.
 /// At a SIGTERM the program itself ends, or, where it goes on, the process between the two, whose number is in the file
-/// beside, `.between`. Either way nothing links the one in the group of its own to the program after that.
+/// beside, `.between`. Either way nothing links the one in the group of its own to the program after that. One that goes on
+/// ends by itself once `.may-end` is there.
 private func startingOneInAnotherGroup(goesOn: Bool, writingItsNumberTo file: String) -> [String] {
   let child =
     #"setpgrp(0, 0); $SIG{TERM} = "IGNORE"; open(F, ">$ARGV[0].part"); print F $$; close F; "#
@@ -1125,8 +1126,9 @@ private func startingOneInAnotherGroup(goesOn: Bool, writingItsNumberTo file: St
   return goesOn
     ? [
       "sh", "-c",
-      #"trap : TERM; sh -c 'echo $$ > "$2.between"; perl -e "$1" "$2" & wait' sh "$1" "$2" & "#
-        + runningFor300Seconds, "sh", child, file,
+      #"trap : TERM; sh -c 'echo $$ > "$2.between"; perl -e "$1" "$2" & wait' sh "$1" "$2" & i=0; "#
+        + #"while [ ! -e "$2.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done"#,
+      "sh", child, file,
     ] : ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, file]
 }
 
@@ -1274,6 +1276,130 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
   // one that is waited for until it ends by itself takes longer
   #expect(ContinuousClock.now - began < .seconds(secondsThatOnlyAFaultTakes))
   #expect(try hasEndedOnceThere(pid))
+}
+
+/// For perl, to lead a group of its own, to write its number to the file of its first word, and to run for 300 seconds.
+private let runningInAGroupOfItsOwn =
+  #"setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]); "#
+  + #"exec("sleep", "300")"#
+
+/// Whether it ends by itself or past its seconds, nothing of it is left. It ends by itself as soon as the child in the other
+/// group has ended, and writes what it holds of that one's.
+@Test func whatAProgramThatEndsAfterWhatItStartedLeftInItsGroupIsEndedToo() throws {
+  try inFolder { folder in
+    let (child, left, output) = ("\(folder)/child", "\(folder)/left", "\(folder)/output")
+    let running = try Running(
+      [
+        "sh", "-c",
+        #"sleep 300 & echo $! > "$3"; x=$(echo held; exec perl -e "$1" "$2"); echo "$x""#, "sh",
+        runningInAGroupOfItsOwn, child, left,
+      ], output: .file(output), errors: nowhere, endingWithin: secondsThatOnlyAFaultTakes)
+    try waitForFile(child)
+    try running.endAfterWhatItStarted()
+    #expect(try !wasRunningAndIsKilled(processNamed(in: left)))
+    #expect(try String(contentsOfFile: output, encoding: .utf8) == "held\n")
+  }
+}
+
+/// It ends by itself as soon as the one that is ended first has.
+@Test func whatIsLeftOutOfThoseToEndFirstIsEndedOnceTheProgramHasEndedByItself() throws {
+  try inFolder { folder in
+    let (first, leftOut) = ("\(folder)/first", "\(folder)/left-out")
+    let running = try Running(
+      [
+        "sh", "-c", #"perl -e "$1" "$3" & perl -e "$1" "$2" & wait $!"#, "sh",
+        runningInAGroupOfItsOwn, first, leftOut,
+      ], output: nowhere, errors: nowhere, endingWithin: secondsThatOnlyAFaultTakes)
+    try waitForFile(first)
+    try waitForFile(leftOut)
+    let endedFirst = try processNamed(in: first)
+    try running.endAfterWhatItStarted { $0 == endedFirst }
+    #expect(try !wasRunningAndIsKilled(processNamed(in: leftOut)))
+  }
+}
+
+/// The process between the program and the one in the other group ends after the first look, so no later look finds that
+/// one. The program has that process alone and does not wait for it: the first look asks of the two, and each later one of
+/// it alone. The program ends by itself after the third time it is asked, which is in the second look.
+@Test func whatTheFirstLookAloneFoundIsEndedOnceTheProgramHasEndedByItself() throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let script = #"""
+      my ($child, $file) = @ARGV;
+      my $end = time + 300;
+      sub hold_until_there { until (-e $_[0]) { exit 5 if time > $end; select(undef, undef, undef, 0.05) } }
+      defined(my $between = fork) or exit 5;
+      if (!$between) {
+        defined(my $started = fork) or exit 5;
+        if (!$started) { exec("perl", "-e", $child, $file) or exit 5 }
+        hold_until_there("$file.between-may-end");
+        exit 0;
+      }
+      hold_until_there("$file.may-end");
+      """#
+    let running = try Running(
+      ["perl", "-e", script, runningInAGroupOfItsOwn, file], output: nowhere, errors: nowhere,
+      endingWithin: secondsThatOnlyAFaultTakes)
+    try waitForFile(file)
+    let found = running.processes()
+    try #require(found.count == 3, "\(found)")
+    var asked: [Int32] = []
+    var isBetweenEnded = Result<Bool, any Error>.success(false)
+    try running.endAfterWhatItStarted { process in
+      asked.append(process)
+      if asked.count == 1 {
+        isBetweenEnded = Result {
+          try Data().write(to: URL(fileURLWithPath: "\(file).between-may-end"))
+          return try hasEndedOnceThere(found[1])
+        }
+      }
+      if asked.count == 3 {
+        // where it is not written the program is ended past its seconds, and what follows fails the test
+        try? Data().write(to: URL(fileURLWithPath: "\(file).may-end"))
+      }
+      return false
+    }
+    #expect(try !wasRunningAndIsKilled(found[2]))
+    #expect(try isBetweenEnded.get())
+    #expect(asked.prefix(3) == [found[1], found[2], found[1]])
+  }
+}
+
+/// What lost its parent at the ask is found by no look after it.
+@Test func aProgramAskedToEndAndThenEndedAfterWhatItStartedTakesWhatItHadStartedAtTheAskWithIt()
+  throws
+{
+  try inFolder { folder in
+    let pidFile = "\(folder)/pid"
+    let running = try Running(
+      startingOneInAnotherGroup(goesOn: true, writingItsNumberTo: pidFile), output: nowhere,
+      errors: nowhere, endingWithin: 1)
+    try waitForFile(pidFile)
+    let started = try processNamed(in: pidFile)
+    running.askToEnd()
+    #expect(try hasEndedOnceThere(processNamed(in: "\(pidFile).between")))
+    try Data().write(to: URL(fileURLWithPath: "\(pidFile).may-end"))
+    try running.endAfterWhatItStarted()
+    #expect(try hasEndedOrIsKilled(started))
+  }
+}
+
+/// Its number may be another's by then. Here it is that of its group still, which is sent nothing.
+@Test func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsNumber() throws
+{
+  try inFolder { folder in
+    let pidFile = "\(folder)/pid"
+    let program = try Running(
+      ["sh", "-c", #"sleep 300 & echo $! > "$1""#, "sh", pidFile], output: nowhere, errors: nowhere)
+    let pid = program.processes()[0]
+    try #require(waitpid(pid, nil, 0) == pid)
+    let left = try processNamed(in: pidFile)
+    var refusal = "none"
+    do { try program.endAfterWhatItStarted() } catch { refusal = "\(error)" }
+    #expect(try wasRunningAndIsKilled(left))
+    #expect(
+      refusal == "cannot wait for the program \(pid): \(unsafe String(cString: strerror(ECHILD)))")
+  }
 }
 
 /// The one it started has ended, and is a process of the program's until that waits for it. The place gives them more

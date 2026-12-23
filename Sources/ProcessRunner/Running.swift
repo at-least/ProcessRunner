@@ -306,40 +306,54 @@ public struct Running: ~Copyable, Sendable {
   /// `howItEnded()` does not.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
-    let isOfTheCleanup = self.isOfTheCleanup
+    let end = Result { try endWithin(seconds) }
+    if aSignalAskedItToEnd() {
+      _ = consume self
+      throw refusalOfTheSignal()
+    }
+    switch end {
+    case .success(nil): return .running(self)
+    case .success(let end?):
+      // before its number is free to be given to another process
+      giveUp()
+      // it only gives the number back, as the end is known. Another thread of this process may have taken the child
+      // since the look, and the number may be that of another child by now, whose end this does not wait for, but
+      // takes where that one has ended already
+      waitpid(pid, nil, WNOHANG)
+      return .ended(end)
+    case .failure(let error):
+      giveUp()
+      throw error
+    }
+  }
+
+  /// Its end, or nil where it still runs after `seconds`, or as a signal that asked it to end came: that is looked for by
+  /// the caller, after this, so that the end is the signal's also where the program was waited for elsewhere. Its number
+  /// stays its own.
+  private borrowing func endWithin(_ seconds: Double) throws -> End? {
     let limit = ContinuousClock.now + .seconds(seconds)
     // short at first, as most programs (git, a version) end in a few milliseconds
     var pause: useconds_t = 1_000
     while true {
-      let end = Result { try Self.howItEnded(pid) }
-      // looked for after the program's end, which is the signal's then, also where it was waited for elsewhere
-      if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() {
-        _ = consume self
-        throw refusalOfTheSignal()
-      }
-      switch end {
-      case .success(nil): break
-      case .success(let end?):
-        discard self
-        // before its number is free to be given to another process
-        forget(pid)
-        // it only gives the number back, as the end is known. Another thread of this process may have taken the child
-        // since the look, and the number may be that of another child by now, whose end this does not wait for, but
-        // takes where that one has ended already
-        waitpid(pid, nil, WNOHANG)
-        return .ended(end)
-      case .failure(let error):
-        // a refused wait is of no child of this process, none to end; its number may be given to another's, which
-        // the handler of a signal would ask to end
-        discard self
-        forget(pid)
-        throw error
-      }
+      if let end = try Self.howItEnded(pid) { return end }
       // polled once more after the time, so a program that ended within it is not given back
-      if ContinuousClock.now > limit { return .running(self) }
+      if aSignalAskedItToEnd() || ContinuousClock.now > limit { return nil }
       usleep(pause)
       pause = min(pause * 2, 20_000)
     }
+  }
+
+  /// For one of the work's alone. Holds, where a signal has come, until the programs were asked.
+  private borrowing func aSignalAskedItToEnd() -> Bool {
+    !isOfTheCleanup && theWorksProgramsWereAskedToEndAtASignal()
+  }
+
+  /// Lets go of it and ends nothing: of one that has ended, or that a refused wait has shown to be no child of this process.
+  /// The number of that one may be given to another's, which the handler of a signal would ask to end.
+  private consuming func giveUp() {
+    let pid = self.pid
+    discard self
+    forget(pid)
   }
 
   /// How the program ended, and nil while it runs: `.stopped` is never its end. It ends nothing, so what the program
@@ -368,7 +382,7 @@ public struct Running: ~Copyable, Sendable {
   public borrowing func howItEnded() throws -> End? {
     let end = Result { try Self.howItEnded(pid) }
     // looked for after the program's end, which is the signal's then, as in `wait(upTo:)`
-    if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
+    if aSignalAskedItToEnd() { throw refusalOfTheSignal() }
     return try end.get()
   }
 
@@ -376,7 +390,7 @@ public struct Running: ~Copyable, Sendable {
   /// but one whose parent has ended. For a look at a program that hangs, as its stacks, before it is let go of: a number
   /// is another process's soon after its own has ended, so it is used at once and not kept.
   public borrowing func processes() -> [Int32] {
-    [pid] + ProcessRunner.processes(startedBy: pid).map(\.pid)
+    [pid] + ProcessRunner.processes(startedBy: pid, among: processesNow()).map(\.pid)
   }
 
   /// Asks the program to end, as letting go of it does first, by SIGTERM to its group, and returns at once: a wait then
@@ -399,39 +413,54 @@ public struct Running: ~Copyable, Sendable {
   /// signal or after, and its wait gives its end.
   public borrowing func askToEnd() {
     // read before the SIGTERM: what ends at it no longer links what it had started to the program
-    let started = ProcessRunner.processes(startedBy: pid)
-    startedAsAsked.withLock { known in
+    let started = ProcessRunner.processes(startedBy: pid, among: processesNow())
+    startedByTheLooks.withLock { known in
       if known[pid] == nil { known[pid] = started }
     }
     signalOnce(SIGTERM, to: pid)
   }
 
   /// Ends what the program started in groups of their own, asked first and killed once its seconds are over, and gives
-  /// the program the same seconds to end by itself, in which each it starts next is ended too, before it is ended as
-  /// one let go of is. One that passes on what another prints then writes what it still holds of it, as `swift test`
-  /// does with its tests' output, which is lost where the program itself is asked to end first; it runs the tests of
-  /// one target after another's. Throws as `wait` does. Of a program that `askToEnd()` asked and that ends within its
-  /// seconds, what lost its parent at the ask is left: let go of such a program instead.
+  /// the program the same seconds to end by itself, in which each it starts next is ended too. One that passes on what
+  /// another prints then writes what it still holds of it, as `swift test` does with its tests' output, which is lost
+  /// where the program itself is asked to end first; it runs the tests of one target after another's. Then the program is
+  /// ended as one let go of is, whether it has ended by itself or not: with what it left in its group, and with each
+  /// group of what it had started by the last look at the processes, or as `askToEnd()` asked it. What it starts in a
+  /// group of its own after that look, just before it ends by itself, is not found, as nothing links it to the program by
+  /// then, and runs on. Throws as `wait` does, and has ended all of that by then too; where this process waited for the
+  /// program by another way, nothing is sent to its number.
   ///
   /// `isEndedFirst` chooses among the processes by their numbers, each with all it started: where the one that passes on
-  /// what another prints was itself started in a group of its own, by a program between, it is to be left out. One that
-  /// shares its group with a process left out is left too.
+  /// what another prints was itself started in a group of its own, by a program between, it is to be left out, and is
+  /// ended after the program. One that shares its group with a process left out is left out too.
   public consuming func endAfterWhatItStarted(
     where isEndedFirst: (Int32) -> Bool = { _ in true }
   ) throws {
-    let pid = self.pid
-    let grace = self.grace
-    end(otherGroups(startedBy: pid, where: isEndedFirst), within: grace)
-    let limit = ContinuousClock.now + .seconds(grace)
-    var program = self
-    while true {
-      switch try program.wait(upTo: 0.01) {
-      case .ended: return
-      case .running(let still): program = still
+    var limit: ContinuousClock.Instant?
+    do {
+      // asked before the first look too: where this process waited for it by another way, its number may be another's
+      while try endWithin(limit == nil ? 0 : 0.01) == nil {
+        if let limit, aSignalAskedItToEnd() || ContinuousClock.now > limit { break }
+        let now = processesNow()
+        startedByTheLooks.withLock { known in
+          let before = known[pid] ?? []
+          known[pid] =
+            before
+            + ProcessRunner.processes(startedBy: pid, among: now).filter { row in
+              !before.contains { $0.pid == row.pid && $0.started == row.started }
+            }
+        }
+        end(otherGroups(startedBy: pid, among: now, where: isEndedFirst), within: grace)
+        limit = limit ?? ContinuousClock.now + .seconds(grace)
       }
-      if ContinuousClock.now > limit { return try program.endNow() }
-      end(otherGroups(startedBy: pid, where: isEndedFirst), within: grace)
+    } catch {
+      // after a signal it is ended as in `wait(upTo:)`
+      if !aSignalAskedItToEnd() {
+        giveUp()
+        throw error
+      }
     }
+    try endNow()
   }
 
   /// Kills the program at once, and gives the rest of its group the seconds it has to end by itself before that is
@@ -452,10 +481,10 @@ public struct Running: ~Copyable, Sendable {
   /// also have been started after the signal, and its number be that of another process which ran as the signal came:
   /// what that one had started would be taken for its own.
   private borrowing func otherGroupsItStarted() -> Set<pid_t> {
-    let asItWasAsked = startedAsAsked.withLock { $0[pid] } ?? []
-    return otherGroups(startedBy: pid)
+    let byTheLooks = startedByTheLooks.withLock { $0[pid] } ?? []
+    return otherGroups(startedBy: pid, among: processesNow())
       .union(isOfTheCleanup ? [] : otherGroupsLeft(by: pid, from: processesAtTheSignal()))
-      .union(otherGroupsLeft(by: pid, from: asItWasAsked))
+      .union(otherGroupsLeft(by: pid, from: byTheLooks))
   }
 
   /// Nil while it runs. Its number stays its own, as it is not waited for by this.
@@ -510,8 +539,8 @@ private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) 
   }
 }
 
-/// Ends the groups a program started beside its own. Where its own is to be ended too, that is done first, but by
-/// `endAfterWhatItStarted`: one that handles signals as this library does ends what it started itself, and a second
+/// Ends the groups a program started beside its own. Where its own is to be ended too, that is done first, but for those
+/// that `endAfterWhatItStarted` ends first: one that handles signals as this library does ends what it started itself, and a second
 /// signal would cut its cleanup short.
 private func end(_ groups: Set<pid_t>, within seconds: Int) {
   var looks = LooksForGroupsEnded()
@@ -530,7 +559,7 @@ private func end(_ groups: Set<pid_t>, within seconds: Int) {
 /// Its words as they were given to `slotsTaken`.
 @discardableResult
 private func forget(_ pid: pid_t) -> String? {
-  startedAsAsked.withLock { $0[pid] = nil }
+  startedByTheLooks.withLock { $0[pid] = nil }
   return slotsTaken.withLock { known in
     for slot in 0..<programSlots where pidOfTheProgram(in: slot) == pid {
       unsafe programs[slot].number.store(0, ordering: .sequentiallyConsistent)
@@ -567,10 +596,11 @@ private func pidOfTheProgram(in slot: Int) -> pid_t {
 /// The first words of each program that holds a slot, as it is named when a signal ends it.
 private let slotsTaken = Mutex<[pid_t: String]>([:])
 
-/// What each program that `askToEnd()` asked had started as it first did. Not beside what `slotsTaken` holds: a start holds
-/// that until the system has made its program, which may take as long as a pipe with a name has no other end, and neither
-/// an ask nor the SIGTERM of one let go of waits for another thread's start.
-private let startedAsAsked = Mutex<[pid_t: [ProcessRow]]>([:])
+/// What each program that `askToEnd()` asked had started as it first did, and what each look of `endAfterWhatItStarted()`
+/// found that none before had: what starts one may have ended by the next look, which then does not find it. Not beside
+/// what `slotsTaken` holds: a start holds that until the system has made its program, which may take as long as a pipe
+/// with a name has no other end, and neither an ask nor the SIGTERM of one let go of waits for another thread's start.
+private let startedByTheLooks = Mutex<[pid_t: [ProcessRow]]>([:])
 
 func makeProgramSlots() { _ = unsafe programs }
 

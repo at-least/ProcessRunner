@@ -23,9 +23,10 @@ import Testing
     started = running.processes()
   }
   let (program, leader, beside) = (started[0], started[1], started[2])
-  #expect(otherGroups(startedBy: program) == [leader])
-  #expect(otherGroups(startedBy: program, where: { $0 == leader }) == [leader])
-  #expect(otherGroups(startedBy: program, where: { $0 == beside }) == [])
+  let now = processesNow()
+  #expect(otherGroups(startedBy: program, among: now) == [leader])
+  #expect(otherGroups(startedBy: program, among: now, where: { $0 == leader }) == [leader])
+  #expect(otherGroups(startedBy: program, among: now, where: { $0 == beside }) == [])
 }
 
 /// Of a program 10 that a signal ended at once: what it had started has another parent since, and a number whose process

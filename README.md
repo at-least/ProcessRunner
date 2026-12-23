@@ -53,7 +53,7 @@ that takes longer: give it its seconds at its start, by `Running`'s `endingWithi
   runs: for a server of the work's that is to run until a signal ends your process, and for a program whose words your
   own caller gave, where a bound is that caller's to set. `processes()` names the processes it runs as, to look at one
   that hangs before it is ended, and `endAfterWhatItStarted()` ends one that passes on another's output so that it
-  writes all of it.
+  writes all of it, and with it what it started, also where it ends by itself once that other one has ended.
 
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH` of the variables it starts
 with; where they hold none, a program named without a `/` is refused. They are your process's own, unless the call says

@@ -2,16 +2,15 @@ import Foundation
 import ProcessTable
 import Synchronization
 
-/// The process groups, but `pid`'s own, of what `pid` started and what those started, as they run now, and none in which
+/// The process groups, but `pid`'s own, of what `pid` started and what those started, as `rows` were read, and none in which
 /// every process has ended. `swift test` starts the process that holds the tests in a group of its own, so a signal to the
 /// group of `swift test` leaves it running. Where `isChosen` is given, those of the processes it is true of and of all these
 /// started, but no group that holds another process of `pid`'s too.
-func otherGroups(startedBy pid: pid_t, where isChosen: (pid_t) -> Bool = { _ in true }) -> Set<
-  pid_t
-> {
+func otherGroups(
+  startedBy pid: pid_t, among rows: [ProcessRow], where isChosen: (pid_t) -> Bool = { _ in true }
+) -> Set<pid_t> {
   // the group is read in the same look as the parent: by the number alone it could be that of a process since given it
-  let now = processesNow()
-  let children = Dictionary(grouping: now, by: \.parent)
+  let children = Dictionary(grouping: rows, by: \.parent)
   var chosen: Set<pid_t> = []
   var spared: Set<pid_t> = [pid, getpgrp()]
   var next = [(pid: pid, isChosen: false)]
@@ -22,7 +21,7 @@ func otherGroups(startedBy pid: pid_t, where isChosen: (pid_t) -> Bool = { _ in 
       if isChosen { chosen.insert(child.group) } else { spared.insert(child.group) }
     }
   }
-  return groupsNotEnded(chosen.subtracting(spared), among: now).filter { $0 > 1 }
+  return groupsNotEnded(chosen.subtracting(spared), among: rows).filter { $0 > 1 }
 }
 
 /// Those of the groups but the ones in which every process has ended: one that has ended is a process of its group until
@@ -33,13 +32,9 @@ func groupsNotEnded(_ groups: Set<pid_t>, among rows: [ProcessRow]) -> Set<pid_t
   return groups.filter { group in ofRows[group]?.contains { $0.hasEnded == 0 } ?? true }
 }
 
-/// What `pid` started and what those started, as they run now, each with its group, one after what started it. One whose
+/// What `pid` started and what those started, as `rows` were read, each with its group, one after what started it. One whose
 /// parent has ended is no longer found: this is asked before the parent is ended.
-func processes(startedBy pid: pid_t) -> [ProcessRow] {
-  processes(startedBy: pid, among: processesNow())
-}
-
-private func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [ProcessRow] {
+func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [ProcessRow] {
   let children = Dictionary(grouping: rows, by: \.parent)
   var found: [ProcessRow] = []
   var next = children[pid] ?? []
@@ -90,7 +85,7 @@ struct LooksForGroupsEnded {
 /// written to.
 private let rowsOfATable = 1 << 18
 
-private func processesNow() -> [ProcessRow] {
+func processesNow() -> [ProcessRow] {
   let rows = UnsafeMutablePointer<ProcessRow>.allocate(capacity: rowsOfATable)
   defer { unsafe rows.deallocate() }
   let read = unsafe readProcessTable(rows, Int32(rowsOfATable))
