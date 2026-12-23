@@ -13,7 +13,8 @@ import SignalsAtTheStart
 /// `ends-the-cleanups-program-that-ran-as-the-signal-came` is a signal's name, as INT, and so are the third and the
 /// fourth of `twice` and of `twice-as-the-cleanups-program-runs`, the first signal and the second. The fourth of
 /// `one-of-each-kind-runs-as-the-signal-comes` and of `ends-the-cleanups-program-that-ran-as-the-signal-came` is the
-/// call that the place makes, as its `switch` names them. `names-files-in-its-own-folder-for-a-program-in-another`
+/// call that the place makes, as its `switch` names them. The third of `lets-go-of-one-that-leaves-what-nobody-waits-for`
+/// is what the program does first in perl, as setpgrp(0, 0), or empty. `names-files-in-its-own-folder-for-a-program-in-another`
 /// takes no second word, and uses the folder it runs in. Package.swift says why it is a process of its own. Its output and
 /// its errors are files, as each test starts it, so a program that a place leaves running holds no pipe of `swift test`
 /// open.
@@ -401,6 +402,23 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     try work()
   }
 }
+
+#if os(Linux)
+  /// A process whose parent has ended is this one's from then on, which waits for the programs it starts alone. It is made so
+  /// by prctl, which Swift does not take from the C library, as it is of as many arguments as its caller gives.
+  func takeWhatLosesItsParentAsTheFirstProcessOfAContainerDoes() throws {
+    typealias Prctl = @convention(c) (Int32, UInt, UInt, UInt, UInt) -> Int32
+    guard let found = unsafe dlsym(dlopen(nil, RTLD_NOW), "prctl") else {
+      throw Refused("the C library names no prctl")
+    }
+    let prctl = unsafe unsafeBitCast(found, to: Prctl.self)
+    // <linux/prctl.h>, which Swift's Glibc leaves out
+    let setChildSubreaper: Int32 = 36
+    guard prctl(setChildSubreaper, 1, 0, 0, 0) == 0 else {
+      throw Refused("this process cannot be made the parent of what loses its own: \(errno)")
+    }
+  }
+#endif
 
 func work() throws {
   switch place {
@@ -999,6 +1017,55 @@ func work() throws {
       ["sh", "-c", "cat; echo error >&2; echo own > own"], in: "another", input: "input",
       output: .file("output"), errors: .file("errors"))
     print("the program ended with \(try program.wait())")
+  case "ends-one-after-a-child-that-it-does-not-wait-for":
+    let startingOneAndNotWaitingForIt = #"""
+      defined(my $child = fork) or exit 5;
+      if (!$child) { setpgrp(0, 0); open(F, ">$ARGV[0].ready"); close F; exec("sleep", "300") or exit 5 }
+      my $end = time + 300;
+      until (-e "$ARGV[0].may-end") { exit 5 if time > $end; select(undef, undef, undef, 0.05) }
+      """#
+    let program = try Running(
+      ["perl", "-e", startingOneAndNotWaitingForIt, file], output: .ofThisProcess,
+      errors: .ofThisProcess, endingWithin: secondsThatOnlyAFaultTakes)
+    try untilReady()
+    var looks = 0
+    try program.endAfterWhatItStarted { _ in
+      looks += 1
+      // the child was asked to end after the first look, and is the program's still
+      if looks == 2 {
+        do { try letItEnd() } catch { print("the program is not let end: \(error)") }
+      }
+      return true
+    }
+  #if os(Linux)
+    case "lets-go-of-one-that-leaves-what-nobody-waits-for":
+      try takeWhatLosesItsParentAsTheFirstProcessOfAContainerDoes()
+      let child =
+        (words.dropFirst(2).first ?? "")
+        + #"; open(F, ">$ARGV[0].ready"); close F; exec("sleep", "300")"#
+      let program = try Running(
+        ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, file], output: .ofThisProcess,
+        errors: .ofThisProcess, endingWithin: secondsThatOnlyAFaultTakes)
+      try untilReady()
+      _ = consume program
+    case "runs-on-as-its-main-thread-has-ended":
+      _ = signal(SIGTERM, SIG_IGN)
+      Thread {
+        do {
+          try waitForTheFile("/proc/self/stat") {
+            (try? String(contentsOfFile: "/proc/self/stat", encoding: .utf8))?.contains(") Z ")
+              == true
+          }
+          try Data("\(getpid())".utf8).write(to: URL(fileURLWithPath: file), options: .atomic)
+          sleep(300)
+        } catch {
+          print("its main thread has not ended: \(error)")
+        }
+        exit(5)
+      }.start()
+      // not dispatchMain(), which on Linux keeps the main thread asleep
+      pthread_exit(nil)
+  #endif
   default: throw Refused("no such place: \(place)")
   }
   print("the work went on")

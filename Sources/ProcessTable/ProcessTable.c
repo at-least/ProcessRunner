@@ -24,6 +24,7 @@ int readChildEnd(int pid, struct ChildEnd *end) {
 #if defined(__APPLE__)
 
 #include <libproc.h>
+#include <sys/proc.h>
 #include <unistd.h>
 
 // proc_listpids and proc_pidinfo are each one system call (proc_info) and hold no lock.
@@ -42,6 +43,7 @@ int readProcessTable(struct ProcessRow *rows, int room) {
       row.pid = pid;
       row.parent = (int)info.pbi_ppid;
       row.group = (int)info.pbi_pgid;
+      row.hasEnded = info.pbi_status == SZOMB;
       row.started = info.pbi_start_tvsec * 1000000 + info.pbi_start_tvusec;
     }
     rows[i] = row;
@@ -56,6 +58,7 @@ int readProcessTable(struct ProcessRow *rows, int room) {
 #else
 
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <string.h>
 #include <sys/syscall.h>
@@ -76,7 +79,8 @@ static unsigned long long number(const char **at) {
   return value;
 }
 
-// Reads /proc/<pid>/stat: "<pid> (<name>) <state> <parent> <group> ...", the start its 22nd field.
+// Reads /proc/<pid>/stat: "<pid> (<name>) <state> <parent> <group> ...", the number of its threads the 20th field and the
+// start the 22nd. Gives 1, or 0 where the process is gone, or -1 where no file was left to open.
 static int readRow(int proc, const char *pid, struct ProcessRow *row) {
   char path[32], text[1024];
   size_t length = strlen(pid);
@@ -84,7 +88,7 @@ static int readRow(int proc, const char *pid, struct ProcessRow *row) {
   memcpy(path, pid, length);
   memcpy(path + length, "/stat", sizeof "/stat");
   int file = openToRead(proc, path, 0);
-  if (file == -1) return 0;
+  if (file == -1) return errno == EMFILE || errno == ENFILE ? -1 : 0;
   long size = syscall(SYS_read, file, text, sizeof text - 1);
   syscall(SYS_close, file);
   if (size <= 0) return 0;
@@ -97,11 +101,15 @@ static int readRow(int proc, const char *pid, struct ProcessRow *row) {
   if (at == NULL) return 0;
   row->pid = (int)number(&pid);
   int field = 2;
+  int isZombie = 0;
   while (*at != 0) {
     if (*at++ != ' ') continue;
     field++;
+    if (field == 3) isZombie = *at == 'Z';
     if (field == 4) row->parent = (int)number(&at);
     if (field == 5) row->group = (int)number(&at);
+    // the state is that of the main thread, which is Z too where that has ended and others run
+    if (field == 20) row->hasEnded = isZombie && number(&at) <= 1;
     if (field == 22) {
       row->started = number(&at);
       return 1;
@@ -119,12 +127,20 @@ int readProcessTable(struct ProcessRow *rows, int room) {
   while (written < room && (size = syscall(SYS_getdents64, proc, entries, sizeof entries)) > 0) {
     for (long at = 0; at < size && written < room;) {
       const struct dirent64 *entry = (const struct dirent64 *)(entries + at);
-      if (isDigit(entry->d_name[0]) && readRow(proc, entry->d_name, &rows[written])) written++;
+      if (isDigit(entry->d_name[0])) {
+        int isRead = readRow(proc, entry->d_name, &rows[written]);
+        // a process left out would be taken for one that is gone
+        if (isRead == -1) {
+          syscall(SYS_close, proc);
+          return -1;
+        }
+        written += isRead;
+      }
       at += entry->d_reclen;
     }
   }
   syscall(SYS_close, proc);
-  // this process is one at least, so with none written no file of theirs could be opened
+  // this process is one at least, so with none written none could be read
   return written == 0 ? -1 : written;
 }
 

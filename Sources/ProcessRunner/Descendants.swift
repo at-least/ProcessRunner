@@ -2,15 +2,16 @@ import Foundation
 import ProcessTable
 import Synchronization
 
-/// The process groups, but `pid`'s own, of what `pid` started and what those started, as they run now. `swift test`
-/// starts the process that holds the tests in a group of its own, so a signal to the group of `swift test` leaves it
-/// running. Where `isChosen` is given, those of the processes it is true of and of all these started, but no group that
-/// holds another process of `pid`'s too.
+/// The process groups, but `pid`'s own, of what `pid` started and what those started, as they run now, and none in which
+/// every process has ended. `swift test` starts the process that holds the tests in a group of its own, so a signal to the
+/// group of `swift test` leaves it running. Where `isChosen` is given, those of the processes it is true of and of all these
+/// started, but no group that holds another process of `pid`'s too.
 func otherGroups(startedBy pid: pid_t, where isChosen: (pid_t) -> Bool = { _ in true }) -> Set<
   pid_t
 > {
   // the group is read in the same look as the parent: by the number alone it could be that of a process since given it
-  let children = Dictionary(grouping: processesNow(), by: \.parent)
+  let now = processesNow()
+  let children = Dictionary(grouping: now, by: \.parent)
   var chosen: Set<pid_t> = []
   var spared: Set<pid_t> = [pid, getpgrp()]
   var next = [(pid: pid, isChosen: false)]
@@ -21,7 +22,15 @@ func otherGroups(startedBy pid: pid_t, where isChosen: (pid_t) -> Bool = { _ in 
       if isChosen { chosen.insert(child.group) } else { spared.insert(child.group) }
     }
   }
-  return chosen.subtracting(spared).filter { $0 > 1 }
+  return groupsNotEnded(chosen.subtracting(spared), among: now).filter { $0 > 1 }
+}
+
+/// Those of the groups but the ones in which every process has ended: one that has ended is a process of its group until
+/// its parent waits for it, which some never do. A group that `rows` holds no process of stays, as the system names it
+/// otherwise: macOS gives another user's processes to no table.
+func groupsNotEnded(_ groups: Set<pid_t>, among rows: [ProcessRow]) -> Set<pid_t> {
+  let ofRows = Dictionary(grouping: rows, by: \.group)
+  return groups.filter { group in ofRows[group]?.contains { $0.hasEnded == 0 } ?? true }
 }
 
 /// What `pid` started and what those started, as they run now, each with its group, one after what started it. One whose
@@ -45,7 +54,8 @@ private func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [Proce
 /// then a signal may have ended `pid`, or one between, at once.
 func otherGroupsLeft(by pid: pid_t, from before: [ProcessRow]) -> Set<pid_t> {
   if before.isEmpty { return [] }
-  return groupsLeft(by: pid, from: before, to: processesNow())
+  let now = processesNow()
+  return groupsNotEnded(groupsLeft(by: pid, from: before, to: now), among: now)
     .subtracting([pid, getpgrp()]).filter { $0 > 1 }
 }
 
@@ -57,6 +67,23 @@ func groupsLeft(by pid: pid_t, from before: [ProcessRow], to now: [ProcessRow]) 
   }
   let all = stillThere + stillThere.flatMap { processes(startedBy: $0.pid, among: now) }
   return Set(all.map(\.group))
+}
+
+/// Asks again and again which of some groups have ended, where `kill(-group, 0)` says that each is there. It says so on Linux
+/// too of a group in which every process has ended and one is not waited for, and by this of none. The table is dear to read
+/// beside a `kill`, so it is read once in a while, and not at all where a group is gone before the first time, as most are.
+struct LooksForGroupsEnded {
+  private static let betweenTwo = Duration.milliseconds(100)
+  private var next = ContinuousClock.now + betweenTwo
+
+  /// The groups but those found to have ended: all of them between two looks, and where the table cannot be read, as `kill`
+  /// said it.
+  mutating func groupsLeft(of groups: Set<pid_t>) -> Set<pid_t> {
+    if groups.isEmpty || ContinuousClock.now < next { return groups }
+    let now = processesNow()
+    next = ContinuousClock.now + Self.betweenTwo
+    return groupsNotEnded(groups, among: now)
+  }
 }
 
 /// More processes than a machine runs, as one past them is not found: the memory is the system's to give as it is

@@ -477,14 +477,20 @@ private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) 
   var limit = ContinuousClock.now + .seconds(seconds)
   var killed = false
   var stillRuns = false
+  var looks: LooksForGroupsEnded?
   while true {
     if !reaped {
       var raw: Int32 = 0
       let waited = unsafe waitpid(pid, &raw, WNOHANG)
       reaped = waited == pid || (waited == -1 && errno == ECHILD)
     }
-    // a process of the group not yet waited for still counts, so the program is waited for first
-    if reaped, kill(-pid, 0) == -1, errno == ESRCH { break }
+    // the program is a process of the group too until it is waited for
+    if reaped {
+      if kill(-pid, 0) == -1, errno == ESRCH { break }
+      // the first is made some time after the program's end, when most groups are gone
+      if looks == nil { looks = LooksForGroupsEnded() }
+      if looks?.groupsLeft(of: [pid]).isEmpty == true { break }
+    }
     if ContinuousClock.now > limit {
       if killed {
         stillRuns = true
@@ -508,13 +514,14 @@ private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) 
 /// `endAfterWhatItStarted`: one that handles signals as this library does ends what it started itself, and a second
 /// signal would cut its cleanup short.
 private func end(_ groups: Set<pid_t>, within seconds: Int) {
+  var looks = LooksForGroupsEnded()
   for signal in [SIGTERM, SIGKILL] {
     var left = groups.filter { kill(-$0, 0) == 0 }
     for group in left { kill(-group, signal) }
     let limit = ContinuousClock.now + .seconds(seconds)
     while !left.isEmpty, ContinuousClock.now < limit {
       usleep(2_000)
-      left = left.filter { kill(-$0, 0) == 0 }
+      left = looks.groupsLeft(of: left.filter { kill(-$0, 0) == 0 })
     }
     if left.isEmpty { return }
   }

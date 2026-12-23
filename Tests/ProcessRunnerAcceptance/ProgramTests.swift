@@ -1276,6 +1276,58 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
   #expect(try hasEndedOnceThere(pid))
 }
 
+/// The one it started has ended, and is a process of the program's until that waits for it. The place gives them more
+/// seconds to end than it has itself, so that it is stopped where the library waits for one that has ended. It lets the
+/// program end by itself at the second look.
+@Test func aChildThatHasEndedAndThatItsProgramDoesNotWaitForIsNotWaitedFor() throws {
+  try inFolder { folder in
+    let (end, text) = try attempt(
+      [
+        try besideTheTests("signalled-program"),
+        "ends-one-after-a-child-that-it-does-not-wait-for", "\(folder)/file",
+      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+    #expect(end == .exited(0), "\(text)")
+    #expect(text == "the work went on\ncleaned up")
+  }
+}
+
+#if os(Linux)
+  /// As in a container whose first process waits for no child: what the program left is that one's once the program has
+  /// ended, and stays a process of its group as it has ended too. In the program's own group and in another. The place has
+  /// fewer seconds than it gives the program, as above.
+  @Test(arguments: ["", "setpgrp(0, 0)"])
+  func whatAProgramLeftAndNobodyWaitsForIsNotWaitedForOnceItHasEnded(group: String) throws {
+    try inFolder { folder in
+      let (end, text) = try attempt(
+        [
+          try besideTheTests("signalled-program"),
+          "lets-go-of-one-that-leaves-what-nobody-waits-for", "\(folder)/file", group,
+        ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      #expect(end == .exited(0), "\(text)")
+      #expect(text == "the work went on\ncleaned up")
+    }
+  }
+
+  /// The system says of it what it says of one that has ended and is not waited for, but that it has more threads. It
+  /// ignores what asks it to end, so that it has to be killed.
+  @Test(arguments: ["", "setpgrp(0, 0);"])
+  func aProcessWhoseMainThreadAloneHasEndedIsEndedAsAnyThatRuns(group: String) throws {
+    try inFolder { folder in
+      let pidFile = "\(folder)/pid"
+      let running = try Running(
+        [
+          "sh", "-c", #"perl -e "$1" "$2" runs-on-as-its-main-thread-has-ended "$3" & wait"#, "sh",
+          group + "exec(@ARGV)", try besideTheTests("signalled-program"), pidFile,
+        ], output: nowhere, errors: nowhere, endingWithin: 1)
+      try waitForFile(pidFile)
+      let process = try processNamed(in: pidFile)
+      try #require(try isRunning(process))
+      _ = consume running
+      #expect(try hasEndedOrIsKilled(process))
+    }
+  }
+#endif
+
 /// By a count, as no comparison of time tells the 1 second of its start from the library's own 10 on a machine that is held.
 /// The program starts the next process 0.05 seconds after the last has ended. The library ends the first, and only then
 /// begins to count the 1 second. In that time it ends 21 more at the most (at 0, 0.05 and so on to 1.0), and then one more,

@@ -32,18 +32,18 @@ import Testing
 /// has ended since may be a stranger's.
 @Test func whatAnEndedProgramHadStartedIsKnownByItsNumberAndItsStart() {
   let before = [
-    ProcessRow(pid: 10, parent: 1, group: 10, started: 1),
-    ProcessRow(pid: 11, parent: 10, group: 10, started: 2),
-    ProcessRow(pid: 12, parent: 11, group: 12, started: 3),
-    ProcessRow(pid: 13, parent: 10, group: 13, started: 4),
-    ProcessRow(pid: 14, parent: 1, group: 14, started: 5),
+    ProcessRow(pid: 10, parent: 1, group: 10, hasEnded: 0, started: 1),
+    ProcessRow(pid: 11, parent: 10, group: 10, hasEnded: 0, started: 2),
+    ProcessRow(pid: 12, parent: 11, group: 12, hasEnded: 0, started: 3),
+    ProcessRow(pid: 13, parent: 10, group: 13, hasEnded: 0, started: 4),
+    ProcessRow(pid: 14, parent: 1, group: 14, hasEnded: 0, started: 5),
   ]
   let now = [
-    ProcessRow(pid: 12, parent: 1, group: 12, started: 3),
+    ProcessRow(pid: 12, parent: 1, group: 12, hasEnded: 0, started: 3),
     // it leads a group of its own, begun after the signal
-    ProcessRow(pid: 15, parent: 12, group: 15, started: 6),
-    ProcessRow(pid: 13, parent: 2, group: 13, started: 7),
-    ProcessRow(pid: 14, parent: 1, group: 14, started: 5),
+    ProcessRow(pid: 15, parent: 12, group: 15, hasEnded: 0, started: 6),
+    ProcessRow(pid: 13, parent: 2, group: 13, hasEnded: 0, started: 7),
+    ProcessRow(pid: 14, parent: 1, group: 14, hasEnded: 0, started: 5),
   ]
   #expect(groupsLeft(by: 10, from: before, to: now) == [12, 15])
 }
