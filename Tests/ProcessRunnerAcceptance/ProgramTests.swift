@@ -614,6 +614,11 @@ func aProgramStartedWithNoPathIsLookedForInTheSystemsFolders(environment: Progra
       errors: .ofThisProcess)
   }
   #expect(refused?.notOnThePath?.path == "/usr/bin:/bin")
+  #expect(
+    refused?.description
+      == "cannot start no-such-program-of-the-tests: no PATH is given, and neither /usr/bin nor /bin holds "
+      + "no-such-program-of-the-tests: give the program a PATH, as in environment: "
+      + ".only([\"PATH\": \"/usr/local/bin:/usr/bin:/bin\"]), or name it by its path from the root")
 }
 
 @Test func aProgramIsNotGivenTheVariablesLeftOut() throws {

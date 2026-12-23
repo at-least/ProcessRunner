@@ -545,12 +545,19 @@ private func found(_ program: String, on path: String?, startingIn folder: Strin
       "\(files[0]), \(program) read in the folder it starts in, is no file that runs: give its path from that "
         + "folder, or from the root")
   }
+  if path == nil {
+    throw Refused(
+      "no PATH is given, and neither /usr/bin nor /bin holds \(program): give the program a PATH, as in "
+        + "environment: .only([\"PATH\": \"/usr/local/bin:/usr/bin:/bin\"]), or name it by its path from the root",
+      notOnThePath: Refused.NotOnThePath(program: program, path: folders))
+  }
   throw Refused(
     "no folder of the PATH holds \(program) (\(folders)): install it, or add its folder to the PATH",
     notOnThePath: Refused.NotOnThePath(program: program, path: folders))
 }
 
-/// The file a program of that name is started from, as `Running` finds it on `path`, else on this process's PATH.
+/// The file `Running` starts for a program of that name where `path` is the PATH the program is given; with no `path`,
+/// where the program is given this process's own variables.
 public func programOnPath(_ program: String, path: String? = nil) throws -> String {
   try found(program, on: path ?? environmentOfThisProcess["PATH"], startingIn: nil)
 }

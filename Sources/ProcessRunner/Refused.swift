@@ -8,7 +8,7 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
 
   public struct NotOnThePath: Equatable, Sendable {
     public let program: String
-    /// The PATH it was looked for on.
+    /// The PATH it was looked for on, or the system's folders it was looked for in where no PATH was given.
     public let path: String
   }
 
