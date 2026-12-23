@@ -16,7 +16,8 @@ import SignalsAtTheStart
 /// `one-of-each-kind-runs-as-the-signal-comes` and of `ends-the-cleanups-program-that-ran-as-the-signal-came` is the
 /// call that the place makes, as its `switch` names them. The third of
 /// `lets-go-of-one-that-leaves-what-nobody-waits-for` is what the program does first in perl, as setpgrp(0, 0), or
-/// empty. That of `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
+/// empty. That of `ends-one-with-no-file-left-to-open` is the call that the place makes, as its `switch` names it. That of
+/// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
@@ -220,9 +221,9 @@ let writingToBothOutputs = [
 #endif
 
 /// Holds until the program has written the file, and refuses after `secondsThatOnlyAFaultTakes`.
-func waitForTheFile(_ path: String, _ isWritten: () -> Bool) throws {
+func waitForTheFile(_ path: String, _ isWritten: () throws -> Bool) throws {
   let limit = ContinuousClock.now + .seconds(secondsThatOnlyAFaultTakes)
-  while !isWritten() {
+  while try !isWritten() {
     if ContinuousClock.now > limit {
       throw Refused(
         "\(path) is not written after \(secondsThatOnlyAFaultTakes) seconds: look at the program of \(place)"
@@ -376,7 +377,7 @@ func signalDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, outp
 /// Waits for a program whose start the signal came during, and says which signal ended it before the library's wait asks
 /// it to end, where nothing had: so it says what its start sent it.
 func sayWhatEndedThenWait(for program: consuming Running) throws {
-  let pid = program.processes()[0]
+  let pid = program.pid
   var end = unsafe siginfo_t()
   // it is read and left, so that the library's wait takes the child and gives up a program that its start asked
   guard unsafe waitid(P_PID, id_t(pid), &end, WEXITED | WNOWAIT) == 0 else {
@@ -449,6 +450,23 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     guard prctl(setChildSubreaper, 1, 0, 0, 0) == 0 else {
       throw Refused("this process cannot be made the parent of what loses its own: \(errno)")
     }
+  }
+#endif
+
+#if os(Linux)
+  /// It writes its own number and that of the one it starts, which leads a group of its own, to the file. Its words are
+  /// said as a refusal says them.
+  func startOneThatStartsAnotherGroup() throws -> Running {
+    let child =
+      #"setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F getppid(), " $$"; close F; "#
+      + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
+    let words = ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, file]
+    let program = try Running(
+      words, output: .ofThisProcess, errors: .ofThisProcess,
+      endingWithin: secondsThatOnlyAFaultTakes)
+    try untilItsFileHoldsText()
+    print("its words are \(Running.firstWords(of: words))")
+    return program
   }
 #endif
 
@@ -557,7 +575,7 @@ func work() throws {
       ["sh", "-c", script, "sh", file], output: .file("/dev/null"), errors: .file("/dev/null"),
       endingWithin: secondsThatOnlyAFaultTakes)
     try untilReady()
-    let pid = id_t(program.processes()[0])
+    let pid = id_t(program.pid)
     try raiseSIGINT()
     // the wait begins once the program has ended, which is not waited for yet
     var end = unsafe siginfo_t()
@@ -573,7 +591,7 @@ func work() throws {
     _ = try program.wait()
   case "waited-for-elsewhere", "waited-for-elsewhere-and-ended-after-what-it-started":
     let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
-    let pid = program.processes()[0]
+    let pid = program.pid
     try raiseSIGINT()
     // as a process that waits for every child of its own does
     guard waitpid(pid, nil, 0) == pid else {
@@ -625,6 +643,10 @@ func work() throws {
     let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
     try withNoFileLeftToOpen { try raiseSIGINT() }
     _ = try program.wait()
+  case "killed-alone-after-a-signal-with-no-file-left-to-open":
+    let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    try withNoFileLeftToOpen { try raiseSIGINT() }
+    try program.killAlone()
   case "let-go-after-the-signal":
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,
@@ -654,7 +676,7 @@ func work() throws {
     } catch {
       print("asked how it ended: \(error)")
     }
-    let pid = program.processes()[0]
+    let pid = program.pid
     print("it runs after that: \(try isRunning(pid))")
     _ = consume program
     // one that never ends has the test stop this place
@@ -674,7 +696,7 @@ func work() throws {
   case "ended-after-what-it-started-during-another-start":
     let program = try Running(
       ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 1)
-    let pid = program.processes()[0]
+    let pid = program.pid
     let (otherEnded, programEnded) = try holdAnotherStartUntilTheProgramHasEnded()
     Thread {
       // it returns once the program has ended, also where the library has waited for that one by then, and leaves it
@@ -882,7 +904,7 @@ func work() throws {
     letItEndOnceItsFileHoldsText()
     switch call {
     case "let-go": _ = consume program
-    case "killAlone": program.killAlone()
+    case "killAlone": try program.killAlone()
     case "askToEnd":
       program.askToEnd()
       print(
@@ -1110,13 +1132,7 @@ func work() throws {
     }
   #if os(Linux)
     case "ends-one-after-what-it-started-with-no-file-left-to-open":
-      let child =
-        #"setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F getppid(), " $$"; close F; "#
-        + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
-      let program = try Running(
-        ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, file], output: .ofThisProcess,
-        errors: .ofThisProcess, endingWithin: secondsThatOnlyAFaultTakes)
-      try untilItsFileHoldsText()
+      let program = try startOneThatStartsAnotherGroup()
       switch words.dropFirst(2).first ?? "" {
       case "from-the-first-look": break
       case "after-a-signal": try raiseSIGINT()
@@ -1127,6 +1143,37 @@ func work() throws {
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       try program.endAfterWhatItStarted()
+    case "ends-one-with-no-file-left-to-open":
+      let sleeping = ["sleep", "300"]
+      let nowhere = OutputDestination.file("/dev/null")
+      do {
+        switch words.dropFirst(2).first ?? "" {
+        case "killAlone":
+          let program = try startOneThatStartsAnotherGroup()
+          let letFilesBeOpened = leaveNoFileToOpen()
+          defer { letFilesBeOpened() }
+          try program.killAlone()
+        case "wait":
+          let program = try startOneThatStartsAnotherGroup()
+          let letFilesBeOpened = leaveNoFileToOpen()
+          defer { letFilesBeOpened() }
+          print("it gave \(try program.wait(stoppingAfter: 1))")
+        case "run":
+          try withNoFileLeftToOpen {
+            try run(sleeping, output: nowhere, errors: nowhere, stoppingAfter: 1)
+          }
+        case "attempt":
+          try withNoFileLeftToOpen { print("it gave \(try attempt(sleeping, stoppingAfter: 1))") }
+        case "answer":
+          try withNoFileLeftToOpen { print("it gave \(try answer(sleeping, stoppingAfter: 1))") }
+        case let other:
+          throw Refused(
+            "the third word of \(place) is \(other): give killAlone, wait, run, attempt or answer")
+        }
+      } catch let refused as Refused {
+        print("its end is given as its stop: \(refused.end == .stopped(after: 1))")
+        throw refused
+      }
     case "attempts-two-at-once-with-no-file-left-to-open":
       let script =
         #"touch "$1.$2"; i=0; while [ ! -e "$1.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done; "#
@@ -1171,11 +1218,15 @@ func work() throws {
         ["sh", "-c", "sleep 300 & wait"], output: .ofThisProcess, errors: .ofThisProcess,
         endingWithin: secondsThatOnlyAFaultTakes)
       // so that its number alone says that the processes could not be read
-      try waitForTheFile("the table") { program.processes().count == 2 }
-      let pid = program.processes()[0]
+      try waitForTheFile("the table") { try program.processes().count == 2 }
+      print("its number is \(program.pid)")
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
-      print("it gives its own number alone: \(program.processes() == [pid])")
+      do {
+        print("it runs as \(try program.processes())")
+      } catch {
+        print("asked what it runs as: \(error)")
+      }
       program.askToEnd()
       print("it ended with \(try program.wait(stoppingAfter: secondsThatOnlyAFaultTakes))")
     case "ends-one-after-what-it-started-until-no-file-is-left-to-open":
@@ -1186,7 +1237,7 @@ func work() throws {
           "sh", file,
         ], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: secondsThatOnlyAFaultTakes)
       try untilReady()
-      try waitForTheFile("the table") { program.processes().count == 2 }
+      try waitForTheFile("the table") { try program.processes().count == 2 }
       var letFilesBeOpened: (() -> Void)?
       defer { letFilesBeOpened?() }
       try program.endAfterWhatItStarted { _ in

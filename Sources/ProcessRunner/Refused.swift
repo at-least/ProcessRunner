@@ -32,7 +32,7 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
 public enum End: Equatable, Sendable, CustomStringConvertible {
   case exited(Int32)
   case signaled(Int32)
-  /// Run past its bound, and ended with every process it started.
+  /// Run past its bound, and ended with every process it started, as far as the words on `Running` say.
   case stopped(after: Int)
 
   public var description: String {
@@ -50,3 +50,7 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
     if case .stopped = self { "\(self) (stoppingAfter:)" } else { "\(self)" }
   }
 }
+
+/// What to do where no file is left to open: the beginning of a sentence, which says after it before what.
+let closingFilesOrRaisingTheLimit =
+  "Close files that this process holds open, or raise its limit of open files (ulimit -n)"

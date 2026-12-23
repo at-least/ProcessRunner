@@ -34,10 +34,13 @@ public enum OutputDestination: Equatable, Sendable {
 /// was killed, some four times; and beside them as long as a start under way on another thread takes, which this waits
 /// for before it asks those other groups. On Linux, with no file left for this process to open, the processes cannot be
 /// read: what the program started in groups of their own is not known then and runs on, and neither this nor
-/// `askToEnd()` nor `killAlone()` says so, but `endAfterWhatItStarted()` throws, and what a wait throws for a signal
-/// says it. Of one that ended by itself before it is let go of, `howItEnded()` says what is ended.
+/// `askToEnd()` says so. Each other call that looks for it throws then, and what a wait throws for a signal says it. Of
+/// one that ended by itself before it is let go of, `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {
-  private let pid: pid_t
+  /// The program's number. It names the program for as long as this value is held, also once the program has ended, as the
+  /// number is given back only when the program is waited for or let go of; but not where this process waited for it by
+  /// another way than this library: it may be another process's then.
+  public let pid: Int32
   /// Such a one is not asked to end for the first signal, whenever that comes, and the signal ends no wait for it.
   private let isOfTheCleanup: Bool
   /// The seconds its group has to end by itself once it is let go of, asked to end then or by `askToEnd()` before.
@@ -58,19 +61,19 @@ public struct Running: ~Copyable, Sendable {
 
   deinit { _ = endItAndWhatItStarted() }
 
-  /// Gives its words, as `endGroup` does, and why the processes could not be read for it, where they could not: what it
-  /// started in groups of their own may run on then. The end of one let go of cannot say that, and the words on this type
-  /// do.
-  private borrowing func endItAndWhatItStarted() -> (words: String?, notRead: ProcessesNotRead?) {
+  /// Gives its words, or its number where they are not known, and why the processes could not be read for it, where they
+  /// could not: what it started in groups of their own may run on then. The end of one let go of cannot say that, and the
+  /// words on this type do.
+  private borrowing func endItAndWhatItStarted() -> (words: String, notRead: ProcessesNotRead?) {
     let others = otherGroupsItStarted()
     signalOnce(SIGTERM, to: pid)
     let words = endGroup(of: pid, within: grace, isOfTheCleanup: isOfTheCleanup)
     end(others.found, within: grace)
-    return (words, others.notRead)
+    return (words ?? "the program \(pid)", others.notRead)
   }
 
   /// Lets go of it, and gives what `endItAndWhatItStarted()` does.
-  private consuming func letGo() -> (words: String?, notRead: ProcessesNotRead?) {
+  private consuming func letGo() -> (words: String, notRead: ProcessesNotRead?) {
     let ended = endItAndWhatItStarted()
     discard self
     return ended
@@ -78,10 +81,9 @@ public struct Running: ~Copyable, Sendable {
 
   /// Lets go of it as `letGo()` does, and throws, for a program of the work's, where a signal came by then, which it was
   /// ended for as well. `notRead` is why a look before this could not be made, if one could not.
-  @discardableResult
   private consuming func letGoThrowingForASignal(
     notRead: ProcessesNotRead? = nil
-  ) throws -> (words: String?, notRead: ProcessesNotRead?) {
+  ) throws -> (words: String, notRead: ProcessesNotRead?) {
     let isOfTheCleanup = self.isOfTheCleanup
     var ended = letGo()
     ended.notRead = notRead ?? ended.notRead
@@ -289,13 +291,22 @@ public struct Running: ~Copyable, Sendable {
   /// before that look, unless both it and that parent ran as `askToEnd()` asked the program, and one started after the
   /// look whose parent has ended by the time the program is let go of. It throws also where the program had ended by
   /// itself before the wait saw the signal, and its end is then not given.
+  ///
+  /// Where the processes cannot be read as the program is past `seconds`, as on Linux with no file left for this process to
+  /// open, it is ended all the same, and this throws a `Refused` whose `end` is `.stopped`, which says what may still run.
   public consuming func wait(stoppingAfter seconds: Int = programBound) throws -> End {
     let waited = try wait(upTo: Double(seconds))
     switch consume waited {
     case .ended(let end): return end
     case .running(let still):
-      try still.letGoThrowingForASignal()
-      return .stopped(after: seconds)
+      let ended = try still.letGoThrowingForASignal()
+      let end = End.stopped(after: seconds)
+      if let notRead = ended.notRead {
+        throw notRead.refusal(
+          "\(ended.words) ended with \(end.saidToTheCaller). What it had started in groups of its own may still run",
+          beforeTheNext: "wait past its time", end: end)
+      }
+      return end
     }
   }
 
@@ -407,10 +418,17 @@ public struct Running: ~Copyable, Sendable {
 
   /// The numbers of the processes the program runs as now: its own first, then each one it started and those started,
   /// but one whose parent has ended. For a look at a program that hangs, as its stacks, before it is let go of: a number
-  /// is another process's soon after its own has ended, so it is used at once and not kept. Where the processes cannot be
-  /// read, as on Linux with no file left for this process to open, it gives the program's own number alone.
-  public borrowing func processes() -> [Int32] {
-    guard let now = try? processesNow() else { return [pid] }
+  /// is another process's soon after its own has ended, so it is used at once and not kept. The program's own alone is `pid`.
+  /// Throws where the processes cannot be read, as on Linux with no file left for this process to open.
+  public borrowing func processes() throws -> [Int32] {
+    let now: [ProcessRow]
+    do throws(ProcessesNotRead) {
+      now = try processesNow()
+    } catch {
+      // by its number: its words are held by another thread's start for as long as that takes
+      throw error.refusal(
+        "what the program \(pid) had started cannot be named", beforeTheNext: "call of processes()")
+    }
     return [pid] + ProcessRunner.processes(startedBy: pid, among: now).map(\.pid)
   }
 
@@ -513,31 +531,34 @@ public struct Running: ~Copyable, Sendable {
     // its words are given by its end, as they are held by another thread's start for as long as that takes
     let ended = try letGoThrowingForASignal(notRead: notRead)
     if let notRead = ended.notRead {
-      let mend =
-        notRead.isAsNoFileIsLeftToOpen
-        ? "Close files that this process holds open, or raise its limit of open files (ulimit -n), before the next call of "
-          + "endAfterWhatItStarted()"
-        : "Look for why the system refuses them to this process: on Linux they are read in /proc"
-      throw Refused(
-        "\(ended.words ?? "the program \(pid)") \(hasEndedByItself ? "had ended by itself" : "was ended"), but what it had "
-          + "started in groups of its own may still run, \(notRead.whyItMayRun()). "
-          + "\(hasEndedByItself ? "" : "What the program held unwritten may be lost. ")\(mend)")
+      throw notRead.refusal(
+        "\(ended.words) \(hasEndedByItself ? "had ended by itself" : "was ended"), but what it had started in groups of "
+          + "its own may still run",
+        andAlso: hasEndedByItself ? "" : "What the program held unwritten may be lost. ",
+        beforeTheNext: "call of endAfterWhatItStarted()")
     }
   }
 
   /// Kills the program at once, and gives the rest of its group the seconds it has to end by itself before that is
   /// killed too: a filter it writes to meets the end of its input and writes what it holds. A process it started in a
-  /// group of its own is asked to end then.
-  public consuming func killAlone() {
+  /// group of its own is asked to end then. It does not throw for a signal, but where the processes cannot be read, as on
+  /// Linux with no file left for this process to open: the program and its group are ended by then, and what it started in
+  /// groups of their own may still run.
+  public consuming func killAlone() throws {
     let pid = self.pid
     let grace = self.grace
     let isOfTheCleanup = self.isOfTheCleanup
-    // where they cannot be read, what is not found runs on, as the words on this type say
-    let others = otherGroupsItStarted().found
+    let others = otherGroupsItStarted()
     discard self
     kill(pid, SIGKILL)
-    endGroup(of: pid, within: grace, isOfTheCleanup: isOfTheCleanup)
-    end(others, within: grace)
+    let words = endGroup(of: pid, within: grace, isOfTheCleanup: isOfTheCleanup)
+    end(others.found, within: grace)
+    if let notRead = others.notRead {
+      // it may have ended by itself before
+      throw notRead.refusal(
+        "\(words ?? "the program \(pid)") has ended, but what it had started in groups of its own may still run",
+        beforeTheNext: "call of killAlone()")
+    }
   }
 
   /// With why the processes could not be read, now or as a signal came, where they could not: others may run then.
@@ -587,7 +608,6 @@ public struct Running: ~Copyable, Sendable {
 /// So that the cleanup after a signal finds no process still writing in what it removes. The report is told of a
 /// program of the work's alone, as the first signal does not end one of the cleanup's. Gives the program's words, as
 /// `forget` does.
-@discardableResult
 private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) -> String? {
   var reaped = false
   var limit = ContinuousClock.now + .seconds(seconds)

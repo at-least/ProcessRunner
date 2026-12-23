@@ -51,9 +51,15 @@ that takes longer: give it its seconds at its start, by `Running`'s `endingWithi
   to end, or gives it back when it still runs after a time. `howItEnded()` gives its end, or nil while it runs, and
   waits for nothing, for a caller that looks at several programs. `waitWithNoBound()` gives its end however long it
   runs: for a server of the work's that is to run until a signal ends your process, and for a program whose words your
-  own caller gave, where a bound is that caller's to set. `processes()` names the processes it runs as, to look at one
-  that hangs before it is ended, and `endAfterWhatItStarted()` ends one that passes on another's output so that it
-  writes all of it, and with it what it started, also where it ends by itself once that other one has ended.
+  own caller gave, where a bound is that caller's to set. `pid` is its number, and `processes()` gives those of all the
+  processes it runs as, to look at one that hangs before it is ended. `endAfterWhatItStarted()` ends one that passes on
+  another's output so that it writes all of it, and with it what it started, also where it ends by itself once that other
+  one has ended.
+
+On Linux, with no file left for your process to open, the system's processes cannot be read, so what a program started in
+groups of its own is not found and runs on. Each call that looks for it throws then, once it has ended what it is to end,
+and says what may still run: `processes()`, `killAlone()`, `endAfterWhatItStarted()` and each wait past its bound, that of
+`run`, `answer` and `attempt` too. Letting go of a program and `askToEnd()` cannot throw, and do not say it.
 
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH` of the variables it starts
 with; where they hold none, a program named without a `/` is refused. They are your process's own, unless the call says

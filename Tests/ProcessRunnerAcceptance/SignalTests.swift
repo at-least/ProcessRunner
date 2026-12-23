@@ -296,6 +296,17 @@ func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(p
           + "pid,ppid,pgid,args"), "\(lines)")
   }
 
+  /// Nothing that this process could mend was wrong at its call.
+  @Test func aProgramKilledAloneAfterASignalSaysNoMendForWhatCouldNotBeReadAsThatCame() throws {
+    let (_, lines, _) = try signalled(in: "killed-alone-after-a-signal-with-no-file-left-to-open")
+    #expect(
+      lines.suffix(2) == [
+        "refused: sleep 300 has ended, but what it had started in groups of its own may still run, as the system's "
+          + "processes could not be read as the signal came (no file was left to open): look for it with ps -eo "
+          + "pid,ppid,pgid,args", "cleaned up",
+      ], "\(lines)")
+  }
+
   /// The processes that run are files there, and what a program started is then not known.
   @Test func aSignalThatComesWithNoFileLeftToOpenSaysThatWhatTheProgramsStartedMayRunOn() throws {
     let (end, lines, _) = try signalled(in: "no-file-left-to-open")

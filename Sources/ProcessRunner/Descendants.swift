@@ -104,15 +104,28 @@ private let rowsOfATable = 1 << 18
 struct ProcessesNotRead: Error {
   /// The system's number of it.
   let error: Int32
-
-  var isAsNoFileIsLeftToOpen: Bool { error == EMFILE }
+  /// As the first signal came, by its handler, and not at a call of this process.
+  var isAtTheSignal = false
 
   /// Why what a program had started in groups of its own may still run, and how it is looked for.
-  func whyItMayRun(_ when: String = "") -> String {
+  func whyItMayRun() -> String {
     let cause =
-      isAsNoFileIsLeftToOpen ? "no file was left to open" : unsafe String(cString: strerror(error))
+      error == EMFILE ? "no file was left to open" : unsafe String(cString: strerror(error))
     return
-      "as the system's processes could not be read\(when) (\(cause)): look for it with ps -eo pid,ppid,pgid,args"
+      "as the system's processes could not be read\(isAtTheSignal ? " as the signal came" : "") (\(cause)): look for it with ps -eo pid,ppid,pgid,args"
+  }
+
+  /// `said` is what was done and what was not, which this gives the reason of. No mend where that is of the signal, as
+  /// `Refused` says.
+  func refusal(
+    _ said: String, andAlso: String = "", beforeTheNext call: String, end: End? = nil
+  ) -> Refused {
+    let mend =
+      error == EMFILE
+      ? "\(closingFilesOrRaisingTheLimit), before the next \(call)"
+      : "Look for why the system refuses them to this process: on Linux they are read in /proc"
+    let rest = isAtTheSignal ? "" : ". \(andAlso)\(mend)"
+    return Refused("\(said), \(whyItMayRun())\(rest)", end: end)
   }
 }
 
@@ -134,7 +147,7 @@ private let countAtTheSignal = Atomic<Int>(0)
 /// Then what the programs had started is known no more where they ended at once as they were asked to.
 func whyTheProcessesWereNotReadAtTheSignal() -> ProcessesNotRead? {
   let count = countAtTheSignal.load(ordering: .sequentiallyConsistent)
-  return count < 0 ? ProcessesNotRead(error: Int32(-count)) : nil
+  return count < 0 ? ProcessesNotRead(error: Int32(-count), isAtTheSignal: true) : nil
 }
 
 func makeRoomForTheProcessesAtTheSignal() {

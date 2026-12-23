@@ -976,7 +976,7 @@ func howAProgramEndedIsAskedAgainAndAgainAndLeftToTheWait(script: String, wanted
 /// Neither gives a made-up end, nor nil as of a program that runs.
 @Test func theEndOfAProgramThatThisProcessWaitedForByAnotherWayIsRefused() throws {
   let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
-  let pid = program.processes()[0]
+  let pid = program.pid
   try #require(waitpid(pid, nil, 0) == pid)
   var refusals: [String] = []
   do {
@@ -1192,9 +1192,10 @@ func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesO
     let started = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
       .compactMap { Int32($0) }
     try #require(started.count == 3)
-    let found = running.processes()
+    let found = try running.processes()
     #expect(found == started, "\(found)")
-    #expect(other.processes().count == 1)
+    #expect(found.first == running.pid)
+    #expect(try other.processes() == [other.pid])
   }
 }
 
@@ -1271,7 +1272,7 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
   let began = ContinuousClock.now
   let running = try Running(
     ["sleep", "300"], output: nowhere, errors: nowhere, endingWithin: 1)
-  let pid = try #require(running.processes().first)
+  let pid = running.pid
   try running.endAfterWhatItStarted()
   // one that is waited for until it ends by itself takes longer
   #expect(ContinuousClock.now - began < .seconds(secondsThatOnlyAFaultTakes))
@@ -1341,7 +1342,7 @@ private let runningInAGroupOfItsOwn =
       ["perl", "-e", script, runningInAGroupOfItsOwn, file], output: nowhere, errors: nowhere,
       endingWithin: secondsThatOnlyAFaultTakes)
     try waitForFile(file)
-    let found = running.processes()
+    let found = try running.processes()
     try #require(found.count == 3, "\(found)")
     var asked: [Int32] = []
     var isBetweenEnded = Result<Bool, any Error>.success(false)
@@ -1440,17 +1441,84 @@ private let runningInAGroupOfItsOwn =
         + "before the next call of endAfterWhatItStarted()\ncleaned up")
   }
 
-  /// A program is asked by its number, and named by it, with no look at the others.
+  /// What a refusal says of the look that could not be made, and what mends it.
+  private func notLookedFor(beforeTheNext call: String) -> String {
+    ", as the system's processes could not be read (no file was left to open): look for it with ps -eo "
+      + "pid,ppid,pgid,args. Close files that this process holds open, or raise its limit of open files (ulimit -n), "
+      + "before the next \(call)"
+  }
+
+  /// A program is asked by its number, and named by it, with no look at the others. Those it runs as cannot be told.
   @Test func aProgramIsNamedAndAskedToEndWhereTheProcessesCannotBeRead() throws {
     let (end, text) = try attempt(
       [try besideTheTests("signalled-program"), "asks-one-to-end-with-no-file-left-to-open"],
       stoppingAfter: 2 * secondsThatOnlyAFaultTakes)
     #expect(end == .exited(0))
+    let pid = try #require(text.firstMatch(of: /^its number is ([0-9]+)\n/)?.output.1)
     #expect(
       text
-        == "it gives its own number alone: true\nit ended with signal 15\nthe work went on\ncleaned up"
-    )
+        == "its number is \(pid)\nasked what it runs as: what the program \(pid) had started cannot be named"
+        + notLookedFor(beforeTheNext: "call of processes()")
+        + "\nit ended with signal 15\nthe work went on\ncleaned up")
   }
+
+  /// The program is ended as ever, and what it started in a group of its own runs on, which each says.
+  @Test(arguments: [
+    (call: "killAlone", ended: " has ended, but what it had", isGivenAsItsStop: false),
+    (
+      call: "wait", ended: " ended with \(stoppedAfter1Second). What it had", isGivenAsItsStop: true
+    ),
+  ])
+  func aCallThatEndsAProgramSaysWhereWhatThatStartedCouldNotBeLookedFor(
+    call: String, ended: String, isGivenAsItsStop: Bool
+  ) throws {
+    try inFolder { folder in
+      let pids = "\(folder)/pids"
+      let (_, text) = try attempt(
+        [
+          try besideTheTests("signalled-program"), "ends-one-with-no-file-left-to-open", pids, call,
+        ],
+        stoppingAfter: secondsThatOnlyAFaultTakes)
+      let numbers = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
+        .compactMap { Int32($0) }
+      try #require(numbers.count == 2)
+      #expect(try !wasRunningAndIsKilled(numbers[0]))
+      #expect(try wasRunningAndIsKilled(numbers[1]))
+      let words = try #require(text.firstMatch(of: /its words are (.+)\n/)?.output.1)
+      let next = call == "wait" ? "wait past its time" : "call of killAlone()"
+      // the program's shell may say before it that what it started was ended
+      #expect(
+        text.hasSuffix(
+          "\nits end is given as its stop: \(isGivenAsItsStop)\nrefused: \(words)\(ended) started in groups of its own may "
+            + "still run\(notLookedFor(beforeTheNext: next))\ncleaned up"), "\(text)")
+    }
+  }
+
+  /// `attempt` and `answer` then cannot remove the folder that the program printed into, and say so after it.
+  @Test(arguments: ["run", "attempt", "answer"])
+  func eachWayOfRunningAProgramSaysWhereWhatItStartedCouldNotBeLookedForPastTheBound(call: String)
+    throws
+  {
+    let (_, text) = try attempt(
+      [
+        try besideTheTests("signalled-program"), "ends-one-with-no-file-left-to-open", "/dev/null",
+        call,
+      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+    let refusal =
+      "its end is given as its stop: true\nrefused: sleep 300 ended with \(stoppedAfter1Second). What it had started in "
+      + "groups of its own may still run\(notLookedFor(beforeTheNext: "wait past its time"))"
+    if call == "run" {
+      #expect(text == refusal + "\ncleaned up")
+    } else {
+      #expect(text.hasPrefix(refusal + "; and /"), "\(text)")
+      let folder = try #require(text.firstMatch(of: /; and (.+) cannot be removed:/)?.output.1)
+      try FileManager.default.removeItem(atPath: String(folder))
+    }
+  }
+
+  private let stoppedAfter1Second =
+    "its stop past its bound of 1 s, with its group: end what it waited for (a test that hangs, a lock another process "
+    + "holds), or give it longer (stoppingAfter:)"
 
   /// Each prints into a folder of its own, whose name is made with no file to open.
   @Test func twoAttemptsBegunWithNoFileLeftToOpenGiveEachItsOwn() throws {
@@ -1490,7 +1558,7 @@ private let runningInAGroupOfItsOwn =
     let pidFile = "\(folder)/pid"
     let program = try Running(
       ["sh", "-c", #"sleep 300 & echo $! > "$1""#, "sh", pidFile], output: nowhere, errors: nowhere)
-    let pid = program.processes()[0]
+    let pid = program.pid
     try #require(waitpid(pid, nil, 0) == pid)
     let left = try processNamed(in: pidFile)
     var refusal = "none"
@@ -1605,7 +1673,7 @@ private let runningInAGroupOfItsOwn =
       ["sh", "-c", script, "sh", file], output: nowhere, errors: nowhere,
       endingWithin: secondsThatOnlyAFaultTakes)
     try waitForFile("\(file).ready")
-    running.killAlone()
+    try running.killAlone()
     #expect(try String(contentsOfFile: file, encoding: .utf8) == "rest\n")
   }
 }
@@ -1624,7 +1692,7 @@ func aProgramKilledAloneTakesWhatItStartedInAnotherGroupWithIt(isLinkedByAnAskAl
       running.askToEnd()
       #expect(try hasEndedOnceThere(processNamed(in: "\(pidFile).between")))
     }
-    running.killAlone()
+    try running.killAlone()
     #expect(try hasEndedOrIsKilled(started))
   }
 }

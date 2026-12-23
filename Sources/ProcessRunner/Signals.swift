@@ -106,7 +106,7 @@ func refusalOfTheSignal(
       ": \(Running.firstWords(of: $0)) was not started, as no work is begun after a signal"
     } ?? ""
   let why =
-    whyTheProcessesWereNotReadAtTheSignal()?.whyItMayRun(" as the signal came")
+    whyTheProcessesWereNotReadAtTheSignal()?.whyItMayRun()
     ?? notRead?.whyItMayRun()
   let mayRun =
     why.map { "; what the programs had started in groups of their own may still run, \($0)" } ?? ""
