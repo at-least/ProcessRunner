@@ -1431,16 +1431,14 @@ private let runningInAGroupOfItsOwn =
       text
         == "refused: true had ended by itself, but what it had started in groups of its own may still run, as the "
         + "system's processes could not be read (no file was left to open): look for it with ps -eo "
-        + "pid,ppid,pgid,args. Close files that this process holds open, or raise its limit of open files (ulimit -n), "
-        + "before the next call of endAfterWhatItStarted()\ncleaned up")
+        + "pid,ppid,pgid,args. Close files that this process holds open, or raise its limit of open files (ulimit -n)\n"
+        + "cleaned up")
   }
 
   /// What a refusal says of the look that could not be made, and what mends it.
-  private func notLookedFor(beforeTheNext call: String) -> String {
+  private let notLookedFor =
     ", as the system's processes could not be read (no file was left to open): look for it with ps -eo "
-      + "pid,ppid,pgid,args. Close files that this process holds open, or raise its limit of open files (ulimit -n), "
-      + "before the next \(call)"
-  }
+    + "pid,ppid,pgid,args. Close files that this process holds open, or raise its limit of open files (ulimit -n)"
 
   /// A program is asked by its number, and named by it, with no look at the others. Those it runs as cannot be told.
   @Test func aProgramIsNamedAndAskedToEndWhereTheProcessesCannotBeRead() throws {
@@ -1452,7 +1450,7 @@ private let runningInAGroupOfItsOwn =
     #expect(
       text
         == "its number is \(pid)\nasked what it runs as: what the program \(pid) had started cannot be named"
-        + notLookedFor(beforeTheNext: "call of processes()")
+        + notLookedFor
         + "\nit ended with signal 15\nthe work went on\ncleaned up")
   }
 
@@ -1480,12 +1478,11 @@ private let runningInAGroupOfItsOwn =
       #expect(try !isRunning(numbers[0]))
       #expect(try wasRunningAndIsKilled(numbers[1]))
       let words = try #require(text.firstMatch(of: /its words are (.+)\n/)?.output.1)
-      let next = call == "wait" ? "wait past its time" : "call of killAlone()"
       // the program's shell may say before it that what it started was ended
       #expect(
         text.hasSuffix(
           "\nits end is given as its stop: \(isGivenAsItsStop)\nrefused: \(words)\(ended) started in groups of its own may "
-            + "still run\(notLookedFor(beforeTheNext: next))\ncleaned up"), "\(text)")
+            + "still run\(notLookedFor)\ncleaned up"), "\(text)")
     }
   }
 
@@ -1501,7 +1498,7 @@ private let runningInAGroupOfItsOwn =
       ], stoppingAfter: secondsThatOnlyAFaultTakes)
     let refusal =
       "its end is given as its stop: true\nrefused: sleep 300 ended with \(stoppedAfter1Second). What it had started in "
-      + "groups of its own may still run\(notLookedFor(beforeTheNext: "wait past its time"))"
+      + "groups of its own may still run\(notLookedFor)"
     if call == "run" {
       #expect(text == refusal + "\ncleaned up")
     } else {

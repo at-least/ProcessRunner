@@ -779,7 +779,7 @@ func whatCannotBeReadBackWithNoFileLeftToOpenIsRefusedWithWhatFreesOneAndIsLeft(
       text
         == "its words are \(words)\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
         + "from \(left)/\(file): Too many open files: no file is left to open. Close files that this process holds open, or "
-        + "raise its limit of open files (ulimit -n), before the next call. The folder \(left) is not removed: "
+        + "raise its limit of open files (ulimit -n). The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")
     #expect(try String(contentsOfFile: "\(left)/\(file)", encoding: .utf8) == "printed\n")
   }

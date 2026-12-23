@@ -117,11 +117,9 @@ struct ProcessesNotRead: Error {
 
   /// `said` is what was done and what was not, which this gives the reason of. No mend where that is of the signal, as
   /// `Refused` says.
-  func refusal(
-    _ said: String, andAlso: String = "", beforeTheNext call: String, end: End? = nil
-  ) -> Refused {
+  func refusal(_ said: String, andAlso: String = "", end: End? = nil) -> Refused {
     let mend =
-      mendOfNoFileLeftToOpen(error).map { "\($0), before the next \(call)" }
+      mendOfNoFileLeftToOpen(error)
       ?? "Look for why the system refuses them to this process: on Linux they are read in /proc"
     let rest = isAtTheSignal ? "" : ". \(andAlso)\(mend)"
     return Refused("\(said), \(whyItMayRun())\(rest)", end: end)

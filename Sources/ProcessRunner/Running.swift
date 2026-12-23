@@ -304,7 +304,7 @@ public struct Running: ~Copyable, Sendable {
       if let notRead = ended.notRead {
         throw notRead.refusal(
           "\(ended.words) ended with \(end.saidToTheCaller). What it had started in groups of its own may still run",
-          beforeTheNext: "wait past its time", end: end)
+          end: end)
       }
       return end
     }
@@ -426,8 +426,7 @@ public struct Running: ~Copyable, Sendable {
       now = try processesNow()
     } catch {
       // by its number: its words are held by another thread's start for as long as that takes
-      throw error.refusal(
-        "what the program \(pid) had started cannot be named", beforeTheNext: "call of processes()")
+      throw error.refusal("what the program \(pid) had started cannot be named")
     }
     return [pid] + ProcessRunner.processes(startedBy: pid, among: now).map(\.pid)
   }
@@ -534,8 +533,7 @@ public struct Running: ~Copyable, Sendable {
       throw notRead.refusal(
         "\(ended.words) \(hasEndedByItself ? "had ended by itself" : "was ended"), but what it had started in groups of "
           + "its own may still run",
-        andAlso: hasEndedByItself ? "" : "What the program held unwritten may be lost. ",
-        beforeTheNext: "call of endAfterWhatItStarted()")
+        andAlso: hasEndedByItself ? "" : "What the program held unwritten may be lost. ")
     }
   }
 
@@ -556,8 +554,8 @@ public struct Running: ~Copyable, Sendable {
     if let notRead = others.notRead {
       // it may have ended by itself before
       throw notRead.refusal(
-        "\(words ?? "the program \(pid)") has ended, but what it had started in groups of its own may still run",
-        beforeTheNext: "call of killAlone()")
+        "\(words ?? "the program \(pid)") has ended, but what it had started in groups of its own may still run"
+      )
     }
   }
 

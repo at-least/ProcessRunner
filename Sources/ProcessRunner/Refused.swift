@@ -57,8 +57,9 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
   }
 }
 
-/// What to do where no file is left to open: the beginning of a sentence, which says after it before what. Nil for an error of
-/// another cause.
+/// What to do where no file is left to open: a sentence without its full stop, as a refused start says after it that this is
+/// to be done before that start. No other refusal says before what: who reads one in the output of a program makes no call.
+/// Nil for an error of another cause.
 func mendOfNoFileLeftToOpen(_ error: Int32) -> String? {
   switch error {
   case EMFILE:

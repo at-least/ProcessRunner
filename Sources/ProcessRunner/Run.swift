@@ -154,7 +154,7 @@ private func trimmedText(
   do { read = try Data(contentsOf: URL(fileURLWithPath: path)) } catch {
     let mend =
       errorOfTheSystem(in: error).flatMap(mendOfNoFileLeftToOpen).map {
-        "no file is left to open. \($0), before the next call"
+        "no file is left to open. \($0)"
       }
       ?? "it is a file that this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
     throw NotReadBack(
