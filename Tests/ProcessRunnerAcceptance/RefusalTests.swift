@@ -2,13 +2,6 @@ import Foundation
 import ProcessRunner
 import Testing
 
-/// Written by a program, so that this process never holds the file open for writing: Linux would start it for nobody then.
-private func makeFileThatRuns(_ path: String, holding text: String) throws {
-  try run(
-    ["sh", "-c", #"printf '%s' "$2" > "$1"; chmod +x "$1""#, "sh", path, text], output: nowhere,
-    errors: .ofThisProcess)
-}
-
 /// What it throws, or nil where it throws nothing.
 private func refusal(of work: () throws -> Void) -> String? {
   do { try work() } catch { return "\(error)" }

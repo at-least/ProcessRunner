@@ -30,6 +30,13 @@ func runningUntilThere(_ file: String, then ending: String) -> [String] {
 /// The rights of files and folders hold for no root, as in a container.
 let isNotRoot = geteuid() != 0
 
+/// Written by a program, so that this process never holds the file open for writing: Linux would start it for nobody then.
+func makeFileThatRuns(_ path: String, holding text: String) throws {
+  try run(
+    ["sh", "-c", #"printf '%s' "$2" > "$1"; chmod +x "$1""#, "sh", path, text], output: nowhere,
+    errors: .ofThisProcess)
+}
+
 func inFolder<Made>(_ work: (String) throws -> Made) throws -> Made {
   let folder = FileManager.default.temporaryDirectory.appending(
     path: "process-runner-tests-\(UUID().uuidString)")

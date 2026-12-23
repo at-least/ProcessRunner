@@ -94,8 +94,10 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Starts the program `words` name, its first looked for on the PATH of `environment`, the variables it starts with:
-  /// refused where they hold none, unless that word has a "/" and so needs none. It has `input`, `output` and `errors`
-  /// as its standard files: the path of `input` is read in this process's folder, as that of `.file` is, and not in the
+  /// refused where they hold none, unless that word has a "/" and so needs none. An entry of that PATH that is not from the
+  /// root is read in the folder the program starts in. A program found by such an entry is started by the entry with its
+  /// name behind it, "bin/tool", or by "./tool" for an empty entry, and not by a path from the root: a script has that as
+  /// its `$0`. The program has `input`, `output` and `errors` as its standard files: the path of `input` is read in this process's folder, as that of `.file` is, and not in the
   /// one `in:` names. It leads a process group of its own, with no signal blocked, none ignored but those ignored when
   /// this process began, as `handleSignals()` says, and no other file of this process open, and on Linux what it runs is
   /// the first the kernel kills for memory. Once it is let go of, its wait is past its time or a signal ends its wait, it
@@ -806,11 +808,13 @@ private func scoredToDieFirst<Started>(_ start: () throws -> Started) rethrows -
 }
 
 /// Where a program of that name is looked for, in turn, each as the system reads it in the folder the program starts in: a
-/// path from the root in its place names nothing where that folder has none, or where one above it may not be read.
+/// path from the root in its place names nothing where that folder has none, or where one above it may not be entered. An
+/// empty entry has "./" for it, and not the name alone, which an interpreter would take for an option where it begins with
+/// "-", and which would be a script's `$0` with no "/".
 func candidates(_ program: String, on path: String) -> [String] {
   if program.contains("/") { return [program] }
   return path.split(separator: ":", omittingEmptySubsequences: false).map { entry in
-    entry.isEmpty ? program : "\(entry)/\(program)"
+    "\(entry.isEmpty ? "." : entry)/\(program)"
   }
 }
 
@@ -849,9 +853,10 @@ private func found(_ program: String, on path: String, startingIn folder: String
 /// none given: `path: variables["PATH"]` of variables that hold none looks on this process's PATH, where `Running` given
 /// `.only(variables)` is refused. An entry of the PATH that is not from the root is read in this process's folder, where
 /// `Running` reads it in the one `in:` names. A `program` with a "/" is looked for on no PATH, and needs none. The path given
-/// is one from the root, but where the system gives this process no path of its folder, as where that was removed: "bin/sh"
-/// then, or "./sh" for an empty entry, which this process reads in that folder, and `Running` in the one `in:` names. Where a
-/// folder above this process's may not be read, a path from the root through it starts nothing: give `Running` the name.
+/// is one from the root, but where the system gives this process no path of its folder, as it was removed, its path is too
+/// long or, on macOS, a folder above it may not be entered: "bin/sh" then, or "./sh" for an empty entry, which this process
+/// reads in that folder, and `Running` in the one `in:` names. Where a folder above this process's may not be entered, Linux
+/// gives a path from the root all the same, and that path starts nothing: give `Running` the name there.
 public func programOnPath(_ program: String, path: String? = nil) throws -> String {
   // one named with a "/" is looked for on no PATH
   guard let path = program.contains("/") ? "" : path ?? environmentOfThisProcess["PATH"] else {
@@ -859,7 +864,5 @@ public func programOnPath(_ program: String, path: String? = nil) throws -> Stri
       "this process has no PATH to look for \(program) on: give one, as in path: \"/usr/local/bin:/usr/bin:/bin\""
     )
   }
-  let file = fromTheRoot(try found(program, on: path, startingIn: nil))
-  // with no "/" it would be looked for on the PATH again
-  return file.contains("/") ? file : "./\(file)"
+  return fromTheRoot(try found(program, on: path, startingIn: nil))
 }

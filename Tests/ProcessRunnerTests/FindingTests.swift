@@ -8,7 +8,7 @@ import Testing
   #expect(candidates("tool/x", on: "/two") == ["tool/x"])
   #expect(candidates("./x", on: "/two") == ["./x"])
   #expect(candidates("/a/x", on: "/two") == ["/a/x"])
-  #expect(candidates("tool", on: "one:/two:") == ["one/tool", "/two/tool", "tool"])
+  #expect(candidates("tool", on: "one:/two:") == ["one/tool", "/two/tool", "./tool"])
 }
 
 @Test func whatAProgramReadsInTheFolderItStartsInIsLookedForInThatOne() {

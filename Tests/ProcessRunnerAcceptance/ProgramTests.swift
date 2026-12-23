@@ -612,7 +612,7 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeR
     let its = String(text.prefix { $0 != "\n" })
     #expect(
       text
-        == "\(its)\nit is \(its)/folder/true\nit is \(its)/true\nit is \(its)/folder/true\nthe work went on\ncleaned up"
+        == "\(its)\nit is \(its)/folder/true\nit is \(its)/./true\nit is \(its)/folder/true\nthe work went on\ncleaned up"
     )
   }
 }
@@ -631,6 +631,21 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeR
     }
   }
 #endif
+
+/// By an entry of the PATH and by an empty one. The interpreter would take the last, given its name alone, for an option.
+@Test func aScriptIsStartedByThePathThatItIsFoundByWhichIsNotMadeOneFromTheRoot() throws {
+  try inFolder { folder in
+    try run(["mkdir", "\(folder)/bin"], output: nowhere, errors: nowhere)
+    for tool in ["bin/tool", "tool", "-tool"] {
+      try makeFileThatRuns("\(folder)/\(tool)", holding: "#!/bin/sh\necho \"$0\"\n")
+    }
+    for (path, name, itsPath) in [
+      ("bin:", "tool", "bin/tool"), (":bin", "tool", "./tool"), ("", "-tool", "./-tool"),
+    ] {
+      #expect(try answer([name], in: folder, environment: .only(["PATH": path])) == itsPath)
+    }
+  }
+}
 
 @Test func aFolderOfTheProgramsNameOnThePathIsPassedOver() throws {
   try inFolder { folder in
