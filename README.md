@@ -86,8 +86,9 @@ program, also where the signal came between two; work that starts no program ask
 then too.
 
 What has to be done all the same is your cleanup: what removes, ends or gives back what the work made. Give each such
-start `atASignal: .runsAsCleanup`. Its program is sent nothing at the first signal, whether that comes before the start,
-during it or while the program runs, and no wait for it throws for the signal. A start of the cleanup's in a `defer`:
+start `atASignal: .runsAsCleanup`, which `run`, `attempt` and `answer` take together with a bound alone,
+`stoppingAfter:`. Its program is sent nothing at the first signal, whether that comes before the start, during it or
+while the program runs, and no wait for it throws for the signal. A start of the cleanup's in a `defer`:
 
 ```swift
 import ProcessRunner
@@ -98,7 +99,7 @@ func doThenRemove(_ folder: String, _ work: () throws -> Void) throws {
     do {
       try run(
         ["rm", "-rf", folder], output: .ofThisProcess, errors: .ofThisProcess,
-        atASignal: .runsAsCleanup)
+        stoppingAfter: 60, atASignal: .runsAsCleanup)
     } catch {
       print("\(folder) is left: \(error)")
     }
@@ -110,15 +111,16 @@ func doThenRemove(_ folder: String, _ work: () throws -> Void) throws {
 Look for your cleanup's starts in each `defer`, `catch` and `deinit`, in the `ended` of a `SignalReport`, in what runs
 after the work, and in the helpers those call. Mark them also where they mostly run with no signal come: a signal that
 comes while one runs ends it, if it is not marked. Mark none that goes on with the work, as a second try in a `catch`
-does. A helper that your work calls too takes the word from its caller, by a parameter
-`atASignal: AtASignal = .endsAsWork` that it gives on to its start. A start of the cleanup's left unmarked is ended at a
-signal, and skipped after one: its refusal names the program that was not started, but where the start is written with
-`try?` nobody sees it.
+does. A helper that your work calls too takes the mark from its caller, by a parameter
+`atASignal: AtASignal = .endsAsWork` that it gives on to its start, beside a bound that is right for both. A start of
+the cleanup's left unmarked is ended at a signal, and skipped after one: its refusal names the program that was not
+started, but where the start is written with `try?` nobody sees it.
 
 A program of the cleanup's that hangs is not ended by the first Ctrl-C, but by a second SIGINT or SIGTERM. Where nobody
 can send that, as after a closed terminal, it runs until the bound of its wait, and without end in `waitWithNoBound()`.
-Where you give no bound it is `programBound`, which is made for work that takes long: give one that may hang a shorter
-`stoppingAfter:`, in the call of `run`, `attempt` or `answer`, or of the `wait` of a `Running`.
+So a call of `run`, `attempt` or `answer` that is marked names its bound, and the compiler refuses one that names none.
+A `Running` has its bound at its `wait(stoppingAfter:)`: name it there, as without it that is `programBound`, which is
+made for work that takes long.
 
 As its wait does not throw for the signal, a start of the cleanup's in the midst of the work does not stop the work: the
 next start of the work's does, or `refuseIfInterrupted()`.

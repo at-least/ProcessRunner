@@ -1,5 +1,5 @@
-// These four are here for their message alone: a dictionary given to `environment:`, as Foundation's Process takes one, is
-// refused by the compiler with the words to write. An attribute takes its message as a literal, so it stands four times.
+// These are here for their message alone: a dictionary given to `environment:`, as Foundation's Process takes one, is
+// refused by the compiler with the words to write. An attribute takes its message as a literal, so each holds it.
 
 @available(
   *, unavailable,
@@ -11,7 +11,20 @@
 public func run(
   _ words: [String], in folder: String? = nil, environment: [String: String],
   output: OutputDestination, errors: OutputDestination,
-  stoppingAfter seconds: Int = programBound, atASignal: AtASignal = .endsAsWork
+  stoppingAfter seconds: Int = programBound
+) throws { fatalError("unavailable") }
+
+@available(
+  *, unavailable,
+  message: """
+    a dictionary does not say whether the program has this process's other variables too: write environment: \
+    .ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone
+    """
+)
+public func run(
+  _ words: [String], in folder: String? = nil, environment: [String: String],
+  output: OutputDestination, errors: OutputDestination,
+  stoppingAfter seconds: Int, atASignal: AtASignal
 ) throws { fatalError("unavailable") }
 
 @available(
@@ -23,8 +36,19 @@ public func run(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter seconds: Int = programBound,
-  atASignal: AtASignal = .endsAsWork
+  stoppingAfter seconds: Int = programBound
+) throws -> (end: End, text: String) { fatalError("unavailable") }
+
+@available(
+  *, unavailable,
+  message: """
+    a dictionary does not say whether the program has this process's other variables too: write environment: \
+    .ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone
+    """
+)
+public func attempt(
+  _ words: [String], in folder: String? = nil, environment: [String: String],
+  stoppingAfter seconds: Int, atASignal: AtASignal
 ) throws -> (end: End, text: String) { fatalError("unavailable") }
 
 @available(
@@ -36,8 +60,19 @@ public func attempt(
 )
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter seconds: Int = programBound,
-  atASignal: AtASignal = .endsAsWork
+  stoppingAfter seconds: Int = programBound
+) throws -> String { fatalError("unavailable") }
+
+@available(
+  *, unavailable,
+  message: """
+    a dictionary does not say whether the program has this process's other variables too: write environment: \
+    .ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone
+    """
+)
+public func answer(
+  _ words: [String], in folder: String? = nil, environment: [String: String],
+  stoppingAfter seconds: Int, atASignal: AtASignal
 ) throws -> String { fatalError("unavailable") }
 
 extension Running {

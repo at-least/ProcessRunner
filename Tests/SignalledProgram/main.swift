@@ -182,8 +182,11 @@ func letItEnd() throws { try Data().write(to: URL(fileURLWithPath: "\(file).may-
 
 /// Asked by a program of the cleanup's, as a signal has come by then.
 func isRunning(_ pid: Int32) throws -> Bool {
-  let state = try attempt(["ps", "-o", "stat=", "-p", "\(pid)"], atASignal: .runsAsCleanup)
-    .text
+  let state = try attempt(
+    ["ps", "-o", "stat=", "-p", "\(pid)"], stoppingAfter: secondsThatOnlyAFaultTakes,
+    atASignal: .runsAsCleanup
+  )
+  .text
   return !state.isEmpty && !state.hasPrefix("Z")
 }
 
@@ -206,7 +209,8 @@ func startInTheEndedOfTheReport() {
       try run(writing, output: .ofThisProcess, errors: .ofThisProcess)
     case "starts-in-the-ended-of-its-report-as-cleanup":
       try run(
-        writing, output: .ofThisProcess, errors: .ofThisProcess, atASignal: .runsAsCleanup)
+        writing, output: .ofThisProcess, errors: .ofThisProcess,
+        stoppingAfter: secondsThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
     default: return
     }
     print("ended started its program")
@@ -820,15 +824,17 @@ func work() throws {
   case "run-in-the-cleanup":
     handleSignals()
     raise(SIGTERM)
-    try run(writing, output: .ofThisProcess, errors: .ofThisProcess, atASignal: .runsAsCleanup)
+    try run(
+      writing, output: .ofThisProcess, errors: .ofThisProcess,
+      stoppingAfter: secondsThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case "attempt-in-the-cleanup":
     handleSignals()
     raise(SIGTERM)
-    _ = try attempt(writing, atASignal: .runsAsCleanup)
+    _ = try attempt(writing, stoppingAfter: secondsThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case "answer-in-the-cleanup":
     handleSignals()
     raise(SIGTERM)
-    _ = try answer(writing, atASignal: .runsAsCleanup)
+    _ = try answer(writing, stoppingAfter: secondsThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case "many-words-refused-after-a-signal":
     handleSignals()
     raise(SIGTERM)
@@ -964,7 +970,9 @@ func work() throws {
   case "the-works-program-runs-where-one-of-the-cleanups-did":
     try refuseWhereSIGINTIsNotTaken()
     // no other program runs, so the next one is held in the place that this one is given up from
-    try run(["true"], output: .ofThisProcess, errors: .ofThisProcess, atASignal: .runsAsCleanup)
+    try run(
+      ["true"], output: .ofThisProcess, errors: .ofThisProcess,
+      stoppingAfter: secondsThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
     let program = try Running(
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: 1)
@@ -1345,5 +1353,5 @@ do {
 // the cleanup of every place, which most reach after a signal
 try? run(
   ["echo", "cleaned up"], output: .ofThisProcess, errors: .ofThisProcess,
-  atASignal: .runsAsCleanup)
+  stoppingAfter: secondsThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
 exit(interruptingSignal.map { 128 + $0 } ?? 0)

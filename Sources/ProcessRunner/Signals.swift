@@ -53,24 +53,27 @@ func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 {
 
 /// Whether a program is the work's or the cleanup's, which its start says and which holds for as long as it runs: what
 /// becomes of it at the first signal that asks this process to end, whether that comes before its start, during it or
-/// while the program runs. A second SIGINT or SIGTERM kills the programs of both, as `handleSignals()` says.
+/// while the program runs. A second SIGINT or SIGTERM kills the programs of both, as `handleSignals()` says. A signal that
+/// was ignored as this process began, as SIGINT and SIGHUP are under `nohup … &` of a sh, is not heard: it asks nothing and
+/// forces no end, as is said there too.
 public enum AtASignal: Sendable {
   /// The program is the work's, as that of a start given no `atASignal` is. Where it runs as the signal comes it is asked
   /// to end, unless `Running.askToEnd()` asked it before, every wait for it ends it and throws, and `howItEnded()` throws.
   /// After the signal the start throws, and starts nothing: its refusal names the signal and the program that was not
   /// started. That is as it should be for a program of the work's. Where the refusal names a program of the cleanup's,
   /// what that was to do is left undone, as its start did not say whose it is: give that start
-  /// `atASignal: .runsAsCleanup`.
+  /// `atASignal: .runsAsCleanup`, and where it is `run`, `attempt` or `answer` its `stoppingAfter:` with it.
   case endsAsWork
   /// The program is the cleanup's, and runs to its end: it is started after the signal too, it is sent nothing for the
   /// signal, no wait for it and no `howItEnded()` throws for that, a wait that gives its end leaves what it left running,
   /// and the `ended` of a `SignalReport` is not told of it. Letting go of it, a wait past its time and
   /// `Running.askToEnd()` ask it to end as ever.
   ///
-  /// For a start of the cleanup's alone. One that hangs is not ended by the first signal, and where nobody sends a
-  /// second SIGINT or SIGTERM it runs until the bound of its wait, and without end where that is
-  /// `Running.waitWithNoBound()`: give a wait for one that may hang its own `stoppingAfter:`. Its wait does not stop
-  /// the work either, where one is made in the midst of that: the next start of the work's does, or
+  /// For a start of the cleanup's alone. One that hangs is not ended by the first signal, and where nobody sends a second
+  /// SIGINT or SIGTERM it runs until the bound of its wait, and without end where that is `Running.waitWithNoBound()`. So
+  /// `run`, `attempt` and `answer` take the mark together with a bound alone. A `Running` takes it without one, and has
+  /// its bound at its wait: give `wait(stoppingAfter:)` one there, as it is `programBound` where none is given. Its wait
+  /// does not stop the work either, where one is made in the midst of that: the next start of the work's does, or
   /// `refuseIfInterrupted()`.
   ///
   /// One that writes where the reader is gone, as to this process's own output or errors after a SIGPIPE, is ended by a

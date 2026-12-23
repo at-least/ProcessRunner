@@ -2,14 +2,26 @@ import Foundation
 
 /// Runs a program to its end, as `Running` starts it and `wait` waits for it, with what it prints written where
 /// `output` and `errors` say; another end than exit status 0 is refused. What the program started runs on after that
-/// end; where the program runs past `seconds`, it is ended together with what it started, and refused with what may still run
-/// where that could not be looked for, as `Running.wait(stoppingAfter:)` says. The first call takes four signals for this
-/// process: see `handleSignals()`. After one of them no program of the work's is started, and one that runs then is ended:
-/// see `AtASignal`.
+/// end; where the program runs past `seconds`, it is ended together with what it started, and refused with what may
+/// still run where that could not be looked for, as `Running.wait(stoppingAfter:)` says. The first call takes four
+/// signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not started, and
+/// one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   output: OutputDestination, errors: OutputDestination,
-  stoppingAfter seconds: Int = programBound, atASignal: AtASignal = .endsAsWork
+  stoppingAfter seconds: Int = programBound
+) throws {
+  try run(
+    words, in: folder, environment: environment, output: output, errors: errors,
+    stoppingAfter: seconds, atASignal: .endsAsWork)
+}
+
+/// As `run(_:in:environment:output:errors:stoppingAfter:)`, for a program whose start says whose it is, as `AtASignal`
+/// tells. It names the bound too: one of the cleanup's that hangs is ended by nothing else but a second signal.
+public func run(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  output: OutputDestination, errors: OutputDestination,
+  stoppingAfter seconds: Int, atASignal: AtASignal
 ) throws {
   let end = try Running(
     words, in: folder, environment: environment, output: output, errors: errors,
@@ -45,12 +57,22 @@ private func whereItsWordsAre(
 /// program started runs on after that end; where the program runs past `seconds`, it is ended together with what it
 /// started, and refused, with nothing of what it printed, where that could not be looked for, as
 /// `Running.wait(stoppingAfter:)` says. Refused so too where the folder it printed into cannot be removed, which holds
-/// that still. The first call takes four signals for this process: see `handleSignals()`. After one of them no program
-/// of the work's is started, and one that runs then is ended: see `AtASignal`.
+/// that still. The first call takes four signals for this process: see
+/// `handleSignals()`. The program is the work's: after one of them it is not started, and one that runs then is ended.
+/// The form that takes `atASignal:` starts one of the cleanup's.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter seconds: Int = programBound,
-  atASignal: AtASignal = .endsAsWork
+  stoppingAfter seconds: Int = programBound
+) throws -> (end: End, text: String) {
+  try attempt(
+    words, in: folder, environment: environment, stoppingAfter: seconds, atASignal: .endsAsWork)
+}
+
+/// As `attempt(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is, as `AtASignal` tells. It
+/// names the bound too: one of the cleanup's that hangs is ended by nothing else but a second signal.
+public func attempt(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  stoppingAfter seconds: Int, atASignal: AtASignal
 ) throws -> (end: End, text: String) {
   try inScratch { scratch in
     let output = "\(scratch)/output"
@@ -66,13 +88,23 @@ public func attempt(
 /// program runs past `seconds`, it is ended together with what it started. Refused where it ended otherwise than with
 /// exit status 0, with the last of its errors, or of its output where it wrote no error; but without them where what it
 /// started could not be looked for past `seconds`, as `Running.wait(stoppingAfter:)` says. Refused too, with nothing of
-/// what it printed, where the folder it printed into cannot be removed, which holds that still. The first call takes four
-/// signals for this process: see `handleSignals()`. After one of them no program of the work's is started, and one that
-/// runs then is ended: see `AtASignal`.
+/// what it printed, where the folder it printed into cannot be removed, which holds that still.
+/// The first call takes four signals for this process: see `handleSignals()`. The program is the work's:
+/// after one of them it is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of
+/// the cleanup's.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter seconds: Int = programBound,
-  atASignal: AtASignal = .endsAsWork
+  stoppingAfter seconds: Int = programBound
+) throws -> String {
+  try answer(
+    words, in: folder, environment: environment, stoppingAfter: seconds, atASignal: .endsAsWork)
+}
+
+/// As `answer(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is, as `AtASignal` tells. It
+/// names the bound too: one of the cleanup's that hangs is ended by nothing else but a second signal.
+public func answer(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  stoppingAfter seconds: Int, atASignal: AtASignal
 ) throws -> String {
   try inScratch { scratch in
     let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
