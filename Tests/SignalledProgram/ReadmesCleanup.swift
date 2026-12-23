@@ -6,7 +6,7 @@ func doThenRemove(_ folder: String, _ work: () throws -> Void) throws {
     do {
       try run(
         ["rm", "-rf", folder], output: .ofThisProcess, errors: .ofThisProcess,
-        afterASignal: .startsAsCleanup)
+        atASignal: .runsAsCleanup)
     } catch {
       print("\(folder) is left: \(error)")
     }

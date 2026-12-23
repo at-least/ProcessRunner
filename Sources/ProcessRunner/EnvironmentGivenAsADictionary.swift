@@ -11,7 +11,7 @@
 public func run(
   _ words: [String], in folder: String? = nil, environment: [String: String],
   output: OutputDestination, errors: OutputDestination,
-  stoppingAfter seconds: Int = programBound, afterASignal: AfterASignal = .isRefused
+  stoppingAfter seconds: Int = programBound, atASignal: AtASignal = .endsAsWork
 ) throws { fatalError("unavailable") }
 
 @available(
@@ -24,7 +24,7 @@ public func run(
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
   stoppingAfter seconds: Int = programBound,
-  afterASignal: AfterASignal = .isRefused
+  atASignal: AtASignal = .endsAsWork
 ) throws -> (end: End, text: String) { fatalError("unavailable") }
 
 @available(
@@ -37,7 +37,7 @@ public func attempt(
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String],
   stoppingAfter seconds: Int = programBound,
-  afterASignal: AfterASignal = .isRefused
+  atASignal: AtASignal = .endsAsWork
 ) throws -> String { fatalError("unavailable") }
 
 extension Running {
@@ -53,6 +53,6 @@ extension Running {
     input: String = "/dev/null",
     output: OutputDestination, errors: OutputDestination,
     endingWithin grace: Int = Self.secondsToEnd,
-    afterASignal: AfterASignal = .isRefused
+    atASignal: AtASignal = .endsAsWork
   ) throws { fatalError("unavailable") }
 }

@@ -3,7 +3,7 @@ import SignalsAtTheStart
 import Synchronization
 
 /// Written by the signal handler and read between programs, each set once for good: the first signal, and whether the
-/// programs that ran were asked to end for it.
+/// work's programs that ran were asked to end for it.
 private let interruption = Atomic<Int32>(0)
 private let programsWereAskedToEndAtTheSignal = Atomic<Bool>(false)
 
@@ -15,9 +15,10 @@ public var interruptingSignal: Int32? {
   return signal == 0 ? nil : signal
 }
 
-/// Whether a signal came, and the programs that ran were asked to end for it. Where another thread is still in its
-/// handler this holds until they were, as that may ask a program started now too, and as the refusal says whether the
-/// processes could be read, which is known by then.
+/// Whether a signal came, and the work's programs that ran were asked to end for it. Where another thread is still in
+/// its handler this holds until they were, as the refusal says whether the processes could be read, which is known by
+/// then, and as what the programs had started is looked for among those. Asked for the work's alone: nothing of the
+/// cleanup's holds for the handler.
 func theProgramsWereAskedToEndAtASignal() -> Bool {
   while isInterrupted {
     if programsWereAskedToEndAtTheSignal.load(ordering: .sequentiallyConsistent) { return true }
@@ -26,37 +27,44 @@ func theProgramsWereAskedToEndAtASignal() -> Bool {
   return false
 }
 
-/// What the programs are sent at the first signal, from the handler and from a start under way as it came. SIGHUP and
-/// SIGPIPE say something of this process alone, that its terminal or its reader is gone; what its programs are to be
-/// told is to end. A program may ignore either, as one does that reads the error of its writes or that nohup started,
-/// or read its settings anew at a SIGHUP, as a server does: sent that, it would run on until it is killed, with its
-/// cleanup undone. SIGINT asks to end, and is kept, as a program may clean up at that one alone: Python's default does,
-/// and ends at once at a SIGTERM. A shell without job control, as one that runs a script, starts what it runs by & with
-/// SIGINT ignored, so at a SIGINT nothing asks such a process of a program's group to end, unless it takes that signal
-/// by itself, and it is killed once the program's seconds are over. The library still sends no SIGTERM after the SIGINT:
-/// that would be a second signal to a program that handles them as this library does, and end it at once with its
-/// cleanup undone.
+/// What the work's programs are sent at the first signal, from the handler and from a start under way as it came.
+/// SIGHUP and SIGPIPE say something of this process alone, that its terminal or its reader is gone; what its programs
+/// are to be told is to end. A program may ignore either, as one does that reads the error of its writes or that nohup
+/// started, or read its settings anew at a SIGHUP, as a server does: sent that, it would run on until it is killed,
+/// with its cleanup undone. SIGINT asks to end, and is kept, as a program may clean up at that one alone: Python's
+/// default does, and ends at once at a SIGTERM. A shell without job control, as one that runs a script, starts what it
+/// runs by & with SIGINT ignored, so at a SIGINT nothing asks such a process of the group of one of them to end, unless
+/// it takes that signal by itself, and it is killed once the program's seconds are over. The library still sends no
+/// SIGTERM after the SIGINT: that would be a second signal to a program that handles them as this library does, and end
+/// it at once with its cleanup undone.
 func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 { signal == SIGINT ? SIGINT : SIGTERM }
 
-/// What a start does where a signal has asked this process to end by the time it is about to make its program. At a
-/// signal that comes later the program is asked to end whichever is given, but not one that `Running.askToEnd()` asked
-/// before; the program's wait throws in either case.
-public enum AfterASignal: Sendable {
-  /// The program is started, as the cleanup's: it is not asked to end for that signal, no wait for it and no
-  /// `howItEnded()` throws for the signal, and a wait that gives its end leaves what it left running. For a start of
-  /// the cleanup's alone.
-  case startsAsCleanup
-  /// The start throws, and starts nothing: its refusal names the signal, the program that was not started, and
-  /// `afterASignal: .startsAsCleanup`, which a start of the cleanup's is given. A start given no `afterASignal` is
-  /// refused so.
-  case isRefused
+/// Whether a program is the work's or the cleanup's, which its start says and which holds for as long as it runs: what
+/// becomes of it at the first signal that asks this process to end, whether that comes before its start, during it or
+/// while the program runs. A second SIGINT or SIGTERM kills the programs of both, as `handleSignals()` says.
+public enum AtASignal: Sendable {
+  /// The program is the work's, as that of a start given no `atASignal` is. Where it runs as the signal comes it is asked
+  /// to end, unless `Running.askToEnd()` asked it before, every wait for it ends it and throws, and `howItEnded()` throws.
+  /// After the signal the start throws, and starts nothing: its refusal names the signal, the program that was not
+  /// started, and `atASignal: .runsAsCleanup`, which a start of the cleanup's is given.
+  case endsAsWork
+  /// The program is the cleanup's, and runs to its end: it is started after the signal too, it is sent nothing for the
+  /// signal, no wait for it and no `howItEnded()` throws for that, a wait that gives its end leaves what it left running,
+  /// and the `ended` of a `SignalReport` is not told of it. Letting go of it, a wait past its time and
+  /// `Running.askToEnd()` ask it to end as ever.
+  ///
+  /// For a start of the cleanup's alone. One that hangs is not ended by the first signal, and where nobody sends a
+  /// second it runs until the bound of its wait, and without end where that is `Running.waitWithNoBound()`: give a wait
+  /// for one that may hang its own `stoppingAfter:`. Its wait does not stop the work either, where one is made in the
+  /// midst of that: the next start of the work's does, or `refuseIfInterrupted()`.
+  case runsAsCleanup
 }
 
 /// Throws once a signal has asked this process to end: for work that starts no program. Where another thread is still
 /// in the handler of that signal, it holds until `SignalReport`'s `came` has returned and the programs were asked to
-/// end, and then throws. Called by that `came` itself it never returns. No start and no wait needs a call of this
-/// before it: after the signal a start is refused by itself, unless it is the cleanup's, and the wait for a program
-/// that was started before the signal throws.
+/// end, and then throws. Called by that `came` itself it never returns. No start of the work's and no wait for one of
+/// its programs needs a call of this before it, as each throws by itself then. A start and a wait of the cleanup's do
+/// not throw for the signal: work that goes on after one, and starts no program of its own next, calls this.
 public func refuseIfInterrupted() throws(Refused) {
   if theProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
 }
@@ -68,7 +76,7 @@ func refusalOfTheSignal(toStart words: [String]? = nil) -> Refused {
   let notStarted =
     words.map {
       ": \(Running.firstWords(of: $0)) was not started, as no work is begun after a signal: where this start is the "
-        + "cleanup's, give it afterASignal: .startsAsCleanup"
+        + "cleanup's, give it atASignal: .runsAsCleanup"
     } ?? ""
   return Refused(
     "ended by signal \(signal)\(notStarted)"
@@ -90,9 +98,9 @@ func signalsHandled() -> sigset_t {
   return set
 }
 
-/// A program that this process had started and not given up as a signal came: one that ran, and was ended for it or was
-/// being ended as it came, or one that had ended before, as `Running.howItEnded()` finds it, and was let go of, or its wait
-/// threw, after the signal.
+/// A program of the work's that this process had started and not given up as a signal came, and none of the cleanup's,
+/// which the first signal does not end: one that ran, and was ended for it or was being ended as it came, or one that
+/// had ended before, as `Running.howItEnded()` finds it, and was let go of, or its wait threw, after the signal.
 public struct EndedProgram: Sendable {
   /// As `Running.firstWords(of:)` gives them.
   public let words: String
@@ -118,14 +126,16 @@ public struct EndedProgram: Sendable {
   fileprivate let ended: @Sendable (EndedProgram) -> Void
 
   /// - Parameters:
-  ///   - came: before the programs that ran as the signal came are asked to end, or killed at a second, as that may end
-  ///     the process that sent it, one of the programs or of what they started: what is to be read of the sender is read
-  ///     here. A program whose start was under way on another thread as the signal came may be asked while this still
-  ///     runs, as its start asks it as soon as it is made. At the first signal every wait holds until this returns, and
-  ///     so do `howItEnded()`, `refuseIfInterrupted()` and a start that comes to make its program meanwhile.
-  ///   - programsSignaled: after the programs were asked to end at the first signal, and after they were killed at a
-  ///     second one. Its `signal` is the one that came to this process, not what the programs were sent, which is SIGTERM
-  ///     where the first is a SIGHUP or a SIGPIPE.
+  ///   - came: before the work's programs that ran as the signal came are asked to end, and at a second before every
+  ///     program is killed, the cleanup's too, as that may end the process that sent it, one of the programs or of what
+  ///     they started: what is to be read of the sender is read here. A program of the work's whose start was under way
+  ///     on another thread as the signal came may be asked while this still runs, as its start asks it as soon as it is
+  ///     made. At the first signal every wait for a program of the work's holds until this returns, and so do
+  ///     `howItEnded()` of one, `refuseIfInterrupted()` and a start of the work's that comes to make its program
+  ///     meanwhile. Nothing of the cleanup's on another thread holds for it.
+  ///   - programsSignaled: after the work's programs were asked to end at the first signal, and after every program was
+  ///     killed at a second one. Its `signal` is the one that came to this process, not what the programs were sent,
+  ///     which is SIGTERM where the first is a SIGHUP or a SIGPIPE.
   ///   - ended: later, in no handler, for each program as `EndedProgram` says.
   public init(
     came: @escaping Came, programsSignaled: @escaping ProgramsSignaled,
@@ -165,17 +175,18 @@ func tell(of program: EndedProgram) {
 /// with SIGTERM ignored, its programs ignore it too. One that does not take SIGTERM by itself is then asked to end by a
 /// SIGINT alone; otherwise it is killed once its seconds are over.
 ///
-/// At the first signal the programs that run are asked to end, by SIGINT where the signal is that and by SIGTERM at
-/// any other, but none that `Running.askToEnd()` asked before, and each wait under way ends its program and throws. It
-/// ends this process no more than that: a start after the signal is refused, unless its `afterASignal` says that it is
-/// the cleanup's, and work that starts no program asks `refuseIfInterrupted()`.
+/// At the first signal the work's programs that run are asked to end, by SIGINT where the signal is that and by SIGTERM
+/// at any other, but none that `Running.askToEnd()` asked before, and each wait under way for one ends it and throws.
+/// It ends this process no more than that: a start of the work's after the signal is refused, and work that starts no
+/// program asks `refuseIfInterrupted()`. The programs whose start says by `atASignal` that they are the cleanup's run
+/// on, and are started after the signal too.
 ///
-/// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs and ends this process at once,
-/// with its cleanup undone; what they started in groups of their own runs on, and so does a program that another thread
-/// is just starting, whose number is not known yet. A SIGPIPE or a SIGHUP after the first signal does nothing, and the
-/// report is not told of it, as nobody asks by either for the end to be forced: each line a cleanup writes after the
-/// reader is gone raises a SIGPIPE, and as its terminal is closed a program of an interactive bash is sent two SIGHUP,
-/// one by the system and one by bash.
+/// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs, the cleanup's too, and ends
+/// this process at once, with its cleanup undone; what they started in groups of their own runs on, and so does a
+/// program that another thread is just starting, whose number is not known yet. A SIGPIPE or a SIGHUP after the first
+/// signal does nothing, and the report is not told of it, as nobody asks by either for the end to be forced: each line
+/// a cleanup writes after the reader is gone raises a SIGPIPE, and as its terminal is closed a program of an
+/// interactive bash is sent two SIGHUP, one by the system and one by bash.
 public func handleSignals() { _ = handlersInstalled }
 
 /// The signals a program starts at their default: all but those ignored when this process began, which a program
@@ -212,7 +223,7 @@ private let handlersInstalled: Void = {
       if isFirst {
         // a program may end at once as it is asked, and nothing names what it had started then
         readTheProcessesAtTheSignal()
-        signalProgramsOnce(signalThatAsksToEnd(atTheFirst: signal))
+        signalTheWorksProgramsOnce(signalThatAsksToEnd(atTheFirst: signal))
         programsWereAskedToEndAtTheSignal.store(true, ordering: .sequentiallyConsistent)
         unsafe report?.pointee.programsSignaled(signal, true)
         return

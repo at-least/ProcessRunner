@@ -45,10 +45,11 @@ where that takes longer: give it its seconds at its start, by `Running`'s `endin
 - `Running` is a program under way. Its start takes `output:` and `errors:` as `run` does, and `input:`, the path of a
   file the program reads; without it the program reads nothing. `wait` gives its end, also after `askToEnd()` asked it
   to end, or gives it back when it still runs after a time. `howItEnded()` gives its end, or nil while it runs, and
-  waits for nothing, for a caller that looks at several programs. `waitWithNoBound()` gives its end however long it runs:
-  for a server that is to run until a signal ends your process, and for a program whose words your own caller gave, where
-  a bound is that caller's to set. `processes()` names the processes it runs as, to look at one that hangs before it is
-  ended, and `endAfterWhatItStarted()` ends one that passes on another's output so that it writes all of it.
+  waits for nothing, for a caller that looks at several programs. `waitWithNoBound()` gives its end however long it
+  runs: for a server of the work's that is to run until a signal ends your process, and for a program whose words your
+  own caller gave, where a bound is that caller's to set. `processes()` names the processes it runs as, to look at one
+  that hangs before it is ended, and `endAfterWhatItStarted()` ends one that passes on another's output so that it
+  writes all of it.
 
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH` of the variables it starts
 with; where they hold none, a program named without a `/` is refused. They are your process's own, unless the call says
@@ -59,17 +60,19 @@ refused by `Refused`, whose description says why and what to do.
 ## Signals
 
 The first program started takes SIGINT, SIGTERM, SIGHUP and SIGPIPE for your whole process, as the programs lead groups
-of their own, which a key of the terminal does not reach. At the first signal they are asked to end, by SIGINT where the
-signal is that and by SIGTERM at any other, but none that `askToEnd()` asked before. The wait under way ends them, then
-what they started in groups of their own, and throws, so your process can clean up and end by itself:
-`interruptingSignal` is that signal.
+of their own, which a key of the terminal does not reach. What a program does then is said at its start: it is the
+work's, which ends at the first signal, or the cleanup's, which runs to its end.
 
-After that signal `run`, `answer`, `attempt` and `Running` throw and start nothing, so your work ends at its next
+At the first signal the programs of the work are asked to end, by SIGINT where the signal is that and by SIGTERM at any
+other, but none that `askToEnd()` asked before. The wait under way ends them, then what they started in groups of their
+own, and throws, so your process can clean up and end by itself: `interruptingSignal` is that signal. After it each
+start of the work's, by `run`, `answer`, `attempt` or `Running`, throws and starts nothing, so your work ends at its next
 program, also where the signal came between two; work that starts no program asks `refuseIfInterrupted()`, which throws
-then too. What has to start all the same is your cleanup: what removes, ends or gives back what the work made. Give each
-such start `afterASignal: .startsAsCleanup`: made after the signal, its program runs to its end. Before a signal the
-word changes nothing: a program that already runs as the signal comes is asked to end, unless `askToEnd()` asked it
-before, and its wait throws either way, one of the cleanup's too. A start of the cleanup's in a `defer`:
+then too.
+
+What has to be done all the same is your cleanup: what removes, ends or gives back what the work made. Give each such
+start `atASignal: .runsAsCleanup`. Its program is sent nothing at the first signal, whether that comes before the start,
+during it or while the program runs, and no wait for it throws for the signal. A start of the cleanup's in a `defer`:
 
 ```swift
 import ProcessRunner
@@ -80,7 +83,7 @@ func doThenRemove(_ folder: String, _ work: () throws -> Void) throws {
     do {
       try run(
         ["rm", "-rf", folder], output: .ofThisProcess, errors: .ofThisProcess,
-        afterASignal: .startsAsCleanup)
+        atASignal: .runsAsCleanup)
     } catch {
       print("\(folder) is left: \(error)")
     }
@@ -90,26 +93,33 @@ func doThenRemove(_ folder: String, _ work: () throws -> Void) throws {
 ```
 
 Look for your cleanup's starts in each `defer`, `catch` and `deinit`, in the `ended` of a `SignalReport`, in what runs
-after the work, and in the helpers those call. Mark none that goes on with the work, as a second try in a `catch` does.
-A helper that your work calls too takes the word from its caller, by a parameter
-`afterASignal: AfterASignal = .isRefused` that it gives on to its start. A start of the cleanup's left unmarked is
-skipped after a signal: its refusal names the program that was not started, but where the start is written with `try?`
-nobody sees it.
+after the work, and in the helpers those call, also where they run with no signal come: one that comes in the midst of
+them would end them. Mark none that goes on with the work, as a second try in a `catch` does. A helper that your work
+calls too takes the word from its caller, by a parameter `atASignal: AtASignal = .endsAsWork` that it gives on to its
+start. A start of the cleanup's left unmarked is ended at a signal, and skipped after one: its refusal names the program
+that was not started, but where the start is written with `try?` nobody sees it.
 
-What the programs started in groups of their own is read in the milliseconds before they are asked to end, so it is
-ended too where its program ends at once at that. Two are missed, as the system no longer names them as started by the
-program: a process whose parent had ended before that look, unless both it and that parent ran as `askToEnd()` asked the
-program, and one started after the look whose parent has ended by the time the wait ends the program. To say something of
-a signal as it comes, give `setSignalReport` a `SignalReport` before the first program.
+A program of the cleanup's that hangs is not ended by the first Ctrl-C, but by a second SIGINT or SIGTERM. Where nobody
+can send that, as after a closed terminal, it runs until the bound of its wait, `programBound` where you give none, and
+without end in `waitWithNoBound()`: give a start of the cleanup's that may hang its own `stoppingAfter:`.
+
+As its wait does not throw for the signal, a start of the cleanup's in the midst of the work does not stop the work: the
+next start of the work's does, or `refuseIfInterrupted()`.
+
+What the work's programs started in groups of their own is read in the milliseconds before they are asked to end, so it
+is ended too where its program ends at once at that. Two are missed, as the system no longer names them as started by
+the program: a process whose parent had ended before that look, unless both it and that parent ran as `askToEnd()` asked
+the program, and one started after the look whose parent has ended by the time the wait ends the program. To say
+something of a signal as it comes, give `setSignalReport` a `SignalReport` before the first program.
 
 A shell that runs a script starts what the script runs by `&` with SIGINT ignored. At a SIGINT nothing asks such a
-process of your program's group to end, unless it takes that signal by itself, and it is killed once the program's
-seconds are over. The library still sends no SIGTERM after the SIGINT: that would be a second signal to a program that
-handles them as this library does, and end it at once with its cleanup undone.
+process of the group of a program of the work's to end, unless it takes that signal by itself, and it is killed once the
+program's seconds are over. The library still sends no SIGTERM after the SIGINT: that would be a second signal to a
+program that handles them as this library does, and end it at once with its cleanup undone.
 
 A SIGINT or a SIGTERM that comes after the first signal, whichever that was, forces the end: your process ends at once,
-its cleanup undone, with its programs killed, but not what they started in groups of their own. A SIGPIPE or a SIGHUP
-after the first signal does nothing, for the reason `handleSignals()` gives.
+its cleanup undone, with its programs killed, the cleanup's too, but not what they started in groups of their own. A
+SIGPIPE or a SIGHUP after the first signal does nothing, for the reason `handleSignals()` gives.
 
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a
 shell SIGINT for a program it starts in the background): of the four it is not taken, and each program starts with it

@@ -92,8 +92,8 @@ func readTheProcessesAtTheSignal() {
   countAtTheSignal.store(Int(read), ordering: .sequentiallyConsistent)
 }
 
-/// The system's processes as the first signal came, none where none came. A program started after the signal may have the
-/// number of one that ran then.
+/// The system's processes as the first signal came, none where none came. For a program of the work's alone: one of the
+/// cleanup's may have been started after the signal, and have the number of one that ran then.
 func processesAtTheSignal() -> [ProcessRow] {
   guard theProgramsWereAskedToEndAtASignal() else { return [] }
   let read = countAtTheSignal.load(ordering: .sequentiallyConsistent)

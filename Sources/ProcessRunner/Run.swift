@@ -1,17 +1,17 @@
 import Foundation
 
-/// Runs a program to its end, as `Running` starts it and `wait` waits for it, with what it prints written where `output`
-/// and `errors` say; another end than exit status 0 is refused. The first call takes four signals for this process: see
-/// `handleSignals()`. After one of them the start is refused, unless `afterASignal` says that it is the cleanup's: see
-/// `AfterASignal`.
+/// Runs a program to its end, as `Running` starts it and `wait` waits for it, with what it prints written where
+/// `output` and `errors` say; another end than exit status 0 is refused. The first call takes four signals for this
+/// process: see `handleSignals()`. After one of them no program of the work's is started, and one that runs then is
+/// ended: see `AtASignal`.
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   output: OutputDestination, errors: OutputDestination,
-  stoppingAfter seconds: Int = programBound, afterASignal: AfterASignal = .isRefused
+  stoppingAfter seconds: Int = programBound, atASignal: AtASignal = .endsAsWork
 ) throws {
   let end = try Running(
     words, in: folder, environment: environment, output: output, errors: errors,
-    afterASignal: afterASignal
+    atASignal: atASignal
   ).wait(stoppingAfter: seconds)
   guard end == .exited(0) else {
     throw Refused("\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller)", end: end)
@@ -19,18 +19,18 @@ public func run(
 }
 
 /// How a program ended, and all it printed, its errors among its output, with no line end after the last. The first
-/// call takes four signals for this process: see `handleSignals()`. After one of them the start is refused, unless
-/// `afterASignal` says that it is the cleanup's: see `AfterASignal`.
+/// call takes four signals for this process: see `handleSignals()`. After one of them no program of the work's is
+/// started, and one that runs then is ended: see `AtASignal`.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter seconds: Int = programBound,
-  afterASignal: AfterASignal = .isRefused
+  atASignal: AtASignal = .endsAsWork
 ) throws -> (end: End, text: String) {
   try inScratch { scratch in
     let output = "\(scratch)/output"
     let end = try Running(
       words, in: folder, environment: environment, output: .file(output),
-      errors: .file(output), afterASignal: afterASignal
+      errors: .file(output), atASignal: atASignal
     ).wait(stoppingAfter: seconds)
     return (end, try trimmedText(ofFile: output))
   }
@@ -38,18 +38,18 @@ public func attempt(
 
 /// What a program printed, its errors apart. Refused where it ended otherwise than with exit status 0, with the last of
 /// its errors, or of its output where it wrote no error. The first call takes four signals for this process: see
-/// `handleSignals()`. After one of them the start is refused, unless `afterASignal` says that it is the cleanup's: see
-/// `AfterASignal`.
+/// `handleSignals()`. After one of them no program of the work's is started, and one that runs then is ended: see
+/// `AtASignal`.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter seconds: Int = programBound,
-  afterASignal: AfterASignal = .isRefused
+  atASignal: AtASignal = .endsAsWork
 ) throws -> String {
   try inScratch { scratch in
     let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
     let end = try Running(
       words, in: folder, environment: environment, output: .file(output),
-      errors: .file(errors), afterASignal: afterASignal
+      errors: .file(errors), atASignal: atASignal
     ).wait(stoppingAfter: seconds)
     guard end == .exited(0) else {
       let written = try trimmedText(ofFile: errors)
