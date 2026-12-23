@@ -116,3 +116,11 @@ func besideTheTests(_ program: String) throws -> String {
 
 /// A class of this test image, by which Foundation finds its bundle.
 private final class Marker {}
+
+/// As a refusal gives a path in a command, also where the folder of the temporary files has a space in its name.
+func quoted(_ path: String) -> String {
+  let isPlain = path.allSatisfy {
+    $0.isASCII && ($0.isLetter || $0.isNumber || "/._-+:,@%=".contains($0))
+  }
+  return isPlain ? path : "'\(path.replacing("'", with: #"'\''"#))'"
+}

@@ -58,7 +58,7 @@ public func attempt(
     let output = "\(scratch)/output"
     let end = try Running(
       words, in: folder, environment: environment, output: .file(output),
-      errors: .file(output), atASignal: atASignal
+      errors: .file(output), atASignal: atASignal, scratch: scratch
     ).wait(stoppingAfter: seconds)
     return (end, try trimmedText(ofFile: output))
   }
@@ -79,7 +79,7 @@ public func answer(
     let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
     let end = try Running(
       words, in: folder, environment: environment, output: .file(output),
-      errors: .file(errors), atASignal: atASignal
+      errors: .file(errors), atASignal: atASignal, scratch: scratch
     ).wait(stoppingAfter: seconds)
     guard end == .exited(0) else {
       let written = try trimmedText(ofFile: errors)

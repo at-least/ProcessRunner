@@ -1,3 +1,5 @@
+import Foundation
+
 /// Why something was not done, in the words its reader acts on. A refusal of something that is wrong says what is wrong
 /// and how it is mended, for whoever has to mend it, also where that is in the call. A refusal after a signal is of
 /// nothing wrong, as this process was asked to end: it says what was not done, and no mend. Nor does one of a program that
@@ -53,6 +55,14 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
   }
 }
 
-/// What to do where no file is left to open: the beginning of a sentence, which says after it before what.
-let closingFilesOrRaisingTheLimit =
-  "Close files that this process holds open, or raise its limit of open files (ulimit -n)"
+/// What to do where no file is left to open: the beginning of a sentence, which says after it before what. Nil for an error of
+/// another cause.
+func mendOfNoFileLeftToOpen(_ error: Int32) -> String? {
+  switch error {
+  case EMFILE:
+    "Close files that this process holds open, or raise its limit of open files (ulimit -n)"
+  case ENFILE:
+    "End programs that hold many files open, as it is the whole system that has none left, or raise its limit"
+  default: nil
+  }
+}

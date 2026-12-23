@@ -7,8 +7,11 @@ import SignalsAtTheStart
 /// `ignored-by-itself`, its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with
 /// for `during-a-start`, `during-a-start-of-the-cleanup`, `asked-to-end-during-another-start` and
 /// `ended-after-what-it-started-during-another-start` and
-/// `starts-a-script-of-no-interpreter-whose-input-has-no-writer-left` (`.input` and `.output` follow it) and for
+/// `starts-a-script-of-no-interpreter-whose-first-pipe-has-no-other-end-left` (`.input` and `.output` follow it), for
+/// `says-who-locks` (`.input`, `.output` and `.errors`) and for
 /// `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The third word of
+/// `starts-a-script-of-no-interpreter-whose-first-pipe-has-no-other-end-left` is what the program has the first pipe as,
+/// input or output. The third word of
 /// `ignored-from-the-start`, `before-a-wait-for-one-that-ignores-the-signal`,
 /// `before-a-wait-for-one-that-writes-its-signals`, `before-a-wait-as-the-terminal-is-closed`, `during-a-start`,
 /// `during-a-start-of-the-cleanup`, `one-of-each-kind-runs-as-the-signal-comes` and
@@ -21,6 +24,8 @@ import SignalsAtTheStart
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
+/// `starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed` takes none too, or a file to write for:
+/// it starts a script of no interpreter then, whose output goes to a file.
 /// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
 /// program that a place leaves running holds no pipe of `swift test` open.
 let words = CommandLine.arguments.dropFirst()
@@ -1138,26 +1143,54 @@ func work() throws {
       }
       return true
     }
-  case "starts-a-script-of-no-interpreter-whose-input-has-no-writer-left":
+  case "starts-a-script-of-no-interpreter-whose-first-pipe-has-no-other-end-left":
     try writeScriptOfNoInterpreter()
-    let (input, output) = try pipesOfAStart()
+    let (first, second) = try pipesOfAStart()
+    let isTheInput = words.dropFirst(2).first == "input"
     Thread {
-      // it opens once the start has the pipe open to read, which goes on to the output then
-      var writer: Int32 = -1
-      while writer == -1 {
-        writer = unsafe open(input, O_WRONLY | O_NONBLOCK)
-        usleep(1_000)
+      // opened once the start has it open, which goes on to the second then
+      if isTheInput {
+        var writer: Int32 = -1
+        while writer == -1 {
+          writer = unsafe open(first, O_WRONLY | O_NONBLOCK)
+          usleep(1_000)
+        }
+        close(writer)
+      } else {
+        close(unsafe open(first, O_RDONLY))
       }
-      close(writer)
-      _ = unsafe open(output, O_RDONLY)
+      _ = unsafe open(second, O_RDONLY)
     }.start()
-    _ = try Running([file], input: input, output: .file(output), errors: .ofThisProcess)
-  #if os(Linux)
-    case "starts-a-script-of-no-interpreter-with-no-file-left-to-open":
-      try writeScriptOfNoInterpreter()
-      try withNoFileLeftToOpen {
-        try run([file], output: .file("\(file).output"), errors: .ofThisProcess)
+    if isTheInput {
+      _ = try Running([file], input: first, output: .file(second), errors: .ofThisProcess)
+    } else {
+      _ = try Running([file], output: .file(first), errors: .file(second))
+    }
+  case "says-who-locks":
+    for name in ["input", "output", "errors"].map({ "\(file).\($0)" }) {
+      let descriptor = unsafe open(name, O_RDWR)
+      var lock = flock()
+      lock.l_type = Int16(F_WRLCK)
+      guard descriptor != -1, unsafe fcntl(descriptor, F_GETLK, &lock) == 0 else {
+        throw Refused(unsafe "cannot ask who locks \(name): \(String(cString: strerror(errno)))")
       }
+      print(
+        "\(name) is \(lock.l_type == Int16(F_UNLCK) ? "not locked" : "locked by \(lock.l_pid)")")
+    }
+  #if os(Linux)
+    case "starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed":
+      let isGivenAFile = words.count > 1
+      if isGivenAFile { try writeScriptOfNoInterpreter() }
+      let own = dup(1)
+      close(1)
+      defer {
+        dup2(own, 1)
+        close(own)
+      }
+      try run(
+        [isGivenAFile ? file : "true"],
+        output: isGivenAFile ? .file("\(file).output") : .ofThisProcess,
+        errors: .file("/dev/stdout"))
     case "ends-one-after-what-it-started-with-no-file-left-to-open":
       let program = try startOneThatStartsAnotherGroup()
       switch words.dropFirst(2).first ?? "" {

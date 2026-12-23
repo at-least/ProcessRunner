@@ -121,9 +121,8 @@ struct ProcessesNotRead: Error {
     _ said: String, andAlso: String = "", beforeTheNext call: String, end: End? = nil
   ) -> Refused {
     let mend =
-      error == EMFILE
-      ? "\(closingFilesOrRaisingTheLimit), before the next \(call)"
-      : "Look for why the system refuses them to this process: on Linux they are read in /proc"
+      mendOfNoFileLeftToOpen(error).map { "\($0), before the next \(call)" }
+      ?? "Look for why the system refuses them to this process: on Linux they are read in /proc"
     let rest = isAtTheSignal ? "" : ". \(andAlso)\(mend)"
     return Refused("\(said), \(whyItMayRun())\(rest)", end: end)
   }

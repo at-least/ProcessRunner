@@ -7,14 +7,12 @@ struct RefusedStart {
   /// As the system was given it, which reads it in `folder` where it is not from the root.
   let program: String
   let folder: String?
-  let input: String
-  let output: OutputDestination
-  let errors: OutputDestination
+  let steps: [StepOfAStart]
+  /// The folder that this library made for what the program prints, where its caller names no file for that.
+  let scratch: String?
   /// The system's number of its error.
   let error: Int32
 
-  /// Finds out which it was, by opening each file again as the start does, in its order: what fails with the same error is
-  /// the cause. A file that the start did not come to is not looked at, as one before it is the cause then.
   func refusal() -> Refused {
     let start =
       "cannot start \(Running.firstWords(of: words))\(folder.map { " in \($0)" } ?? "")"
@@ -23,29 +21,13 @@ struct RefusedStart {
       return Refused(
         "\(start): \(systemsWords): no file is left to open. \(mend), before this start")
     }
-    // no file gives these, and at the first two the start may have opened none: a look would make its files, and open a pipe
-    // whose other end waits for the program
-    if [EAGAIN, ENOMEM, E2BIG, ENOEXEC].contains(error) {
-      return Refused("\(start): \(systemsWords): \(causeAndMendInTheProgram())")
-    }
-    for file in files {
-      if let cause = file.causeInTheDescriptorItNames(of: error) {
-        return Refused("\(start) or open \(file.path): \(systemsWords): \(cause)")
-      }
-      let itsError = file.errorOfOpening()
-      if itsError == error {
-        return Refused(
-          "\(start) or open \(file.path): \(systemsWords): \(file.causeAndMend(of: error))")
-      }
-      if let mend = mendOfNoFileLeftToOpen(itsError) {
-        let opened =
-          filesOfTheCaller.isEmpty ? "" : " or open \(filesOfTheCaller.joined(separator: " "))"
-        return Refused(
-          "\(start)\(opened): \(systemsWords): which it was could not be looked for, as no file was left to open. "
-            + "\(mend), and start it again: the refusal says it then")
-      }
-    }
-    if let folder, errorOfEntering(folder) == error {
+    // refused as no process could be made, so that the start opened no file: a look, made as one can be again, would empty
+    // the files that are written to
+    let isOfNoStep = [EAGAIN, ENOMEM].contains(error)
+    switch isOfNoStep ? nil : stepRefused(with: error, of: steps) {
+    case .opens(let file):
+      return Refused("\(start) or open \(file.path): \(systemsWords): \(causeAndMend(in: file))")
+    case .enters(let folder):
       let path = quotedForAShell(fromTheRoot(folder))
       let mend =
         error == EACCES
@@ -54,21 +36,9 @@ struct RefusedStart {
       return Refused(
         "\(start): \(systemsWords): it is the folder it is to start in that this process cannot enter: \(mend), or name "
           + "another in in:")
+    case nil:
+      return Refused("\(start): \(systemsWords): \(causeAndMendInTheProgram())")
     }
-    return Refused("\(start): \(systemsWords): \(causeAndMendInTheProgram())")
-  }
-
-  /// In the order in which the start opens them.
-  private var files: [FileOfAStart] {
-    [FileOfAStart(use: .input, path: input)]
-      + [(FileOfAStart.Use.output, output), (.errors, errors)].compactMap { use, destination in
-        if case .file(let path) = destination { FileOfAStart(use: use, path: path) } else { nil }
-      }
-  }
-
-  /// Without the one a program reads where its start names none.
-  private var filesOfTheCaller: [String] {
-    Set(files.map(\.path).filter { $0 != "/dev/null" }).sorted()
   }
 
   /// For a program that was found and may be run, given files that could be opened.
@@ -91,10 +61,12 @@ struct RefusedStart {
         + "rule of the system's that keeps it from running, as one of SELinux or AppArmor"
     case ENOEXEC:
       return
-        "it is neither a program of this system nor a script whose first line names its interpreter. Where it is a "
-        + "script, write that line, as #!/bin/sh, or give the interpreter as the first word and \(file) as the second. "
-        + "Where it is a program, it was built for another system or is not whole, which file \(file) shows: get the "
-        + "one for this system"
+        "the system can run neither the file nor what its first line names, which head -n 1 \(file) | cat -v shows. Where "
+        + "it is a script, #! has to be the first two bytes of that line (M-oM-;M-? before them is a byte order mark, to "
+        + "be taken out), and after them the path of a program of this system, as in #!/bin/sh, on a line no longer than "
+        + "the system reads (255 bytes on Linux); or give the interpreter as the first word and \(path) as the second. "
+        + "Where it is a program, it was built for another system or is not whole, which file \(file) shows: get the one "
+        + "for this system"
     case E2BIG:
       return
         "its words and its variables are longer than the system takes, all together or one of them alone: give it less, "
@@ -109,16 +81,17 @@ struct RefusedStart {
         + "there is more"
     #if os(Linux)
       // macOS starts a program whose file is held
-      case ETXTBSY:
-        if let own = files.first(where: { $0.use != .input && isOneFile($0.path, path) }) {
-          return
-            "its \(own.use.rawValue) \(own.use == .output ? "goes" : "go") to the file of the program itself, which is held "
-            + "open for writing by that as it is started: give another file in \(own.use.rawValue):"
-        }
-        return causesOfABusyFile(file)
+      case ETXTBSY: return causesOfABusyFile(file)
     #endif
     default:
-      let written = files.filter { $0.use != .input }.map { quotedForAShell(fromTheRoot($0.path)) }
+      let written = steps.compactMap { step in
+        // the library's own are gone as this is read
+        if case .opens(let file) = step, file.use != .input, scratch == nil {
+          quotedForAShell(fromTheRoot(file.path))
+        } else {
+          nil
+        }
+      }
       let andTheFiles =
         written.isEmpty
         ? "" : ", at whether \(written.joined(separator: " and ")) may be emptied and written"
@@ -127,84 +100,118 @@ struct RefusedStart {
         + "what the system's manual says of this error (man 2 execve)"
     }
   }
+
+  private func causeAndMend(in file: FileOfAStart) -> String {
+    let its = "it is the file of its \(file.use.rawValue) that cannot be opened"
+    if let scratch, file.path.hasPrefix("\(scratch)/") {
+      return
+        "\(its), which this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
+    }
+    return "\(its): \(file.mendWhereTheCallerNamesIt(of: error))"
+  }
 }
 
-/// A file that a program is given as it is started.
-private struct FileOfAStart {
-  /// Each named as the argument of the start is.
-  enum Use: String {
-    case input, output, errors
-
-    var descriptor: Int32 {
-      switch self {
-      case .input: 0
-      case .output: 1
-      case .errors: 2
+extension FileOfAStart {
+  /// What is wrong of it too, where that is known.
+  fileprivate func mendWhereTheCallerNamesIt(of error: Int32) -> String {
+    let another = "give another file in \(use.rawValue):"
+    if path == "/dev/null", fileStatus(path) == nil {
+      return "this process finds no /dev/null, which \(whatDevNullIsFor): \(makingDevNull)"
+    }
+    #if os(Linux)
+      // the program has no descriptor from 3 up as its files are opened, and the one that a file is to be is closed just
+      // before that
+      if error == ENOENT, let named = descriptorItNames {
+        let mend =
+          use != .input && named == use.descriptor
+          ? "write \(use.rawValue): .ofThisProcess for this process's own"
+          : "give the path of the file itself in \(use.rawValue):"
+        return "that names descriptor \(named), which is closed in the program by then: \(mend)"
       }
+    #endif
+    let fromRoot = fromTheRoot(path)
+    let file = quotedForAShell(fromRoot)
+    switch error {
+    case ENOENT where path.isEmpty: return "the path is empty: \(another)"
+    case EISDIR,
+      ENOENT where path.hasSuffix("/"):
+      return "that path is one of a folder, not of a file: \(another)"
+    case ENOENT where use == .input:
+      return "no file is at that path: write it before this start, or \(another)"
+    case ENOENT:
+      let toMake = withWhatItsLinksName(path).folder
+      return
+        "a folder of that path, or of the one it links to, is not there: make it before this start, as by mkdir -p "
+        + "\(quotedForAShell(toMake)), or \(another)"
+    case EACCES:
+      return
+        "this process may not \(use == .input ? "read it" : "write it, or make it in its folder"): give it the right to "
+        + "(ls -ld \(quotedForAShell(fromRoot.folder)) \(file) shows who has it), or \(another)"
+    case ENOTDIR: return "a file stands where that path has a folder: \(another)"
+    case ETXTBSY:
+      return
+        "that is a program that runs, which \(showingWhoHoldsAFile) \(file) shows: \(another), or end the program that "
+        + "runs first"
+    default: return "what mends it is not known here: look at it with ls -ld \(file), or \(another)"
     }
   }
 
-  let use: Use
-  let path: String
-
-  /// As the start opens it, but it is not emptied, a pipe with a name is not waited for, and no terminal becomes this
-  /// process's by it. 0 where it can be opened.
-  func errorOfOpening() -> Int32 {
-    let asTheStart = use == .input ? O_RDONLY : O_WRONLY | O_CREAT | O_APPEND
-    let descriptor = unsafe open(path, asTheStart | O_NONBLOCK | O_NOCTTY | O_CLOEXEC, 0o644)
-    if descriptor == -1 { return errno }
-    close(descriptor)
-    return 0
+  private var whatDevNullIsFor: String {
+    use == .input
+      ? "a program reads that is given nothing to read"
+      : "its \(use.rawValue) \(use == .output ? "is" : "are") to be written to"
   }
 
-  /// A path as /dev/stdout names a descriptor of who opens it. On Linux the program has none from 3 up as its files are
-  /// opened, and the one that a file is to be is closed just before that, while this process still has it. Nil where that
-  /// is not the cause.
-  func causeInTheDescriptorItNames(of error: Int32) -> String? {
-    #if os(Linux)
-      let byName = ["/dev/stdin": Int32(0), "/dev/stdout": 1, "/dev/stderr": 2]
-      let byNumber = ["/dev/fd/", "/proc/self/fd/"].first { path.hasPrefix($0) }
-        .flatMap { Int32(path.dropFirst($0.count)) }
-      guard error == ENOENT, let named = byName[path] ?? byNumber,
-        named == use.descriptor || named >= 3
+  /// That of who opens the path, as /dev/stdout names one. Nil where the path names none.
+  private var descriptorItNames: Int32? {
+    let byName = ["/dev/stdin": Int32(0), "/dev/stdout": 1, "/dev/stderr": 2]
+    let byNumber = ["/dev/fd/", "/proc/self/fd/"].first { path.hasPrefix($0) }
+    return byName[path] ?? byNumber.flatMap { Int32(path.dropFirst($0.count)) }
+  }
+}
+
+#if canImport(Darwin)
+  private let makingDevNull =
+    "where this process runs by chroot, give that the system's /dev; else start the system again, which makes it"
+#else
+  private let makingDevNull =
+    "where this process runs in a container or by chroot, give that the system's /dev; else make it, as by mknod -m 666 "
+    + "/dev/null c 1 3 run as root"
+#endif
+
+/// Of the folder in which this library makes one for what a program prints, where the program's caller names no file.
+func lookAtTheTemporaryFolder() -> String {
+  let folder = quotedForAShell(FileManager.default.temporaryDirectory.path)
+  return
+    "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at "
+    + "whether something removes what is made in it, and at this process's umask; or name another one in the variable TMPDIR"
+}
+
+/// The path from the root, with what a link in it names in its place where that is not there: mkdir makes nothing by such a
+/// link.
+private func withWhatItsLinksName(_ path: String) -> String {
+  var path = fromTheRoot(path)
+  // the system follows no more
+  for _ in 0..<40 {
+    let parts = path.split(separator: "/")
+    let toNothing = parts.indices.lazy.compactMap { last -> String? in
+      let link = "/" + parts[...last].joined(separator: "/")
+      guard fileStatus(link) == nil,
+        let named = try? FileManager.default.destinationOfSymbolicLink(atPath: link)
       else { return nil }
-      let mend =
-        use != .input && named == use.descriptor
-        ? "write \(use.rawValue): .ofThisProcess for this process's own"
-        : "give the path of the file itself in \(use.rawValue):"
-      return
-        "it is the file of its \(use.rawValue) that cannot be opened: that names descriptor \(named), which is closed in the "
-        + "program by then: \(mend)"
-    #else
-      return nil
-    #endif
+      return ([fromTheRoot(named, in: link.folder)] + parts[(last + 1)...].map(String.init))
+        .joined(separator: "/")
+    }
+    guard let followed = toNothing.first else { break }
+    path = followed
   }
+  return path
+}
 
-  func causeAndMend(of error: Int32) -> String {
-    let fromRoot = fromTheRoot(path)
-    let file = quotedForAShell(fromRoot)
-    let itsFolder = quotedForAShell(
-      URL(fileURLWithPath: fromRoot).deletingLastPathComponent().path)
-    let another = "give another file in \(use.rawValue):"
-    let mend =
-      switch error {
-      case ENOENT where path.isEmpty: "the path is empty: \(another)"
-      case ENOENT where use == .input:
-        "no file is at that path: write it before this start, or \(another)"
-      case ENOENT:
-        "a folder of that path, or of the one it links to, is not there: make it before this start, as by mkdir -p "
-          + "\(itsFolder), or \(another)"
-      case EACCES:
-        "this process may not \(use == .input ? "read it" : "write it, or make it in its folder"): give it the right to "
-          + "(ls -ld \(itsFolder) \(file) shows who has it), or \(another)"
-      case EISDIR: "that is a folder: \(another)"
-      case ENOTDIR: "a file stands where that path has a folder: \(another)"
-      case ETXTBSY:
-        "that is a program that runs, which \(showingWhoHoldsAFile) \(file) shows: \(another), or end the program that "
-          + "runs first"
-      default: "what mends it is not known here: look at it with ls -ld \(file), or \(another)"
-      }
-    return "it is the file of its \(use.rawValue) that cannot be opened: \(mend)"
+extension String {
+  /// The one that a path is in.
+  fileprivate var folder: String {
+    URL(fileURLWithPath: self).deletingLastPathComponent().path
   }
 }
 
@@ -213,22 +220,6 @@ private struct FileOfAStart {
 #else
   private let showingWhoHoldsAFile = "fuser -v"
 #endif
-
-/// The beginning of a sentence, as `closingFilesOrRaisingTheLimit` is. Nil for an error of another cause.
-private func mendOfNoFileLeftToOpen(_ error: Int32) -> String? {
-  switch error {
-  case EMFILE: closingFilesOrRaisingTheLimit
-  case ENFILE:
-    "End programs that hold many files open, as it is the whole system that has none left, or raise its limit"
-  default: nil
-  }
-}
-
-/// 0 where it can be entered. By a look that needs the same right as to enter it, as to enter it would move the process.
-private func errorOfEntering(_ folder: String) -> Int32 {
-  var found = stat()
-  return unsafe stat("\(folder)/.", &found) == 0 ? 0 : errno
-}
 
 /// Nil where the system gives none, as for one that is not there.
 func fileStatus(_ path: String) -> stat? {

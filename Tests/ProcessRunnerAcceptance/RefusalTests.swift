@@ -18,6 +18,13 @@ private func refusal(of work: () throws -> Void) -> String? {
 /// The rights of files and folders hold for no root, as in a container.
 private let isNotRoot = geteuid() != 0
 
+#if os(Linux)
+  private let mayMakeASystemOfItsOwn =
+    (try? attempt([
+      "unshare", "--user", "--map-root-user", "--mount", "mount", "-t", "tmpfs", "none", "/dev",
+    ]).end) == .exited(0)
+#endif
+
 /// As an array holds no value that cannot be copied. The program is let go of with it.
 private final class Held {
   let program: Running
@@ -72,7 +79,30 @@ private final class Held {
       refused
         == "cannot start true or open \(errors): No such file or directory: it is the file of its errors that cannot be opened: a "
         + "folder of that path, or of the one it links to, is not there: make it before this start, as by mkdir -p "
-        + #"'\#(folder)/it'\''s none', or give another file in errors:"#)
+        + "\(quoted("\(folder)/it's none")), or give another file in errors:")
+  }
+}
+
+/// The folder that the link is in is there, and so is the link that names the folder of the second.
+@Test func anOutputThatLinksIntoAFolderThatIsNotThereIsNamedWithTheFolderToMake() throws {
+  try inFolder { folder in
+    let (file, linked) = ("\(folder)/file", "\(folder)/linked")
+    try FileManager.default.createSymbolicLink(
+      atPath: file, withDestinationPath: "none/deeper/output")
+    try FileManager.default.createSymbolicLink(
+      atPath: linked, withDestinationPath: "\(folder)/gone")
+    for (output, toMake) in [
+      (file, "none/deeper"), ("\(linked)/deeper/output", "gone/deeper"),
+    ] {
+      let command = "mkdir -p \(quoted("\(folder)/\(toMake)"))"
+      #expect(
+        refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
+          == "cannot start true or open \(output): No such file or directory: it is the file of its output that cannot be "
+          + "opened: a folder of that path, or of the one it links to, is not there: make it before this start, as by "
+          + "\(command), or give another file in output:")
+      try run(["sh", "-c", command], output: nowhere, errors: .ofThisProcess)
+      try run(["true"], output: .file(output), errors: .ofThisProcess)
+    }
   }
 }
 
@@ -80,12 +110,25 @@ private final class Held {
   try inFolder { folder in
     #expect(
       refusal { try run(["true"], output: .file(folder), errors: .ofThisProcess) }
-        == "cannot start true or open \(folder): Is a directory: it is the file of its output that cannot be opened: that is a folder: "
-        + "give another file in output:")
+        == "cannot start true or open \(folder): Is a directory: it is the file of its output that cannot be opened: that path is "
+        + "one of a folder, not of a file: give another file in output:")
+    #expect(
+      refusal { try run(["true"], output: .file("\(folder)/missing/"), errors: .ofThisProcess) }
+        .map { $0.replacing("No such file or directory", with: "Is a directory") }
+        == "cannot start true or open \(folder)/missing/: Is a directory: it is the file of its output that cannot be "
+        + "opened: that path is one of a folder, not of a file: give another file in output:")
     #expect(
       refusal { try run(["true"], output: .file(""), errors: .ofThisProcess) }
         == "cannot start true or open : No such file or directory: it is the file of its output that cannot be opened: the "
         + "path is empty: give another file in output:")
+    #expect(
+      refusal {
+        _ = try Running(
+          ["true"], input: "\(folder)/missing/", output: .ofThisProcess, errors: .ofThisProcess)
+      }
+        == "cannot start true or open \(folder)/missing/: No such file or directory: it is the file of its input that "
+        + "cannot be opened: that path is one of a folder, not of a file: give another file in input:"
+    )
     let file = "\(folder)/file"
     try Data().write(to: URL(fileURLWithPath: file))
     #expect(
@@ -102,7 +145,7 @@ func aFileThatThisProcessMayNotOpenIsRefusedWithWhoMay() throws {
     try Data().write(to: URL(fileURLWithPath: file))
     try #require(unsafe chmod(file, 0) == 0)
     let mend =
-      "give it the right to (ls -ld \(folder) \(file) shows who has it), or give another file in"
+      "give it the right to (ls -ld \(quoted(folder)) \(quoted(file)) shows who has it), or give another file in"
     #expect(
       refusal {
         _ = try Running(["true"], input: file, output: .ofThisProcess, errors: .ofThisProcess)
@@ -129,7 +172,8 @@ func aFolderThatThisProcessMayNotEnterIsRefusedAsTheCause() throws {
         try run(["true"], in: closed, output: .file("\(folder)/output"), errors: .ofThisProcess)
       }
         == "cannot start true in \(closed): Permission denied: it is the folder it is to start in that this process cannot "
-        + "enter: give it the right to (ls -ld \(closed) shows who has it), or name another in in:")
+        + "enter: give it the right to (ls -ld \(quoted(closed)) shows who has it), or name another in in:"
+    )
   }
 }
 
@@ -143,7 +187,7 @@ func aFolderThatThisProcessMayNotEnterIsRefusedAsTheCause() throws {
         try run(["./tool"], in: folder, output: .file("\(folder)/output"), errors: nowhere)
       }
         == "cannot start ./tool in \(folder): No such file or directory: the program is there, but not what the system "
-        + "runs it by. Of a script that is the interpreter that its first line names, which head -n 1 \(folder)/./tool "
+        + "runs it by. Of a script that is the interpreter that its first line names, which head -n 1 \(quoted("\(folder)/./tool")) "
         + "| cat -v shows (a ^M after the name is of a line end of Windows, and makes it another name): install that "
         + "one, or mend the line. Of any other program it is the loader it was built for: get the program that was "
         + "built for this system")
@@ -153,32 +197,40 @@ func aFolderThatThisProcessMayNotEnterIsRefusedAsTheCause() throws {
 @Test func aScriptWhoseInterpreterMayNotRunIsRefusedWithThatCause() throws {
   try inFolder { folder in
     let tool = "\(folder)/tool"
-    try makeFileThatRuns(tool, holding: "#!\(folder)\n")
+    try makeFileThatRuns(tool, holding: "#!/\n")
     #expect(
       refusal { try run([tool], output: nowhere, errors: nowhere) }
         == "cannot start \(tool): Permission denied: this process may run the program, but not what the system runs it by. "
-        + "Of a script that is the interpreter that its first line names, which head -n 1 \(tool) | cat -v shows: name a "
+        + "Of a script that is the interpreter that its first line names, which head -n 1 \(quoted(tool)) | cat -v shows: name a "
         + "program there that this process may run. Of any other program what mends it is not known here: look for a "
         + "rule of the system's that keeps it from running, as one of SELinux or AppArmor")
   }
 }
 
-@Test func aFileThatIsNoProgramAndNamesNoInterpreterIsRefusedWithTheLineToWrite() throws {
+/// The last names a file that is no program itself, or a line that Linux does not read to its end.
+@Test(arguments: [
+  "echo ran\n", "\u{FEFF}#!/bin/sh\necho ran\n",
+  "#!/\(String(repeating: "a", count: 600))\necho ran\n",
+])
+func aFileThatIsNoProgramAndNamesNoneIsRefusedWithWhatItsFirstLineHasToHold(text: String) throws {
   try inFolder { folder in
-    let tool = "\(folder)/tool"
-    try makeFileThatRuns(tool, holding: "echo ran\n")
+    let tool = "\(folder)/a tool"
+    try makeFileThatRuns(tool, holding: text)
+    let file = quoted(tool)
     #expect(
       refusal { try run([tool], output: nowhere, errors: nowhere) }
-        == "cannot start \(tool): Exec format error: it is neither a program of this system nor a script whose first line "
-        + "names its interpreter. Where it is a script, write that line, as #!/bin/sh, or give the interpreter as the "
-        + "first word and \(tool) as the second. Where it is a program, it was built for another system or is not whole, "
-        + "which file \(tool) shows: get the one for this system")
+        == "cannot start \(tool): Exec format error: the system can run neither the file nor what its first line names, "
+        + "which head -n 1 \(file) | cat -v shows. Where it is a script, #! has to be the first two bytes of that line "
+        + "(M-oM-;M-? before them is a byte order mark, to be taken out), and after them the path of a program of this "
+        + "system, as in #!/bin/sh, on a line no longer than the system reads (255 bytes on Linux); or give the "
+        + "interpreter as the first word and \(tool) as the second. Where it is a program, it was built for another "
+        + "system or is not whole, which file \(file) shows: get the one for this system")
   }
 }
 
 @Test func aStartOfMoreThanTheSystemTakesIsRefusedWithThatCause() {
   // longer than Linux takes for one, and than macOS takes for all
-  let long = String(repeating: "a", count: 2_000_000)
+  let long = String(repeating: "a", count: 10_000_000)
   #expect(
     refusal {
       try run(
@@ -247,15 +299,21 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   /// Each names the other as its interpreter.
   @Test func aStartRefusedForACauseThatIsNotKnownSaysSoAndWhatToLookAt() throws {
     try inFolder { folder in
-      let (tool, other) = ("\(folder)/tool", "\(folder)/other")
+      let tool = quoted("\(folder)/./tool")
       let output = "\(folder)/output"
-      try makeFileThatRuns(tool, holding: "#!\(other)\n")
-      try makeFileThatRuns(other, holding: "#!\(tool)\n")
+      try makeFileThatRuns("\(folder)/tool", holding: "#!./other\n")
+      try makeFileThatRuns("\(folder)/other", holding: "#!./tool\n")
       #expect(
-        refusal { try run([tool], output: .file(output), errors: .ofThisProcess) }
-          == "cannot start \(tool): Too many levels of symbolic links: what mends it is not known here. Look at the "
-          + "program with ls -l \(tool) and file \(tool), at whether \(output) may be emptied and written, and at what "
+        refusal { try run(["./tool"], in: folder, output: .file(output), errors: .ofThisProcess) }
+          == "cannot start ./tool in \(folder): Too many levels of symbolic links: what mends it is not known here. Look at the "
+          + "program with ls -l \(tool) and file \(tool), at whether \(quoted(output)) may be emptied and written, and at what "
           + "the system's manual says of this error (man 2 execve)")
+      // its caller names no file, and those of the library are gone by then
+      #expect(
+        refusal { _ = try attempt(["./tool"], in: folder) }
+          == "cannot start ./tool in \(folder): Too many levels of symbolic links: what mends it is not known here. Look at "
+          + "the program with ls -l \(tool) and file \(tool), and at what the system's manual says of this error "
+          + "(man 2 execve)")
     }
   }
 
@@ -280,21 +338,64 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     }
   }
 
-  /// The program was found, and which of the two it is that is not there takes a file to find out.
-  @Test func aRefusedStartWithNoFileLeftToOpenSaysThatTheCauseWasNotLookedFor() throws {
+  /// The file may be opened to be written, and not to be emptied, as the start opens it.
+  @Test func anOutputThatMayNotBeEmptiedIsNamedAndTheErrorsFileIsNotMade() throws {
     try inFolder { folder in
-      let file = "\(folder)/file"
-      let (_, text) = try attempt(
-        [
-          try besideTheTests("signalled-program"),
-          "starts-a-script-of-no-interpreter-with-no-file-left-to-open", file,
-        ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      // Swift's Glibc has no name of it, nor of its numbers: MFD_CLOEXEC | MFD_ALLOW_SEALING, F_ADD_SEALS, F_SEAL_SHRINK
+      let found = try unsafe #require(dlsym(dlopen(nil, RTLD_NOW), "memfd_create"))
+      let makeAFileInMemory = unsafe unsafeBitCast(
+        found, to: (@convention(c) (UnsafePointer<CChar>, UInt32) -> Int32).self)
+      let sealed = unsafe makeAFileInMemory("sealed", 1 | 2)
+      try #require(sealed != -1)
+      defer { close(sealed) }
+      try #require(unsafe write(sealed, "text", 4) == 4)
+      try #require(fcntl(sealed, 1033, 2) == 0)
+      let (output, errors) = ("/proc/\(getpid())/fd/\(sealed)", "\(folder)/errors")
       #expect(
-        text
-          == "refused: cannot start \(file) or open \(file).output: No such file or directory: which it was could not be "
-          + "looked for, as no file was left to open. Close files that this process holds open, or raise its limit of "
-          + "open files (ulimit -n), and start it again: the refusal says it then\ncleaned up")
+        refusal { try run(["true"], output: .file(output), errors: .file(errors)) }
+          == "cannot start true or open \(output): Operation not permitted: it is the file of its output that cannot be "
+          + "opened: what mends it is not known here: look at it with ls -ld \(output), or give another file in output:"
+      )
+      #expect(!FileManager.default.fileExists(atPath: errors))
     }
+  }
+
+  /// The name of this process's output is that of the program's, which is closed with the one and a file with the other: the
+  /// files are looked at together. In a program of one thread, as another could open a file by the number of the closed one
+  /// meanwhile.
+  @Test func errorsThatNameTheOutputAreTheCauseWhereThatIsClosedAndNotWhereItIsAFile() throws {
+    try inFolder { folder in
+      let place = "starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed"
+      let program = try besideTheTests("signalled-program")
+      #expect(
+        try attempt([program, place]).text
+          == "refused: cannot start true or open /dev/stdout: No such file or directory: it is the file of its errors that "
+          + "cannot be opened: that names descriptor 1, which is closed in the program by then: give the path of the file "
+          + "itself in errors:\ncleaned up")
+      let file = "\(folder)/file"
+      let text = try attempt([program, place, file]).text
+      #expect(
+        text.hasPrefix(
+          "refused: cannot start \(file): No such file or directory: the program is there, but not what "
+        ), "\(text)")
+    }
+  }
+
+  /// In the system of a container that was given none. Whoever may make no such system for a run skips it.
+  @Test(.enabled(if: mayMakeASystemOfItsOwn, "it takes the right to user namespaces (unshare)"))
+  func aStartWhereTheSystemHasNoDevNullSaysSo() throws {
+    let (_, text) = try attempt([
+      "unshare", "--user", "--map-root-user", "--mount", "sh", "-c",
+      #"mount -t tmpfs none /dev && exec "$1" writes-into-the-outputs-of-this-process"#, "sh",
+      try besideTheTests("signalled-program"),
+    ])
+    let refused = try #require(text.firstMatch(of: /refused: (.+)/)?.output.1)
+    #expect(
+      refused.hasSuffix(
+        " or open /dev/null: No such file or directory: it is the file of its input that cannot be opened: this "
+          + "process finds no /dev/null, which a program reads that is given nothing to read: where this process runs in "
+          + "a container or by chroot, give that the system's /dev; else make it, as by mknod -m 666 /dev/null c 1 3 run "
+          + "as root"), "\(text)")
   }
 
   /// The system refuses to open it for as long as it runs, whatever its rights are by then.
@@ -307,7 +408,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
       #expect(
         refusal { try run(["true"], output: .file(running), errors: .ofThisProcess) }
           == "cannot start true or open \(running): Text file busy: it is the file of its output that cannot be opened: that is a "
-          + "program that runs, which fuser -v \(running) shows: give another file in output:, or end the program that "
+          + "program that runs, which fuser -v \(quoted(running)) shows: give another file in output:, or end the program that "
           + "runs first")
       #expect(try program.howItEnded() == nil)
     }
@@ -350,15 +451,16 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   }
 #endif
 
-/// The start opens both pipes, and its program then cannot be run. By the time the library looks at the files nobody has
+/// The start opens both pipes, and its program then cannot be run. By the time the library looks for the cause nobody has
 /// the other end of the first, for which an open that waits would hold it for good.
-@Test func aRefusedStartIsNotHeldByAPipeWhoseOtherEndIsGone() throws {
+@Test(arguments: ["input", "output"])
+func aRefusedStartIsNotHeldByAPipeWhoseOtherEndIsGone(first: String) throws {
   try inFolder { folder in
     let file = "\(folder)/file"
     let (end, text) = try attempt(
       [
         try besideTheTests("signalled-program"),
-        "starts-a-script-of-no-interpreter-whose-input-has-no-writer-left", file,
+        "starts-a-script-of-no-interpreter-whose-first-pipe-has-no-other-end-left", file, first,
       ], stoppingAfter: secondsThatOnlyAFaultTakes)
     #expect(end == .exited(0))
     #expect(
@@ -366,6 +468,119 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
         "refused: cannot start \(file): No such file or directory: the program is there, but not what "
       ), "\(text)")
   }
+}
+
+/// A process loses its locks of a file (fcntl, lockf) as it closes any descriptor of it, and SQLite's are such locks.
+@Test func aRefusedStartKeepsTheLocksOfThisProcessOnTheFilesItWasGiven() throws {
+  try inFolder { folder in
+    let tool = "\(folder)/tool"
+    try makeFileThatRuns(tool, holding: "#!/no-such-folder-of-the-tests/sh\n")
+    let file = "\(folder)/file"
+    let names = ["input", "output", "errors"].map { "\(file).\($0)" }
+    let held = names.map { unsafe open($0, O_RDWR | O_CREAT, 0o600) }
+    defer { for descriptor in held { close(descriptor) } }
+    for descriptor in held {
+      var lock = flock()
+      lock.l_type = Int16(F_WRLCK)
+      try #require(unsafe fcntl(descriptor, F_SETLK, &lock) == 0)
+    }
+    func whoLocksThem() throws -> String {
+      try answer([try besideTheTests("signalled-program"), "says-who-locks", file])
+    }
+    let allThree = names.map { "\($0) is locked by \(getpid())" }.joined(separator: "\n")
+    try #require(try whoLocksThem().hasPrefix(allThree))
+    #expect(throws: Refused.self) {
+      _ = try Running(
+        [tool], input: names[0], output: .file(names[1]), errors: .file(names[2]))
+    }
+    #expect(try whoLocksThem().hasPrefix(allThree))
+  }
+}
+
+/// What the library looks for the cause of a refused start by. Where a system does not do so, a refusal of a file that cannot
+/// be opened names the program.
+@Test func theSystemOpensTheFilesOfAStartBeforeItRefusesAProgramWhosePathIsTooLong() throws {
+  try inFolder { folder in
+    let tooLong = "/" + String(repeating: "a", count: Int(PATH_MAX))
+    func errorOfAStart(writingTo file: String) -> Int32 {
+      #if canImport(Darwin)
+        var actions: posix_spawn_file_actions_t?
+      #else
+        var actions = unsafe posix_spawn_file_actions_t()
+      #endif
+      unsafe posix_spawn_file_actions_init(&actions)
+      defer { unsafe posix_spawn_file_actions_destroy(&actions) }
+      unsafe posix_spawn_file_actions_addopen(&actions, 1, file, O_WRONLY | O_CREAT, 0o600)
+      var none: [UnsafeMutablePointer<CChar>?] = unsafe [nil]
+      var started = pid_t()
+      return unsafe posix_spawn(&started, tooLong, &actions, nil, &none, &none)
+    }
+    let orItDoesNot =
+      "this system refuses the path before it opens the files: RefusedStart has to look for the cause by another program"
+    #expect(errorOfAStart(writingTo: "\(folder)/none/file") == ENOENT, "\(orItDoesNot)")
+    #expect(errorOfAStart(writingTo: "\(folder)/file") == ENAMETOOLONG)
+    #expect(FileManager.default.fileExists(atPath: "\(folder)/file"), "\(orItDoesNot)")
+  }
+}
+
+/// A name longer than a file system takes is refused by the error that the look for a cause tells the opened files by.
+@Test func anOutputWhoseNameIsTooLongIsNamedAsTheCause() throws {
+  try inFolder { folder in
+    let output = "\(folder)/\(String(repeating: "a", count: 300))"
+    #expect(
+      refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
+        == "cannot start true or open \(output): File name too long: it is the file of its output that cannot be opened: "
+        + "what mends it is not known here: look at it with ls -ld \(quoted(output)), or give another file in output:"
+    )
+  }
+}
+
+/// Refused before the start, which would empty the file.
+@Test(arguments: ["output", "errors"])
+func aProgramGivenItsOwnFileToWriteIsRefusedAndTheFileIsKept(use: String) throws {
+  try inFolder { folder in
+    let (tool, link) = ("\(folder)/tool", "\(folder)/link")
+    let text = "#!/bin/sh\necho ran\n"
+    try makeFileThatRuns(tool, holding: text)
+    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "tool")
+    let isItsOutput = use == "output"
+    #expect(
+      refusal {
+        try run(
+          ["./tool"], in: folder, output: isItsOutput ? .file(link) : nowhere,
+          errors: isItsOutput ? nowhere : .file(link))
+      }
+        == "cannot start ./tool in \(folder): its \(isItsOutput ? "output goes" : "errors go") to the file of the program itself, "
+        + "which the start would empty: give another file in \(use):")
+    #expect(try String(contentsOfFile: tool, encoding: .utf8) == text)
+  }
+}
+
+/// It makes a folder that nothing can be made in, as this process's umask takes that right away. In a process of its own,
+/// as the umask is that of the process.
+@Test(.enabled(if: isNotRoot, "root may write in every folder"), arguments: [true, false])
+func anAttemptOrAnAnswerThatCannotMakeItsFilesNamesTheTemporaryFolder(isAnAttempt: Bool) async {
+  await #expect(processExitsWith: .success) { [isAnAttempt] in
+    let before = umask(0o300)
+    let refused = #expect(throws: Refused.self) {
+      if isAnAttempt { _ = try attempt(["true"]) } else { _ = try answer(["true"]) }
+    }
+    umask(before)
+    let folder = quoted(FileManager.default.temporaryDirectory.path)
+    let text = refused?.description ?? ""
+    #expect(
+      text.hasPrefix("cannot start true or open \(FileManager.default.temporaryDirectory.path)"),
+      "\(text)")
+    #expect(
+      text.hasSuffix(
+        "/output: Permission denied: it is the file of its output that cannot be opened, which this library makes in "
+          + "the temporary folder: \(lookAtTheTemporaryFolder(folder))"), "\(text)")
+  }
+}
+
+private func lookAtTheTemporaryFolder(_ folder: String) -> String {
+  "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at whether "
+    + "something removes what is made in it, and at this process's umask; or name another one in the variable TMPDIR"
 }
 
 /// The system keeps the end of no program then. In a process of its own, as what it does at a signal holds for all of it.

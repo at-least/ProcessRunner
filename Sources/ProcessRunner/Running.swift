@@ -112,9 +112,9 @@ public struct Running: ~Copyable, Sendable {
   /// cleanup's, which holds for as long as the program runs: see `AtASignal`. A start of no words, in no such folder or
   /// of no such program says that first.
   ///
-  /// A start is refused too, before any file is emptied, where SIGCHLD is ignored, by this process or as it was started,
-  /// or handled with SA_NOCLDWAIT: the system then keeps the end of no program. `signal(SIGCHLD, SIG_DFL)` before the
-  /// first start mends that.
+  /// A start is refused too, before any file is emptied, where its output or its errors would go to the file of the
+  /// program itself, and where SIGCHLD is ignored, by this process or as it was started, or handled with SA_NOCLDWAIT:
+  /// the system then keeps the end of no program. `signal(SIGCHLD, SIG_DFL)` before the first start mends that.
   public init(
     _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
     input: String = "/dev/null",
@@ -122,50 +122,41 @@ public struct Running: ~Copyable, Sendable {
     endingWithin grace: Int = Self.secondsToEnd,
     atASignal: AtASignal = .endsAsWork
   ) throws {
+    try self.init(
+      words, in: folder, environment: environment, input: input, output: output, errors: errors,
+      endingWithin: grace, atASignal: atASignal, scratch: nil)
+  }
+
+  /// `scratch` is the folder that this library made for what the program prints, where its caller names no file for that: a
+  /// refusal does not ask the caller for another file then.
+  init(
+    _ words: [String], in folder: String?, environment: ProgramEnvironment,
+    input: String = "/dev/null",
+    output: OutputDestination, errors: OutputDestination,
+    endingWithin grace: Int = Self.secondsToEnd,
+    atASignal: AtASignal, scratch: String?
+  ) throws {
     guard let first = words.first else {
       throw Refused(
         "no program to start: the words given are empty: give the program's name, or its path, as the first word"
       )
     }
     handleSignals()
+    let steps = StepOfAStart.all(input: input, output: output, errors: errors, folder: folder)
     #if canImport(Darwin)
-      var actions: posix_spawn_file_actions_t?
+      var actions: FileActions
     #else
-      var actions = unsafe posix_spawn_file_actions_t()
+      var actions = unsafe FileActions()
     #endif
-    var steps = unsafe [posix_spawn_file_actions_init(&actions)]
+    var results = unsafe [prepare(&actions, toDo: steps)]
     defer { unsafe posix_spawn_file_actions_destroy(&actions) }
-    // a descriptor this process opened without close-on-exec (a lock, a library's file) is not the program's: on
-    // macOS by the flag below, which closes every one the actions do not open or name
-    #if !canImport(Darwin)
-      unsafe steps.append(posix_spawn_file_actions_addclosefrom_np(&actions, 3))
-    #endif
-    unsafe steps.append(posix_spawn_file_actions_addopen(&actions, 0, input, O_RDONLY, 0))
-    // emptied first, as what an earlier program left there would be read as this one's; appended to, so a program's
-    // output and its errors can share a file
-    let write = O_WRONLY | O_CREAT | O_TRUNC | O_APPEND
-    for (descriptor, destination) in [(Int32(1), output), (2, errors)] {
-      if case .file(let file) = destination {
-        unsafe steps.append(
-          posix_spawn_file_actions_addopen(&actions, descriptor, file, write, 0o644))
-      } else {
-        // on Linux the program has this process's own with nothing asked
-        #if canImport(Darwin)
-          unsafe steps.append(posix_spawn_file_actions_addinherit_np(&actions, descriptor))
-        #endif
+    // on Linux the program has this process's own with nothing asked
+    #if canImport(Darwin)
+      for (descriptor, destination) in [(Int32(1), output), (2, errors)]
+      where destination == .ofThisProcess {
+        unsafe results.append(posix_spawn_file_actions_addinherit_np(&actions, descriptor))
       }
-    }
-    if let folder {
-      #if canImport(Darwin)
-        if #available(macOS 26.0, *) {
-          unsafe steps.append(posix_spawn_file_actions_addchdir(&actions, folder))
-        } else {
-          unsafe steps.append(posix_spawn_file_actions_addchdir_np(&actions, folder))
-        }
-      #else
-        unsafe steps.append(posix_spawn_file_actions_addchdir_np(&actions, folder))
-      #endif
-    }
+    #endif
     // no signal blocked, and none ignored but those ignored when this process began: the mask and the signals this
     // process ignores would pass to the program
     #if canImport(Darwin)
@@ -173,21 +164,21 @@ public struct Running: ~Copyable, Sendable {
     #else
       var attributes = posix_spawnattr_t()
     #endif
-    unsafe steps.append(posix_spawnattr_init(&attributes))
+    unsafe results.append(posix_spawnattr_init(&attributes))
     defer { unsafe posix_spawnattr_destroy(&attributes) }
     var none = sigset_t()
     var toDefault = signalsNotIgnoredWhenThisProcessBegan
     unsafe sigemptyset(&none)
-    unsafe steps.append(posix_spawnattr_setsigmask(&attributes, &none))
-    unsafe steps.append(posix_spawnattr_setsigdefault(&attributes, &toDefault))
+    unsafe results.append(posix_spawnattr_setsigmask(&attributes, &none))
+    unsafe results.append(posix_spawnattr_setsigdefault(&attributes, &toDefault))
     var flags = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETPGROUP
     #if canImport(Darwin)
       flags |= POSIX_SPAWN_CLOEXEC_DEFAULT
     #endif
-    unsafe steps.append(posix_spawnattr_setflags(&attributes, Int16(flags)))
+    unsafe results.append(posix_spawnattr_setflags(&attributes, Int16(flags)))
     // a group of its own, led by it, so that what asks it to end reaches every process it starts
-    unsafe steps.append(posix_spawnattr_setpgroup(&attributes, 0))
-    if let failed = steps.first(where: { $0 != 0 }) {
+    unsafe results.append(posix_spawnattr_setpgroup(&attributes, 0))
+    if let failed = results.first(where: { $0 != 0 }) {
       throw Refused(
         unsafe "cannot prepare \(Self.firstWords(of: words)): \(String(cString: strerror(failed))): what mends it is not known "
           + "here. Look at this process's limit of open files (ulimit -n), which has to be above 3, and at the memory left "
@@ -234,6 +225,14 @@ public struct Running: ~Copyable, Sendable {
           + "has it handled with SA_NOCLDWAIT, and the system keeps the end of no program for it then: call "
           + "signal(SIGCHLD, SIG_DFL) before the first program")
     }
+    for case .opens(let file) in steps
+    where file.use != .input && isOneFile(file.path, fromTheRoot(program, in: folder)) {
+      let use = file.use.rawValue
+      throw Refused(
+        "cannot start \(Self.firstWords(of: words))\(folder.map { " in \($0)" } ?? ""): its \(use) "
+          + "\(file.use == .output ? "goes" : "go") to the file of the program itself, which the start would empty: give another file in \(use):"
+      )
+    }
     // what this process printed stays before what the program prints. A stream of the caller's own is the caller's to
     // flush, as the words on this start ask: fflush(nil) would wait for the lock of each stream there is, and one that
     // another thread reads would hold the start until its read ends
@@ -274,8 +273,8 @@ public struct Running: ~Copyable, Sendable {
     // looked at with no other start held
     guard status == 0 else {
       throw RefusedStart(
-        words: words, program: program, folder: folder, input: input, output: output,
-        errors: errors, error: status
+        words: words, program: program, folder: folder, steps: steps, scratch: scratch,
+        error: status
       ).refusal()
     }
     pid = started

@@ -622,21 +622,6 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
     }
   }
 
-  /// The start opens the file for the program's output before it gives it to the system to run. Nothing else holds it, so
-  /// it can be opened once that start is over.
-  @Test func aProgramGivenItsOwnFileAsItsOutputIsRefusedWithThatCause() throws {
-    try inFolder { folder in
-      let tool = try scriptWrittenByAProgram(in: folder)
-      let refused = #expect(throws: Refused.self) {
-        try run([tool], output: .file(tool), errors: .ofThisProcess)
-      }
-      #expect(
-        refused?.description
-          == "cannot start \(tool): Text file busy: its output goes to the file of the program itself, which is held open "
-          + "for writing by that as it is started: give another file in output:")
-    }
-  }
-
   private func programThatRuns(asIts use: String, asAShellReadsIt path: String) -> String {
     "it is the file of its \(use) that cannot be opened: that is a program that runs, which fuser -v \(path) shows: give another file "
       + "in \(use):, or end the program that runs first"
