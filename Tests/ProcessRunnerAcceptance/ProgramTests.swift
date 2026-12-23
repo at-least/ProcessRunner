@@ -1052,6 +1052,44 @@ func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(whyItStays: String)
   }
 }
 
+private enum CallThatGivesTheEnd: CaseIterable {
+  case wait, waitUpTo, waitWithNoBound, howItEndedAndThenAWaitOfNoTime, run, attempt, answer
+}
+
+/// With no signal come, and the program asked nothing. What it started writes nowhere, as the files it would write into are
+/// those of `attempt` and `answer`.
+@Test(arguments: CallThatGivesTheEnd.allCases, ["", "setpgrp(0, 0);"])
+private func aCallThatGivesTheEndOfAProgramLeavesRunningWhatThatStarted(
+  call: CallThatGivesTheEnd, group: String
+) throws {
+  try inFolder { folder in
+    let pidFile = "\(folder)/pid"
+    let child =
+      group + #"open(F, ">$ARGV[0].part"); print F $$; close F; "#
+      + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
+    // it ends once what it started is there
+    let script =
+      #"perl -e "$1" "$2" > /dev/null 2>&1 & i=0; "#
+      + #"while [ ! -e "$2" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done"#
+    let words = ["sh", "-c", script, "sh", child, pidFile]
+    let seconds = secondsThatOnlyAFaultTakes
+    func started() throws -> Running { try Running(words, output: nowhere, errors: nowhere) }
+    switch call {
+    case .wait: #expect(try started().wait(stoppingAfter: seconds) == .exited(0))
+    case .waitUpTo: #expect(end(of: try started().wait(upTo: Double(seconds))) == .exited(0))
+    case .waitWithNoBound: #expect(try started().waitWithNoBound() == .exited(0))
+    case .howItEndedAndThenAWaitOfNoTime:
+      let program = try started()
+      try #require(try endOnceThere(of: program) == .exited(0))
+      #expect(end(of: try program.wait(upTo: 0)) == .exited(0))
+    case .run: try run(words, output: nowhere, errors: nowhere, stoppingAfter: seconds)
+    case .attempt: #expect(try attempt(words, stoppingAfter: seconds).end == .exited(0))
+    case .answer: #expect(try answer(words, stoppingAfter: seconds).isEmpty)
+    }
+    #expect(try wasRunningAndIsKilled(processNamed(in: pidFile)))
+  }
+}
+
 /// The child does not ignore the signal, and nothing else ends it: a wait that gives the end leaves what runs.
 @Test func whatAProgramStartedInItsGroupIsAskedToEndWithIt() throws {
   try inFolder { folder in
