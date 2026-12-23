@@ -491,14 +491,15 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
           try run(["tool"], environment: onThePath, output: .ofThisProcess, errors: .ofThisProcess)
         }
         #expect(
-          found?.description == "cannot start tool: Text file busy: \(causesOfABusyFile(at: tool))")
+          found?.description
+            == "cannot start tool: Text file busy: \(causesOfABusyFile(at: quoted(tool)))")
         // the system reads the path in the folder the program starts in, and who runs fuser is in another
         let inItsFolder = #expect(throws: Refused.self) {
           try run(["./tool"], in: folder, output: .ofThisProcess, errors: .ofThisProcess)
         }
         #expect(
           inItsFolder?.description
-            == "cannot start ./tool in \(folder): Text file busy: \(causesOfABusyFile(at: "\(folder)/./tool"))"
+            == "cannot start ./tool in \(folder): Text file busy: \(causesOfABusyFile(at: quoted("\(folder)/./tool")))"
         )
         // its output goes into a file of the library's own, of which its caller knows nothing
         let attempted = #expect(throws: Refused.self) {
@@ -528,7 +529,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
       }
       #expect(
         refused?.description
-          == "cannot start \(tool): Text file busy: \(causesOfABusyFile(at: tool))")
+          == "cannot start \(tool): Text file busy: \(causesOfABusyFile(at: quoted(tool)))")
       try Data().write(to: URL(fileURLWithPath: "\(folder)/file.may-end"))
       #expect(try writing.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == .exited(0))
       try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
@@ -554,7 +555,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
         }
         #expect(
           refused?.description
-            == "cannot start \(tool): Text file busy: \(causesOfABusyFile(at: tool))")
+            == "cannot start \(tool): Text file busy: \(causesOfABusyFile(at: quoted(tool)))")
         kill(holder, SIGKILL)
         #expect(waitpid(holder, nil, 0) == holder)
         try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
@@ -580,7 +581,8 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
       #expect(
         refused?.description
           == "cannot start true or open \(running): Text file busy: "
-          + programThatRuns(asIts: isItsOutput ? "output" : "errors", asAShellReadsIt: running))
+          + programThatRuns(
+            asIts: isItsOutput ? "output" : "errors", asAShellReadsIt: quoted(running)))
       #expect(try program.howItEnded() == nil)
     }
   }
@@ -1473,7 +1475,8 @@ private let runningInAGroupOfItsOwn =
       let numbers = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
         .compactMap { Int32($0) }
       try #require(numbers.count == 2)
-      #expect(try !wasRunningAndIsKilled(numbers[0]))
+      // not killed by its number, which was given back, so that another process may have it
+      #expect(try !isRunning(numbers[0]))
       #expect(try wasRunningAndIsKilled(numbers[1]))
       let words = try #require(text.firstMatch(of: /its words are (.+)\n/)?.output.1)
       let next = call == "wait" ? "wait past its time" : "call of killAlone()"
@@ -1503,6 +1506,10 @@ private let runningInAGroupOfItsOwn =
     } else {
       #expect(text.hasPrefix(refusal + "; and /"), "\(text)")
       let folder = try #require(text.firstMatch(of: /; and (.+) cannot be removed:/)?.output.1)
+      #expect(
+        text
+          == "\(refusal); and \(cannotBeRemoved(String(folder), "Too many open files"))\ncleaned up"
+      )
       try FileManager.default.removeItem(atPath: String(folder))
     }
   }

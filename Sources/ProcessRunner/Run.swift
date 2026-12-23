@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// Runs a program to its end, as `Running` starts it and `wait` waits for it, with what it prints written where
 /// `output` and `errors` say; another end than exit status 0 is refused. What the program started runs on after that
@@ -35,9 +34,7 @@ private func whereItsWordsAre(
   let status = fileStatus(errors)
   let isEmpty = status.map { $0.st_mode & S_IFMT == S_IFREG && $0.st_size == 0 } ?? false
   let isNowhere = isOneFile(errors, "/dev/null")
-  let whatItHolds =
-    isEmpty ? ", which holds nothing" : isNowhere ? ", which keeps nothing" : ""
-  let errorsFile = "\(fromTheRoot(errors))\(whatItHolds)"
+  let errorsFile = "\(fromTheRoot(errors))\(isEmpty ? ", which holds nothing" : "")"
   guard case .file(let output) = output else { return "; its errors went to \(errorsFile)" }
   if isOneFile(output, errors) { return "; its output and its errors went to \(errorsFile)" }
   let andItsOutput = isEmpty || isNowhere ? ", and its output to \(fromTheRoot(output))" : ""
@@ -46,9 +43,10 @@ private func whereItsWordsAre(
 
 /// How a program ended, and all it printed, its errors among its output, with no line end after the last. What the
 /// program started runs on after that end; where the program runs past `seconds`, it is ended together with what it
-/// started, and refused where that could not be looked for, as `Running.wait(stoppingAfter:)` says. The first call takes
-/// four signals for this process: see `handleSignals()`. After one of them no program of the work's is started, and one
-/// that runs then is ended: see `AtASignal`.
+/// started, and refused, with nothing of what it printed, where that could not be looked for, as
+/// `Running.wait(stoppingAfter:)` says. Refused so too where the folder it printed into cannot be removed, which holds
+/// that still. The first call takes four signals for this process: see `handleSignals()`. After one of them no program
+/// of the work's is started, and one that runs then is ended: see `AtASignal`.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter seconds: Int = programBound,
@@ -67,7 +65,8 @@ public func attempt(
 /// What a program printed up to its end, its errors apart. What the program started runs on after that end; where the
 /// program runs past `seconds`, it is ended together with what it started. Refused where it ended otherwise than with
 /// exit status 0, with the last of its errors, or of its output where it wrote no error; but without them where what it
-/// started could not be looked for past `seconds`, as `Running.wait(stoppingAfter:)` says. The first call takes four
+/// started could not be looked for past `seconds`, as `Running.wait(stoppingAfter:)` says. Refused too, with nothing of
+/// what it printed, where the folder it printed into cannot be removed, which holds that still. The first call takes four
 /// signals for this process: see `handleSignals()`. After one of them no program of the work's is started, and one that
 /// runs then is ended: see `AtASignal`.
 public func answer(
@@ -83,13 +82,10 @@ public func answer(
     ).wait(stoppingAfter: seconds)
     guard end == .exited(0) else {
       let written = try trimmedText(ofFile: errors)
-      let holdsLineEnds = [output, errors].contains {
-        fileStatus($0).map { $0.st_size > 0 } ?? false
-      }
       let said = lastLines(of: written.isEmpty ? try trimmedText(ofFile: output) : written)
       throw Refused(
         "\(said.isEmpty ? "" : "\(said)\n")\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller)"
-          + (said.isEmpty ? "; it printed \(holdsLineEnds ? "line ends alone" : "nothing")" : ""),
+          + (said.isEmpty ? "; it printed no text" : ""),
         end: end)
     }
     return try trimmedText(ofFile: output)
@@ -112,33 +108,48 @@ private func trimmedText(ofFile path: String) throws -> String {
   return String(text)
 }
 
-/// Counts the folders of `inScratch`. With no file left for this process to open each `UUID()` is the same on Linux, and two
-/// programs would print into one folder.
-private let scratchFolders = Atomic<Int>(0)
-
 /// A folder for one program's output, deleted after.
 private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
-  let number = scratchFolders.wrappingAdd(1, ordering: .relaxed).newValue
-  let folder = FileManager.default.temporaryDirectory.appending(
-    path: "process-runner-\(getpid())-\(number)-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-  let made = Result { try work(folder.path) }
+  let folder = try makeScratch()
+  let made = Result { try work(folder) }
   do {
-    try FileManager.default.removeItem(at: folder)
+    try FileManager.default.removeItem(atPath: folder)
   } catch {
     var first: (any Error)?
     if case .failure(let error) = made { first = error }
     let refused = first as? Refused
-    // a refusal says what is needed of it already; without one this takes the place of what the program printed
-    let mend =
-      "rm -rf \(quotedForAShell(folder.path)) removes it, run as root where that is refused too"
-    let whatItHolds =
-      refused == nil
-      ? "what the program printed is in it: read it there, then \(mend)"
-      : "nothing in it is needed any more, and \(mend)"
     throw Refused(
-      "\(first.map { "\($0); and " } ?? "")\(folder.path) cannot be removed: \(error): \(whatItHolds)",
+      "\(first.map { "\($0); and " } ?? "")\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): whatever the "
+        + "program printed is in it, to be read there if it is needed: then rm -rf \(quotedForAShell(folder)) removes it, run as "
+        + "root where that is refused too",
       end: refused?.end, notOnThePath: refused?.notOnThePath)
   }
   return try made.get()
+}
+
+private func makeScratch() throws(Refused) -> String {
+  let temporary = FileManager.default.temporaryDirectory
+  func refusal(_ systemsWords: String) -> Refused {
+    Refused(
+      "cannot make a folder for what the program prints in the temporary folder \(temporary.path): \(systemsWords): "
+        + lookAtTheTemporaryFolder())
+  }
+  do {
+    try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+  } catch { throw refusal(systemsWords(of: error, at: temporary.path)) }
+  var template = Array(temporary.appending(path: "process-runner-XXXXXX").path.utf8CString)
+  guard let made = unsafe mkdtemp(&template) else {
+    throw refusal(unsafe String(cString: strerror(errno)))
+  }
+  return unsafe String(cString: made)
+}
+
+/// With the path that Foundation's error names, where that is another than the one it was asked for: a folder may be
+/// refused for a file deep in it.
+private func systemsWords(of error: any Error, at asked: String) -> String {
+  guard let error = error as? CocoaError, let ofTheSystem = error.underlying as? POSIXError else {
+    return "\(error)"
+  }
+  let named = error.filePath.flatMap { $0 == asked ? nil : " (\($0))" } ?? ""
+  return unsafe String(cString: strerror(ofTheSystem.code.rawValue)) + named
 }

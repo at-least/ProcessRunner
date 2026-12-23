@@ -58,9 +58,10 @@ that takes longer: give it its seconds at its start, by `Running`'s `endingWithi
   one has ended.
 
 On Linux, with no file left for your process to open, the system's processes cannot be read, so what a program started in
-groups of its own is not found and runs on. Each call that looks for it throws then, once it has ended what it is to end,
-and says what may still run: `processes()`, `killAlone()`, `endAfterWhatItStarted()` and each wait past its bound, that of
-`run`, `answer` and `attempt` too. Letting go of a program and `askToEnd()` cannot throw, and do not say it.
+groups of its own is not found and runs on. Each call that ends a program and looks for that throws then, once it has
+ended what it is to end, and says what may still run: `killAlone()`, `endAfterWhatItStarted()` and `wait(stoppingAfter:)`
+past its bound, and so `run`, `answer` and `attempt` past theirs. `processes()`, which ends nothing, throws too, as it
+cannot name them. Letting go of a program and `askToEnd()` cannot throw, and do not say it.
 
 Where your process ignores SIGCHLD, or was started so, the system keeps the end of no program for it: every start is
 refused then. Call `signal(SIGCHLD, SIG_DFL)` before the first program.

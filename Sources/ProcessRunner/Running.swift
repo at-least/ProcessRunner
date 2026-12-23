@@ -544,8 +544,8 @@ public struct Running: ~Copyable, Sendable {
   /// Kills the program at once, and gives the rest of its group the seconds it has to end by itself before that is
   /// killed too: a filter it writes to meets the end of its input and writes what it holds. A process it started in a
   /// group of its own is asked to end then. It does not throw for a signal, but where the processes cannot be read, as on
-  /// Linux with no file left for this process to open: the program and its group are ended by then, and what it started in
-  /// groups of their own may still run.
+  /// Linux with no file left for this process to open, or could not be as a signal came, though they can be now: the program
+  /// and its group are ended by then, and what it started in groups of their own may still run.
   public consuming func killAlone() throws {
     let pid = self.pid
     let grace = self.grace

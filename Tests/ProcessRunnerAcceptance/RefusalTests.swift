@@ -15,6 +15,11 @@ private func refusal(of work: () throws -> Void) -> String? {
   return nil
 }
 
+func cannotBeRemoved(_ folder: String, _ systemsWords: String) -> String {
+  "\(folder) cannot be removed: \(systemsWords): whatever the program printed is in it, to be read there if it is needed: then "
+    + "rm -rf \(quoted(folder)) removes it, run as root where that is refused too"
+}
+
 /// The rights of files and folders hold for no root, as in a container.
 private let isNotRoot = geteuid() != 0
 
@@ -414,26 +419,22 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     }
   }
 
-  /// Its program closes a folder beside its own output, which the system names to it. The text of an attempt is given by nothing else then, and that of an answer that was refused stands before it.
+  /// Its program closes a folder beside its own output, which the system names to it. The text of an attempt is given by
+  /// nothing else then, and that of an answer that was refused stands before it.
   @Test(
     .enabled(if: isNotRoot, "root may remove what is in every folder"), arguments: [true, false])
   func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommand(isAnAttempt: Bool)
     throws
   {
-    func whatItHolds(_ folder: String) -> String {
-      let command = "rm -rf \(folder) removes it, run as root where that is refused too"
-      return isAnAttempt
-        ? "what the program printed is in it: read it there, then \(command)"
-        : "nothing in it is needed any more, and \(command)"
-    }
     try inFolder { folder in
       let named = "\(folder)/named"
       let closing =
         #"d=$(dirname "$(readlink /proc/self/fd/2)"); echo "$d" > "$1"; mkdir "$d/in"; "#
         + #": > "$d/in/file"; chmod 500 "$d/in"; exit 3"#
       let words = ["sh", "-c", closing, "sh", named]
-      let refused = try #require(
-        refusal { if isAnAttempt { _ = try attempt(words) } else { _ = try answer(words) } })
+      let refused = refusal {
+        if isAnAttempt { _ = try attempt(words) } else { _ = try answer(words) }
+      }
       let left = try String(contentsOfFile: named, encoding: .utf8)
         .trimmingCharacters(in: .whitespacesAndNewlines)
       defer {
@@ -441,12 +442,10 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
         try? FileManager.default.removeItem(atPath: left)
       }
       #expect(FileManager.default.fileExists(atPath: "\(left)/in/file"))
-      // between the two stands Foundation's own description, whose parts are in another order each time
       let before =
         isAnAttempt
-        ? "" : "\(Running.firstWords(of: words)) ended with exit status 3; it printed nothing; and "
-      #expect(refused.hasPrefix("\(before)\(left) cannot be removed: "), "\(refused)")
-      #expect(refused.hasSuffix(": \(whatItHolds(left))"), "\(refused)")
+        ? "" : "\(Running.firstWords(of: words)) ended with exit status 3; it printed no text; and "
+      #expect(refused == before + cannotBeRemoved(left, "Permission denied (\(left)/in/file)"))
     }
   }
 #endif
@@ -578,6 +577,22 @@ func anAttemptOrAnAnswerThatCannotMakeItsFilesNamesTheTemporaryFolder(isAnAttemp
   }
 }
 
+/// In a process of its own, whose temporary folder it is.
+@Test func anAttemptWhoseTemporaryFolderCannotBeUsedNamesIt() async {
+  await #expect(processExitsWith: .success) {
+    try inFolder { folder in
+      let temporary = "\(folder)/file/in it"
+      try Data().write(to: URL(fileURLWithPath: "\(folder)/file"))
+      unsafe setenv("TMPDIR", temporary, 1)
+      try #require(FileManager.default.temporaryDirectory.path == temporary)
+      #expect(
+        refusal { _ = try attempt(["true"]) }
+          == "cannot make a folder for what the program prints in the temporary folder \(temporary): Not a directory: "
+          + lookAtTheTemporaryFolder(quoted(temporary)))
+    }
+  }
+}
+
 private func lookAtTheTemporaryFolder(_ folder: String) -> String {
   "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at whether "
     + "something removes what is made in it, and at this process's umask; or name another one in the variable TMPDIR"
@@ -636,8 +651,8 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
     )
     #expect(
       refused("exit 3", .file(output), nowhere)
-        == "sh -c exit 3 ended with exit status 3; its errors went to /dev/null, which keeps nothing, and its output to "
-        + "\(output)")
+        == "sh -c exit 3 ended with exit status 3; its errors went to /dev/null, and its output to \(output)"
+    )
     // whether anything was written there is not to be seen
     let pipe = "\(folder)/pipe"
     try #require(unsafe mkfifo(pipe, 0o600) == 0)
@@ -660,7 +675,7 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
 @Test func anAnswersRefusalSaysWhereTheProgramPrintedNothing() {
   #expect(
     refusal { _ = try answer(["sh", "-c", "echo; exit 3"]) }
-      == "sh -c echo; exit 3 ended with exit status 3; it printed line ends alone")
+      == "sh -c echo; exit 3 ended with exit status 3; it printed no text")
   #expect(
-    refusal { _ = try answer(["false"]) } == "false ended with exit status 1; it printed nothing")
+    refusal { _ = try answer(["false"]) } == "false ended with exit status 1; it printed no text")
 }

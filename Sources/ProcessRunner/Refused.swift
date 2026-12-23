@@ -4,7 +4,9 @@ import Foundation
 /// and how it is mended, for whoever has to mend it, also where that is in the call. A refusal after a signal is of
 /// nothing wrong, as this process was asked to end: it says what was not done, and no mend. Nor does one of a program that
 /// ended by itself otherwise than with exit status 0, as the library cannot know what mends that: it gives the program's own
-/// words, or says where they are.
+/// words, or names the files they went to, and says nothing of them where they went to this process's own errors, as they
+/// stand above it there. Where the library cannot know what mends another thing, the refusal says that it is not known
+/// here, and what to look at.
 public struct Refused: Error, CustomStringConvertible, Sendable {
   public let description: String
   /// Where a program's end is the cause.
