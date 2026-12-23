@@ -21,8 +21,8 @@ built and tested, by `one-gate test --all` in its checkout.
 Each was asked for or looked at, and has the reason beside it. It is not raised again without what would change it.
 
 - An async form of the waits, of `killAlone()` or of letting go: every wait holds its thread, and letting go happens at
-  the end of a scope, where nothing can be awaited. With a second program that calls the library from async code all
-  waits are weighed at once, never two of them.
+  the end of a scope, where nothing can be awaited. With a second program that calls the library from async code
+  this is weighed again, for all the waits together and not for some of them.
 - A call that gives up a program that has ended and leaves what it had started: `wait(upTo: 0)` does it.
 - A wait past its bound that gives both the end and what may still run: the refusal's `end` is there for a caller that
   decides by the end.
@@ -32,7 +32,7 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
   reader needs differs by the place that prints it, not by the refusal. A cause gets a value of its own (`end`,
   `notOnThePath`, `whyTheProcessesWereNotRead`) where a caller knows better than the library what follows from it.
 - A field of `Refused` that says whether the program was started: what `Running(…)` throws and what its wait throws
-  tells it.
+  tells it. A caller of `run`, `attempt` or `answer` that has to know starts by `Running`.
 - A line of the library's own on standard error where a start is refused after a signal: it cannot tell a cleanup's
   start that lacks its mark from a start of the work's, and what is said of a refusal is the caller's.
 - `endingWithin:` at `run`, `attempt` and `answer`, and `programBound` changed from outside a call: a start by `Running`
@@ -41,4 +41,5 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
   the refusal names the folder.
 - A second try of a start whose program is held open for writing: the refusal says how to see who holds it, and what to
   do for each cause.
-- Fewer than the seven declarations that refuse a dictionary for `environment:`: with four the compiler's words mislead.
+- Fewer declarations than EnvironmentGivenAsADictionary.swift has to refuse a dictionary for `environment:`: with one
+  for each name the compiler's words mislead.
