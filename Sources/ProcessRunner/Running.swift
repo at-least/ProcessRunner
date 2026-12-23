@@ -249,8 +249,8 @@ public struct Running: ~Copyable, Sendable {
     self.isOfTheCleanup = isOfTheCleanup
   }
 
-  /// Waits for its end, which leaves running what the program started. One that runs past `seconds` is ended as one let
-  /// go of is, with what it started, and `.stopped` is its end.
+  /// Waits for its end. What the program started runs on after that end; where the program runs past `seconds`, it is
+  /// ended together with what it started, as one let go of is, and `.stopped` is its end.
   ///
   /// A signal that asks this process to end ends no wait for a program of the cleanup's, as `AtASignal.runsAsCleanup`
   /// says. For one of the work's this throws once such a signal has come, but only after the program and what it
@@ -274,11 +274,11 @@ public struct Running: ~Copyable, Sendable {
   /// turn begins where one is over.
   static let secondsOfATurn = 1.0
 
-  /// Waits for its end however long it runs, which leaves running what the program started: for a server of the work's
-  /// that is to run until a signal ends this process, and for a program whose words this process was given, where a
-  /// bound is for the one who gave them to set. It is never stopped for its time, so `.stopped` is never its end.
-  /// Throws as `wait(stoppingAfter:)` does. For a program of the cleanup's it does not throw for a signal: one that
-  /// hangs is then ended by a second SIGINT or SIGTERM alone.
+  /// Waits for its end however long it runs: for a server of the work's that is to run until a signal ends this
+  /// process, and for a program whose words this process was given, where a bound is for the one who gave them to set.
+  /// What the program started runs on after that end. The program is never stopped for its time, so `.stopped` is never
+  /// its end. Throws as `wait(stoppingAfter:)` does. For a program of the cleanup's it does not throw for a signal: one
+  /// that hangs is then ended by a second SIGINT or SIGTERM alone.
   public consuming func waitWithNoBound() throws -> End {
     var program = self
     while true {
@@ -297,12 +297,13 @@ public struct Running: ~Copyable, Sendable {
     if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() { throw refusalOfTheSignal() }
   }
 
-  /// Its end, which leaves running what the program started, or the program itself where it still runs after `seconds`,
-  /// to wait for again. Whether it has ended by now, and how, is asked of `howItEnded()`, which leaves the program to
-  /// the caller. Throws as `wait(stoppingAfter:)` does, with 0 seconds too. It throws for a signal only once the
-  /// program and what it started have ended or are killed, which may take as long as letting go of the program does: a
-  /// caller whose thread may not be held so long makes this call on another. Once the program has ended this also waits
-  /// for a start under way on another thread, which `howItEnded()` does not.
+  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. What the program started
+  /// runs on after that end; where the program runs past `seconds`, nothing is ended. Whether it has ended by now, and
+  /// how, is asked of `howItEnded()`, which leaves the program to the caller. Throws as `wait(stoppingAfter:)` does,
+  /// with 0 seconds too. It throws for a signal only once the program and what it started have ended or are killed,
+  /// which may take as long as letting go of the program does: a caller whose thread may not be held so long makes this
+  /// call on another. Once the program has ended this also waits for a start under way on another thread, which
+  /// `howItEnded()` does not.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let isOfTheCleanup = self.isOfTheCleanup

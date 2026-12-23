@@ -1,10 +1,10 @@
 import Foundation
 
-/// Runs a program to its end, which leaves running what it started, as `Running` starts it and `wait` waits for it,
-/// with what it prints written where `output` and `errors` say; another end than exit status 0 is refused. One that
-/// runs past `seconds` is ended with what it started. The first call takes four signals for this process: see
-/// `handleSignals()`. After one of them no program of the work's is started, and one that runs then is ended: see
-/// `AtASignal`.
+/// Runs a program to its end, as `Running` starts it and `wait` waits for it, with what it prints written where
+/// `output` and `errors` say; another end than exit status 0 is refused. What the program started runs on after that
+/// end; where the program runs past `seconds`, it is ended together with what it started. The first call takes four
+/// signals for this process: see `handleSignals()`. After one of them no program of the work's is started, and one that
+/// runs then is ended: see `AtASignal`.
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   output: OutputDestination, errors: OutputDestination,
@@ -19,10 +19,10 @@ public func run(
   }
 }
 
-/// How a program ended, which leaves running what it started, and all it printed, its errors among its output, with no
-/// line end after the last. One that runs past `seconds` is ended with what it started. The first call takes four
-/// signals for this process: see `handleSignals()`. After one of them no program of the work's is started, and one that
-/// runs then is ended: see `AtASignal`.
+/// How a program ended, and all it printed, its errors among its output, with no line end after the last. What the
+/// program started runs on after that end; where the program runs past `seconds`, it is ended together with what it
+/// started. The first call takes four signals for this process: see `handleSignals()`. After one of them no program of
+/// the work's is started, and one that runs then is ended: see `AtASignal`.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter seconds: Int = programBound,
@@ -38,11 +38,11 @@ public func attempt(
   }
 }
 
-/// What a program printed up to its end, which leaves running what it started, its errors apart. One that runs past
-/// `seconds` is ended with what it started. Refused where it ended otherwise than with exit status 0, with the last of
-/// its errors, or of its output where it wrote no error. The first call takes four signals for this process: see
-/// `handleSignals()`. After one of them no program of the work's is started, and one that runs then is ended: see
-/// `AtASignal`.
+/// What a program printed up to its end, its errors apart. What the program started runs on after that end; where the
+/// program runs past `seconds`, it is ended together with what it started. Refused where it ended otherwise than with
+/// exit status 0, with the last of its errors, or of its output where it wrote no error. The first call takes four
+/// signals for this process: see `handleSignals()`. After one of them no program of the work's is started, and one that
+/// runs then is ended: see `AtASignal`.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter seconds: Int = programBound,
