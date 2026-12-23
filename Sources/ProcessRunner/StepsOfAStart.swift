@@ -138,17 +138,19 @@ func causeOfAStartRefused(with error: Int32, of steps: [StepOfAStart]) -> CauseO
   }
   var done: [StepOfAStart] = []
   var notEmptied: FileOfAStart?
+  // whether a file that is written to was opened, at which the start may have been refused, as at one that may not be emptied:
+  // the look empties none, and so is not refused there
+  var mayHaveStopped = false
   for step in steps {
-    // a start that could not empty the file came to none after it, and the look would make this one
-    if notEmptied != nil, case .opens(let file) = step, fileStatus(file.path) == nil { break }
+    // the start may not have come to this one, and the look would make it
+    if mayHaveStopped, case .opens(let file) = step, fileStatus(file.path) == nil { break }
     switch errorOfAStart(doing: done + [step]) {
     case error: return .step(step)
     case errorOfThePath:
       done.append(step)
-      if error == EPERM, notEmptied == nil, case .opens(let file) = step,
-        file.holdsSomethingThoughItWasToBeEmptied
-      {
-        notEmptied = file
+      if error == EPERM, case .opens(let file) = step, file.use != .input {
+        mayHaveStopped = true
+        if notEmptied == nil, file.holdsSomethingThoughItWasToBeEmptied { notEmptied = file }
       }
     // one that fails otherwise by now, as a pipe that nobody reads any more, would hide those after it
     default: break

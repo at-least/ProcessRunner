@@ -89,6 +89,24 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
       + "\(quotedForAShell(empty)) may be emptied and written, and \(manual)")
 }
 
+/// The start may have been refused at the output, as one that may only be appended to and holds nothing: it came to no errors
+/// file then, and the look, which opens the output without emptying it, is not to make one.
+@Test func aLookAfterAStartRefusedWithEPERMMakesNoErrorsFileThatTheStartMayNotHaveComeTo() throws {
+  let folder = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)")
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let (output, errors) = (
+    folder.appending(path: "output").path, folder.appending(path: "errors").path
+  )
+  try Data().write(to: URL(fileURLWithPath: output))
+  #expect(
+    refusalWithEPERM(output: .file(output), errors: .file(errors))
+      == "cannot start tool: Operation not permitted: \(causeNotKnown)\(quotedForAShell(output)) and "
+      + "\(quotedForAShell(errors)) may be emptied and written, and \(manual)")
+  #expect(!FileManager.default.fileExists(atPath: errors))
+}
+
 /// The program has another file by that name than this process, whose own output holds text. In a process of its own, as it
 /// changes that.
 @Test func aFileNamedByItsDescriptorIsNotTakenForOneThatWasNotEmptied() async {
