@@ -6,16 +6,17 @@ import SignalsAtTheStart
 /// file to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for
 /// `ignored-by-itself`, its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with
 /// for `during-a-start`, `during-a-start-of-the-cleanup`, `asked-to-end-during-another-start` and
-/// `ended-after-what-it-started-during-another-start` (`.input` and `.output` follow it) and for `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The
-/// third word of `ignored-from-the-start`, `before-a-wait-for-one-that-ignores-the-signal`,
+/// `ended-after-what-it-started-during-another-start` (`.input` and `.output` follow it) and for
+/// `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The third word of
+/// `ignored-from-the-start`, `before-a-wait-for-one-that-ignores-the-signal`,
 /// `before-a-wait-for-one-that-writes-its-signals`, `before-a-wait-as-the-terminal-is-closed`, `during-a-start`,
 /// `during-a-start-of-the-cleanup`, `one-of-each-kind-runs-as-the-signal-comes` and
 /// `ends-the-cleanups-program-that-ran-as-the-signal-came` is a signal's name, as INT, and so are the third and the
 /// fourth of `twice` and of `twice-as-the-cleanups-program-runs`, the first signal and the second. The fourth of
 /// `one-of-each-kind-runs-as-the-signal-comes` and of `ends-the-cleanups-program-that-ran-as-the-signal-came` is the
-/// call that the place makes, as its `switch` names them. The third of `lets-go-of-one-that-leaves-what-nobody-waits-for`
-/// is what the program does first in perl, as setpgrp(0, 0), or empty. That of
-/// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
+/// call that the place makes, as its `switch` names them. The third of
+/// `lets-go-of-one-that-leaves-what-nobody-waits-for` is what the program does first in perl, as setpgrp(0, 0), or
+/// empty. That of `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
@@ -570,7 +571,7 @@ func work() throws {
       endingWithin: secondsThatOnlyAFaultTakes)
     try raiseSIGINT()
     _ = try program.wait()
-  case "waited-for-elsewhere":
+  case "waited-for-elsewhere", "waited-for-elsewhere-and-ended-after-what-it-started":
     let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
     let pid = program.processes()[0]
     try raiseSIGINT()
@@ -578,7 +579,11 @@ func work() throws {
     guard waitpid(pid, nil, 0) == pid else {
       throw Refused("cannot wait for \(pid): \(errno)")
     }
-    _ = try program.wait()
+    if place == "waited-for-elsewhere" {
+      _ = try program.wait()
+    } else {
+      try program.endAfterWhatItStarted()
+    }
   case "runs-one-that-writes-its-signals":
     // for the place below, whose program handles signals as this library does
     _ = try Running(
@@ -1110,7 +1115,7 @@ func work() throws {
         + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
       let program = try Running(
         ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, file], output: .ofThisProcess,
-        errors: .ofThisProcess, endingWithin: 1)
+        errors: .ofThisProcess, endingWithin: secondsThatOnlyAFaultTakes)
       try untilItsFileHoldsText()
       switch words.dropFirst(2).first ?? "" {
       case "from-the-first-look": break
@@ -1136,6 +1141,18 @@ func work() throws {
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       _ = try program.wait()
+    case "asks-one-to-end-with-no-file-left-to-open":
+      let program = try Running(
+        ["sh", "-c", "sleep 300 & wait"], output: .ofThisProcess, errors: .ofThisProcess,
+        endingWithin: secondsThatOnlyAFaultTakes)
+      // so that its number alone says that the processes could not be read
+      try waitForTheFile("the table") { program.processes().count == 2 }
+      let pid = program.processes()[0]
+      let letFilesBeOpened = leaveNoFileToOpen()
+      defer { letFilesBeOpened() }
+      print("it gives its own number alone: \(program.processes() == [pid])")
+      program.askToEnd()
+      print("it ended with \(try program.wait(stoppingAfter: secondsThatOnlyAFaultTakes))")
     case "ends-one-after-what-it-started-until-no-file-is-left-to-open":
       // the program ends by itself as the one it started has, after the first look, which leaves no file
       let program = try Running(

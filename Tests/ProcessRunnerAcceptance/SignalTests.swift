@@ -168,7 +168,7 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
     ], "\(lines)")
 }
 
-/// As above.
+/// The other start is held as in `anAskToEndDoesNotWaitForAnotherThreadsStart`.
 @Test func anEndAfterWhatAProgramStartedAsksItWithNoWaitForAnotherThreadsStart() throws {
   let (end, lines, _) = try signalled(in: "ended-after-what-it-started-during-another-start")
   #expect(end == .exited(0))
@@ -271,8 +271,12 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
 }
 
 /// The end that is no longer to be had is the signal's all the same.
-@Test func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal() throws {
-  let (end, lines, _) = try signalled(in: "waited-for-elsewhere")
+@Test(arguments: [
+  "waited-for-elsewhere", "waited-for-elsewhere-and-ended-after-what-it-started",
+])
+func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(place: String) throws
+{
+  let (end, lines, _) = try signalled(in: place)
   #expect(end == .exited(128 + SIGINT))
   #expect(
     lines.dropFirst(2) == [

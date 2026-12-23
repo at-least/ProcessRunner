@@ -1403,11 +1403,14 @@ private let runningInAGroupOfItsOwn =
   {
     try inFolder { folder in
       let pids = "\(folder)/pids"
-      let (_, text) = try attempt(
+      // the program has as many seconds to end by itself as the place has in all, so that the place is stopped where the
+      // library waits for that after a look that failed
+      let (end, text) = try attempt(
         [
           try besideTheTests("signalled-program"),
           "ends-one-after-what-it-started-with-no-file-left-to-open", pids, when,
         ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      #expect(end == .exited(when == "after-a-signal" ? 128 + SIGINT : 0), "\(text)")
       let numbers = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
         .compactMap { Int32($0) }
       try #require(numbers.count == 2)
@@ -1435,6 +1438,18 @@ private let runningInAGroupOfItsOwn =
         + "system's processes could not be read (no file was left to open): look for it with ps -eo "
         + "pid,ppid,pgid,args. Close files that this process holds open, or raise its limit of open files (ulimit -n), "
         + "before the next call of endAfterWhatItStarted()\ncleaned up")
+  }
+
+  /// A program is asked by its number, and named by it, with no look at the others.
+  @Test func aProgramIsNamedAndAskedToEndWhereTheProcessesCannotBeRead() throws {
+    let (end, text) = try attempt(
+      [try besideTheTests("signalled-program"), "asks-one-to-end-with-no-file-left-to-open"],
+      stoppingAfter: 2 * secondsThatOnlyAFaultTakes)
+    #expect(end == .exited(0))
+    #expect(
+      text
+        == "it gives its own number alone: true\nit ended with signal 15\nthe work went on\ncleaned up"
+    )
   }
 
   /// The first look is made and ends what the program started, which then ends by itself or is still there at the next.
@@ -1535,13 +1550,15 @@ private let runningInAGroupOfItsOwn =
     let (ready, output) = ("\(folder)/ready", "\(folder)/output")
     let startingOneAfterAnother = #"""
       $| = 1;
-      my $end = time + 300;
+      my ($end, $program) = (time + 300, $$);
       while (time < $end) {
         defined(my $child = fork) or exit 5;
         if (!$child) {
           setpgrp(0, 0);
           open(F, ">$ARGV[0]"); close F;
-          exec("sleep", "300") or exit 5;
+          # one started just before the program is ended is found by no look: it ends by itself then
+          select(undef, undef, undef, 0.05) while time < $end && getppid() == $program;
+          exit 0;
         }
         waitpid($child, 0);
         print ".";
