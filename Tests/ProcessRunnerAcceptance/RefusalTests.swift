@@ -3,7 +3,7 @@ import ProcessRunner
 import Testing
 
 /// What it throws, or nil where it throws nothing.
-private func refusal(of work: () throws -> Void) -> String? {
+func refusal(of work: () throws -> Void) -> String? {
   do { try work() } catch { return "\(error)" }
   return nil
 }

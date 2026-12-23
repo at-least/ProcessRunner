@@ -214,7 +214,7 @@ public struct Running: ~Copyable, Sendable {
     let program: String
     do {
       // one named with a "/" is looked for on no PATH
-      guard let path = first.contains("/") ? "" : variables["PATH"] else {
+      guard let path = first.bytesHold("/") ? "" : variables["PATH"] else {
         throw Refused(
           "the variables it starts with hold no PATH to look for \(first) on: add one, as \"PATH\": "
             + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and do not "
@@ -814,8 +814,8 @@ private func scoredToDieFirst<Started>(_ start: () throws -> Started) rethrows -
 /// empty entry has "./" for it, and not the name alone, which an interpreter would take for an option where it begins with
 /// "-", and which would be a script's `$0` with no "/".
 func candidates(_ program: String, on path: String) -> [String] {
-  if program.contains("/") { return [program] }
-  return path.split(separator: ":", omittingEmptySubsequences: false).map { entry in
+  if program.bytesHold("/") { return [program] }
+  return path.parts(betweenBytesOf: ":").map { entry in
     "\(entry.isEmpty ? "." : entry)/\(program)"
   }
 }
@@ -831,10 +831,10 @@ private func found(_ program: String, on path: String, startingIn folder: String
       return file
     }
   }
-  if program.hasPrefix("/") {
+  if program.bytesBegin(with: "/") {
     throw Refused("\(program) is no file that runs: give the path of one")
   }
-  if program.contains("/") {
+  if program.bytesHold("/") {
     let file = fromTheRoot(program, in: folder)
     if let read = readInAFolderWithNoPath(
       file, whereThatIsThere: "\(file) has to name a file that this process may run")
@@ -862,7 +862,7 @@ private func found(_ program: String, on path: String, startingIn folder: String
 /// closed folder, starts nothing: give `Running` the name there.
 public func programOnPath(_ program: String, path: String? = nil) throws -> String {
   // one named with a "/" is looked for on no PATH
-  guard let path = program.contains("/") ? "" : path ?? environmentOfThisProcess["PATH"] else {
+  guard let path = program.bytesHold("/") ? "" : path ?? environmentOfThisProcess["PATH"] else {
     throw Refused(
       "this process has no PATH to look for \(program) on: give one, as in path: \"/usr/local/bin:/usr/bin:/bin\""
     )

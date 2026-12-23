@@ -66,7 +66,7 @@ struct RefusedStart {
         + "rule of the system's that keeps it from running, as one of SELinux or AppArmor"
     case ENOEXEC:
       // which reads it in the folder that the program starts in
-      let forTheInterpreter = path.hasPrefix("/") ? path : program
+      let forTheInterpreter = path.bytesBegin(with: "/") ? path : program
       return
         "the system can run neither the file nor what its first line names, which head -n 1 \(file) | cat -v shows. Where "
         + "it is a script, #! has to be the first two bytes of that line (M-oM-;M-? before them is a byte order mark, to "
@@ -110,11 +110,11 @@ struct RefusedStart {
 
   private func causeAndMend(in file: FileOfAStart) -> String {
     let its = "it is the file of its \(file.use.rawValue) that cannot be opened"
-    if let scratch, file.path.hasPrefix("\(scratch)/") {
+    if let scratch, file.path.bytesBegin(with: "\(scratch)/") {
       return
         "\(its), which this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
     }
-    if error == ENOENT, !file.path.isEmpty, !file.path.hasSuffix("/"),
+    if error == ENOENT, !file.path.isEmpty, !file.path.bytesEnd(with: "/"),
       let read = readInAFolderWithNoPath(
         fromTheRoot(file.path),
         whereThatIsThere: "make what is missing of \(file.path), or of the path it links to")
@@ -150,7 +150,7 @@ extension FileOfAStart {
     switch error {
     case ENOENT where path.isEmpty: return "the path is empty: \(another)"
     case EISDIR,
-      ENOENT where path.hasSuffix("/"):
+      ENOENT where path.bytesEnd(with: "/"):
       return "that path is one of a folder, not of a file: \(another)"
     case ENOENT where use == .input:
       return "no file is at that path: write it before this start, or \(another)"
@@ -179,8 +179,11 @@ extension FileOfAStart {
   /// That of who opens the path, as /dev/stdout names one. Nil where the path names none.
   private var descriptorItNames: Int32? {
     let byName = ["/dev/stdin": Int32(0), "/dev/stdout": 1, "/dev/stderr": 2]
-    let byNumber = ["/dev/fd/", "/proc/self/fd/"].first { path.hasPrefix($0) }
-    return byName[path] ?? byNumber.flatMap { Int32(path.dropFirst($0.count)) }
+    let byNumber = ["/dev/fd/", "/proc/self/fd/"].first { path.bytesBegin(with: $0) }
+    return byName[path]
+      ?? byNumber.flatMap {
+        Int32(String(decoding: path.utf8.dropFirst($0.utf8.count), as: UTF8.self))
+      }
   }
 }
 
@@ -214,8 +217,8 @@ private func withWhatItsLinksName(_ path: String) -> String {
   var path = path
   // the system follows no more
   for _ in 0..<40 {
-    let root = path.hasPrefix("/") ? "/" : ""
-    let parts = path.split(separator: "/")
+    let root = path.bytesBegin(with: "/") ? "/" : ""
+    let parts = path.parts(betweenBytesOf: "/").filter { !$0.isEmpty }
     let toNothing = parts.indices.lazy.compactMap { last -> String? in
       let link = root + parts[...last].joined(separator: "/")
       guard fileStatus(link) == nil,
@@ -223,8 +226,7 @@ private func withWhatItsLinksName(_ path: String) -> String {
       else { return nil }
       let itsFolder = root + parts[..<last].joined(separator: "/")
       return
-        ([asReadHere(named, in: itsFolder.isEmpty ? nil : itsFolder)]
-        + parts[(last + 1)...].map(String.init))
+        ([asReadHere(named, in: itsFolder.isEmpty ? nil : itsFolder)] + parts[(last + 1)...])
         .joined(separator: "/")
     }
     guard let followed = toNothing.first else { break }
@@ -283,12 +285,13 @@ func quotedForAShell(_ path: String) -> String {
   let isPlain = path.allSatisfy {
     $0.isASCII && ($0.isLetter || $0.isNumber || "/._-+:,@%=".contains($0))
   }
-  return isPlain ? path : "'" + path.replacing("'", with: #"'\''"#) + "'"
+  return isPlain
+    ? path : "'" + path.parts(betweenBytesOf: "'").joined(separator: #"'\''"#) + "'"
 }
 
 /// The path by which this process reads, in its own folder, what a program that starts in `folder` reads by `path`.
 func asReadHere(_ path: String, in folder: String?) -> String {
-  guard let folder, !path.hasPrefix("/") else { return path }
+  guard let folder, !path.bytesBegin(with: "/") else { return path }
   return "\(folder)/\(path)"
 }
 
@@ -300,14 +303,14 @@ func asReadHere(_ path: String, in folder: String?) -> String {
 func fromTheRoot(_ path: String, in folder: String? = nil) -> String {
   let path = asReadHere(path, in: folder)
   let here = FileManager.default.currentDirectoryPath
-  return path.hasPrefix("/") || here.isEmpty ? path : "\(here)/\(path)"
+  return path.bytesBegin(with: "/") || here.isEmpty ? path : "\(here)/\(path)"
 }
 
 /// What a refusal says of a path that `fromTheRoot` could give no path from the root. Nil for any other. `mend` is what is
 /// to be done where the folder it is read in is there. It has to fit each cause of that refusal, and names the path, as
 /// "that path" would be taken for the folder's.
 func readInAFolderWithNoPath(_ path: String, whereThatIsThere mend: String) -> String? {
-  if path.hasPrefix("/") { return nil }
+  if path.bytesBegin(with: "/") { return nil }
   return
     "is read in the folder that this process runs in, and the system gives no path of that folder, as it was removed, its "
     + "path is too long or, on macOS, a folder above it may not be entered. Where it was removed, start this process in a "
@@ -317,7 +320,7 @@ func readInAFolderWithNoPath(_ path: String, whereThatIsThere mend: String) -> S
 /// Behind a mend of another cause whose commands name such a path: who runs them is in another folder. Nothing for any other
 /// path.
 private func whereTheCommandsAreRun(_ path: String) -> String {
-  if path.hasPrefix("/") { return "" }
+  if path.bytesBegin(with: "/") { return "" }
   return
     ". The path \(path) is read in the folder that this process runs in, of which the system gives no path: run these "
     + "commands in that folder, once each folder above it may be entered"
