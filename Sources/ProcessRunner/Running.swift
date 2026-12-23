@@ -57,14 +57,14 @@ public struct Running: ~Copyable, Sendable {
     end(others, within: grace)
   }
 
-  /// Starts the program `words` name, its first looked for on the PATH of `environment`, the variables it starts with,
-  /// and in /usr/bin and /bin where they hold no PATH. It has `input`, `output` and `errors` as its standard files: the
-  /// path of `input` is read in this process's folder, as that of `.file` is, and not in the one `in:` names. It leads a
-  /// process group of its own, with no signal blocked, none ignored but those ignored when this process began, as
-  /// `handleSignals()` says, and no other file of this process open, and on Linux what it runs is the first the kernel
-  /// kills for memory. Once it is to be ended it is asked to, and is killed `grace` seconds later with its cleanup undone
-  /// where that is not over: one that needs longer to delete what it made, or to end what it started, is given its
-  /// seconds here, as in `endingWithin: 60`.
+  /// Starts the program `words` name, its first looked for on the PATH of `environment`, the variables it starts with:
+  /// refused where they hold none, unless that word has a "/" and so needs none. It has `input`, `output` and `errors`
+  /// as its standard files: the path of `input` is read in this process's folder, as that of `.file` is, and not in the
+  /// one `in:` names. It leads a process group of its own, with no signal blocked, none ignored but those ignored when
+  /// this process began, as `handleSignals()` says, and no other file of this process open, and on Linux what it runs is
+  /// the first the kernel kills for memory. Once it is to be ended it is asked to, and is killed `grace` seconds later
+  /// with its cleanup undone where that is not over: one that needs longer to delete what it made, or to end what it
+  /// started, is given its seconds here, as in `endingWithin: 60`.
   ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
   /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the
@@ -160,12 +160,14 @@ public struct Running: ~Copyable, Sendable {
     }
     let program: String
     do {
-      program = try found(
-        first, on: variables["PATH"], startingIn: folder,
-        toGiveAPath:
-          "add a PATH with its folder to the variables the program is given, as \"PATH\": "
-          + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and "
-          + "not in leavingOut:")
+      // one named with a "/" is looked for on no PATH
+      guard let path = first.contains("/") ? "" : variables["PATH"] else {
+        throw Refused(
+          "the variables it starts with hold no PATH to look for \(first) on: add one, as \"PATH\": "
+            + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and do not "
+            + "name it in leavingOut:, or name the program by its path from the root")
+      }
+      program = try found(first, on: path, startingIn: folder)
     } catch {
       throw Refused(
         "cannot start \(Self.firstWords(of: words)): \(error)",
@@ -542,13 +544,10 @@ func candidates(_ program: String, on path: String, in folder: String?, from her
   }
 }
 
-/// `toGiveAPath` says how the caller of this is given a PATH, for the refusal where `path` is nil.
-private func found(
-  _ program: String, on path: String?, startingIn folder: String?, toGiveAPath: String
-) throws -> String {
-  let folders = path ?? "/usr/bin:/bin"
+private func found(_ program: String, on path: String, startingIn folder: String?) throws -> String
+{
   let files = candidates(
-    program, on: folders, in: folder, from: FileManager.default.currentDirectoryPath)
+    program, on: path, in: folder, from: FileManager.default.currentDirectoryPath)
   for file in files {
     // a folder of the program's name is passed over, as the system passes over it
     let target = URL(fileURLWithPath: file).resolvingSymlinksInPath().path
@@ -567,24 +566,22 @@ private func found(
       "\(files[0]), \(program) read in the folder it starts in, is no file that runs: give its path from that "
         + "folder, or from the root")
   }
-  if path == nil {
-    throw Refused(
-      "no PATH is given, and neither /usr/bin nor /bin holds \(program): \(toGiveAPath), or name it by its path from "
-        + "the root",
-      notOnThePath: Refused.NotOnThePath(program: program, path: folders))
-  }
   throw Refused(
-    "no folder of the PATH holds \(program) (\(folders)): install it, or add its folder to the PATH",
-    notOnThePath: Refused.NotOnThePath(program: program, path: folders))
+    "no folder of the PATH holds \(program) (\(path)): install it, or add its folder to the PATH",
+    notOnThePath: Refused.NotOnThePath(program: program, path: path))
 }
 
 /// The file `Running` starts for a program of that name where `path` is the PATH the program is given; with no `path`,
-/// where the program is given this process's own variables. A nil `path` is none given: `path: variables["PATH"]` of
-/// variables that hold none looks on this process's PATH, where `Running` given `.only(variables)` looks in /usr/bin and
-/// /bin, so give "/usr/bin:/bin" for a program given no PATH. An entry of the PATH that is not from the root is read in
-/// this process's folder, where `Running` reads it in the one `in:` names.
+/// where the program is given this process's own variables: refused where this process has no PATH then. A nil `path` is
+/// none given: `path: variables["PATH"]` of variables that hold none looks on this process's PATH, where `Running` given
+/// `.only(variables)` is refused. An entry of the PATH that is not from the root is read in this process's folder, where
+/// `Running` reads it in the one `in:` names. A `program` with a "/" is looked for on no PATH, and needs none.
 public func programOnPath(_ program: String, path: String? = nil) throws -> String {
-  try found(
-    program, on: path ?? environmentOfThisProcess["PATH"], startingIn: nil,
-    toGiveAPath: "give the PATH to look on, as in path: \"/usr/local/bin:/usr/bin:/bin\"")
+  // one named with a "/" is looked for on no PATH
+  guard let path = program.contains("/") ? "" : path ?? environmentOfThisProcess["PATH"] else {
+    throw Refused(
+      "this process has no PATH to look for \(program) on: give one, as in path: \"/usr/local/bin:/usr/bin:/bin\""
+    )
+  }
+  return try found(program, on: path, startingIn: nil)
 }

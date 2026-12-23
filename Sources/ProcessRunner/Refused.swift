@@ -3,13 +3,13 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   public let description: String
   /// Where a program's end is the cause.
   public let end: End?
-  /// Where the cause is that no folder of the PATH holds the program, or that no PATH was given and neither /usr/bin nor
-  /// /bin holds it: for a caller that knows how it is installed there.
+  /// Where the cause is that no folder of the PATH holds the program, for a caller that knows how it is installed there.
+  /// Nil where there was no PATH to look on.
   public let notOnThePath: NotOnThePath?
 
   public struct NotOnThePath: Equatable, Sendable {
     public let program: String
-    /// The PATH it was looked for on, or the system's folders it was looked for in where no PATH was given.
+    /// The PATH it was looked for on.
     public let path: String
   }
 

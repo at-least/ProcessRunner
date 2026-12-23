@@ -604,36 +604,52 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
   #expect(failed?.notOnThePath == nil)
 }
 
+/// The program is one that /usr/bin or /bin holds, where a system looks by itself with no PATH.
 @Test(arguments: [ProgramEnvironment.ofThisProcess(leavingOut: ["PATH"]), .only([:])])
-func aProgramStartedWithNoPathIsLookedForInTheSystemsFolders(environment: ProgramEnvironment) throws
-{
-  try run(["true"], environment: environment, output: .ofThisProcess, errors: .ofThisProcess)
+func aProgramNamedWithoutAPathIsRefusedWhereTheVariablesItStartsWithHoldNoPATH(
+  environment: ProgramEnvironment
+) throws {
   let refused = #expect(throws: Refused.self) {
     try run(
-      ["no-such-program-of-the-tests"], environment: environment, output: .ofThisProcess,
+      ["sh", "-c", "exit 0"], environment: environment, output: .ofThisProcess,
       errors: .ofThisProcess)
   }
-  #expect(refused?.notOnThePath?.path == "/usr/bin:/bin")
+  #expect(refused?.notOnThePath == nil)
   #expect(
     refused?.description
-      == "cannot start no-such-program-of-the-tests: no PATH is given, and neither /usr/bin nor /bin holds "
-      + "no-such-program-of-the-tests: add a PATH with its folder to the variables the program is given, as "
-      + "\"PATH\": \"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and "
-      + "not in leavingOut:, or name it by its path from the root")
+      == "cannot start sh -c exit 0: the variables it starts with hold no PATH to look for sh on: add one, as "
+      + "\"PATH\": \"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and do "
+      + "not name it in leavingOut:, or name the program by its path from the root")
+  // named by its path it needs none
+  try run(
+    ["/bin/sh", "-c", "exit 0"], environment: environment, output: .ofThisProcess,
+    errors: .ofThisProcess)
+}
+
+/// Its one entry is the folder the program starts in, as a system reads an empty one.
+@Test func aPATHThatIsThereAndEmptyIsLookedOn() {
+  let refused = #expect(throws: Refused.self) {
+    try run(
+      ["sh", "-c", "exit 0"], environment: .only(["PATH": ""]), output: .ofThisProcess,
+      errors: .ofThisProcess)
+  }
+  #expect(refused?.notOnThePath?.path == "")
 }
 
 /// In a process of its own, as every test that starts a program looks for it on this one's PATH meanwhile.
-@Test func aProgramLookedForInAProcessWithNoPathIsRefusedByTheWordsThatGiveOneToTheLook() async {
+@Test func aProgramLookedForInAProcessWithNoPATHIsRefusedUnlessThePATHIsGiven() async {
   await #expect(processExitsWith: .success) {
     unsafe unsetenv("PATH")
-    let refused = #expect(throws: Refused.self) {
-      try programOnPath("no-such-program-of-the-tests")
-    }
-    #expect(refused?.notOnThePath?.path == "/usr/bin:/bin")
+    let refused = #expect(throws: Refused.self) { try programOnPath("sh") }
+    #expect(refused?.notOnThePath == nil)
     #expect(
       refused?.description
-        == "no PATH is given, and neither /usr/bin nor /bin holds no-such-program-of-the-tests: give the PATH to look "
-        + "on, as in path: \"/usr/local/bin:/usr/bin:/bin\", or name it by its path from the root")
+        == "this process has no PATH to look for sh on: give one, as in path: \"/usr/local/bin:/usr/bin:/bin\""
+    )
+    let onThePathGiven = try programOnPath("sh", path: "/bin")
+    #expect(onThePathGiven == "/bin/sh")
+    let byItsPath = try programOnPath("/bin/sh")
+    #expect(byItsPath == "/bin/sh")
   }
 }
 
@@ -647,7 +663,8 @@ func aProgramStartedWithNoPathIsLookedForInTheSystemsFolders(environment: Progra
 /// `env` is started with no shell between, which would add variables of its own.
 @Test(arguments: [[:], ["A": "1", "PATH": "/usr/bin"]])
 func aProgramGivenOnlySomeVariablesHasThoseAndNoOther(variables: [String: String]) throws {
-  let printed = try answer(["env"], environment: .only(variables))
+  // by its path, as the variables need hold no PATH
+  let printed = try answer(["/usr/bin/env"], environment: .only(variables))
   let lines = printed.split(separator: "\n").map(String.init).sorted()
   // told by its count alone, as what this process's own environment holds may be keys
   let isWhatWasGiven = lines == variables.map { "\($0)=\($1)" }.sorted()
