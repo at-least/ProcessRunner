@@ -49,6 +49,43 @@ import Testing
   #expect(groupsLeft(of: processes(startedBy: 10, among: before), to: now) == [12, 15])
 }
 
+/// The rows of the group 10 in two looks, the second made after the first.
+private let twoLooksAtAGroup:
+  [(what: String, first: [ProcessRow], second: [ProcessRow], hasEnded: Bool)] = [
+    ("all have ended in both", [ended(10), ended(11)], [ended(10), ended(11)], true),
+    ("one was waited for between the two", [ended(10), ended(11)], [ended(10)], true),
+    ("one was started between the two, and has ended", [ended(10)], [ended(10), ended(11)], false),
+    (
+      "one of a number given again between the two has ended", [ended(10), ended(11)],
+      [ended(10), ended(11, startedAt: 2)], false
+    ),
+    ("one runs in the first alone", [ended(10), running(11)], [ended(10), ended(11)], false),
+    ("one runs in the second alone", [ended(10)], [ended(10), running(11)], false),
+    ("neither look holds a process of it", [], [], false),
+    ("the first look alone holds one", [ended(10)], [], false),
+  ]
+
+/// One that is in the second alone was started since the first read its place: some process of the group ran then, and may
+/// have started another in its turn, which neither look holds.
+@Test(arguments: twoLooksAtAGroup)
+private func aGroupHasEndedWhereAllOfItHaveInTwoLooksAndTheSecondHoldsNoOther(
+  what: String, first: [ProcessRow], second: [ProcessRow], hasEnded: Bool
+) {
+  // of another group, which runs throughout
+  let beside = ProcessRow(pid: 20, parent: 1, group: 20, hasEnded: 0, started: 1)
+  #expect(
+    groupsEnded(of: [10, 20], first: first + [beside], second: second + [beside])
+      == (hasEnded ? [10] : []), "\(what)")
+}
+
+private func ended(_ pid: Int32, startedAt start: UInt64 = 1) -> ProcessRow {
+  ProcessRow(pid: pid, parent: 1, group: 10, hasEnded: 1, started: start)
+}
+
+private func running(_ pid: Int32) -> ProcessRow {
+  ProcessRow(pid: pid, parent: 1, group: 10, hasEnded: 0, started: 1)
+}
+
 #if os(Linux)
   /// glibc ends a thread that is to be cancelled as it opens or reads a file, in a signal's handler too, and every wait of
   /// the process would then wait for good for the programs to be asked to end.

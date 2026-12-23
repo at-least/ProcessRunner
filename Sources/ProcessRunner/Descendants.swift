@@ -53,31 +53,46 @@ func groupsLeft(of started: [ProcessRow], to now: [ProcessRow]) -> Set<pid_t> {
   return Set(all.map(\.group))
 }
 
-/// Asks again and again which of some groups have ended, where `kill(-group, 0)` says that each is there. It says so on Linux
-/// too of a group in which every process has ended and one is not waited for, and by this of none. The table is dear to read
-/// beside a `kill`, so it is read once in a while, and not at all where a group is gone before the first time, as most are.
+/// Asks again and again which of some groups have ended, where `kill(-group, 0)` says that each is there. On Linux it says so
+/// also of a group in which every process has ended, as long as one of them is not waited for: `groupsEnded` tells the two
+/// apart. The table is dear to read beside a `kill`, so it is read once in a while, and not at all where a group is gone
+/// before the first time, as most are.
 struct LooksForGroupsEnded {
   private static let betweenTwo = Duration.milliseconds(100)
   private var next = ContinuousClock.now + betweenTwo
 
-  /// The groups but those found to have ended: all of them between two looks, and where the table cannot be read, as `kill`
-  /// said it.
-  mutating func groupsLeft(of groups: Set<pid_t>) -> Set<pid_t> {
+  /// The groups but those found to have ended: all of them where it is not yet time to look again, and where the table cannot
+  /// be read, as `kill` said it.
+  mutating func groupsNotFoundEnded(among groups: Set<pid_t>) -> Set<pid_t> {
     if groups.isEmpty || ContinuousClock.now < next { return groups }
-    // the processes are read one after another: one that starts another in its group and ends in the midst of that may be
-    // read as ended, and the other not at all. The other is there for a look that begins after that one
-    var ended = groups
-    for _ in 1...2 where !ended.isEmpty {
-      guard let now = try? processesNow() else {
-        ended = []
-        break
-      }
-      let ofNow = Dictionary(grouping: now, by: \.group)
-      // one that the table holds no process of has not ended for that: macOS gives another user's to no table
-      ended = ended.filter { group in ofNow[group]?.allSatisfy { $0.hasEnded == 1 } ?? false }
-    }
-    next = ContinuousClock.now + Self.betweenTwo
-    return groups.subtracting(ended)
+    defer { next = ContinuousClock.now + Self.betweenTwo }
+    guard let first = try? processesNow() else { return groups }
+    // most run, and one look says so
+    let mayHaveEnded = groupsEnded(of: groups, first: first, second: first)
+    if mayHaveEnded.isEmpty { return groups }
+    guard let second = try? processesNow() else { return groups }
+    return groups.subtracting(groupsEnded(of: mayHaveEnded, first: first, second: second))
+  }
+}
+
+/// Those of the groups that hold no process that runs, by two looks at the table, the second begun after the first was over.
+///
+/// One look does not tell. It reads the processes one after another, so where one starts another in its group and ends
+/// meanwhile, it may read the one as ended and hold the other not at all. In a chain of such the second look may do the same
+/// at a later link. It then holds, as ended, a process that the first did not hold, unless that one was waited for before
+/// its row was read. So a group has ended where every process of it has in both looks, and the second holds none, by number
+/// and start, that the first did not. A chain that hands over in the midst of both looks, and whose link in the second is
+/// waited for so soon, is still taken for ended while another of the group is not waited for: no row tells of it. A group
+/// that a look holds no process of has not ended by that: macOS gives another user's processes to no table.
+func groupsEnded(of groups: Set<pid_t>, first: [ProcessRow], second: [ProcessRow]) -> Set<pid_t> {
+  let (inFirst, inSecond) = (
+    Dictionary(grouping: first, by: \.group), Dictionary(grouping: second, by: \.group)
+  )
+  return groups.filter { group in
+    guard let before = inFirst[group], let after = inSecond[group] else { return false }
+    let startOfEach = Dictionary(before.map { ($0.pid, $0.started) }) { first, _ in first }
+    return (before + after).allSatisfy { $0.hasEnded == 1 }
+      && after.allSatisfy { startOfEach[$0.pid] == $0.started }
   }
 }
 

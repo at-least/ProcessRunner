@@ -587,7 +587,7 @@ private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) 
       if kill(-pid, 0) == -1, errno == ESRCH { break }
       // the first is made some time after the program's end, when most groups are gone
       if looks == nil { looks = LooksForGroupsEnded() }
-      if looks?.groupsLeft(of: [pid]).isEmpty == true { break }
+      if looks?.groupsNotFoundEnded(among: [pid]).isEmpty == true { break }
     }
     if ContinuousClock.now > limit {
       if killed {
@@ -622,7 +622,7 @@ private func end(_ groups: Set<pid_t>, within seconds: Int) {
     let limit = ContinuousClock.now + .seconds(seconds)
     while !left.isEmpty, ContinuousClock.now < limit {
       usleep(2_000)
-      left = looks.groupsLeft(of: left.filter { kill(-$0, 0) == 0 })
+      left = looks.groupsNotFoundEnded(among: left.filter { kill(-$0, 0) == 0 })
     }
     if left.isEmpty { return }
   }
