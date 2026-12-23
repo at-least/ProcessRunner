@@ -115,8 +115,10 @@ extension FileOfAStart {
   /// What is wrong of it too, where that is known.
   fileprivate func mendWhereTheCallerNamesIt(of error: Int32) -> String {
     let another = "give another file in \(use.rawValue):"
-    if path == "/dev/null", fileStatus(path) == nil {
-      return "this process finds no /dev/null, which \(whatDevNullIsFor): \(makingDevNull)"
+    // the default of an input, so its caller may have named no file
+    if use == .input, path == "/dev/null", fileStatus(path) == nil {
+      return
+        "this process finds no /dev/null, which a program reads that is given nothing to read: \(makingDevNull)"
     }
     #if os(Linux)
       // the program has no descriptor from 3 up as its files are opened, and the one that a file is to be is closed just
@@ -154,12 +156,6 @@ extension FileOfAStart {
         + "runs first"
     default: return "what mends it is not known here: look at it with ls -ld \(file), or \(another)"
     }
-  }
-
-  private var whatDevNullIsFor: String {
-    use == .input
-      ? "a program reads that is given nothing to read"
-      : "its \(use.rawValue) \(use == .output ? "is" : "are") to be written to"
   }
 
   /// That of who opens the path, as /dev/stdout names one. Nil where the path names none.
