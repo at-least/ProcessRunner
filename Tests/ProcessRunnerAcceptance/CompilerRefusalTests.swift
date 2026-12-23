@@ -65,7 +65,8 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
   }
 }
 
-/// One of the cleanup's that hangs is ended by nothing but its bound or a second signal. The words are the compiler's own.
+/// One of the cleanup's that hangs is ended by nothing but its bound or a second signal. The words are the compiler's own,
+/// and another toolchain may have others: that they name the parameter to write is what its reader needs.
 @Test func aCallThatSaysWhoseItsProgramIsAndNamesNoBoundIsRefusedByTheCompilerWhichNamesTheBound()
   throws
 {
@@ -78,9 +79,8 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
   }
   let (errors, text) = try compilersErrors(ofEach: calls)
   for (call, itsErrors) in zip(calls, errors) {
-    #expect(
-      itsErrors == ["missing argument for parameter 'stoppingAfter' in call"],
-      "\(call): \(text)")
+    #expect(!itsErrors.isEmpty, "\(call): \(text)")
+    #expect(itsErrors.allSatisfy { $0.contains("stoppingAfter") }, "\(call): \(text)")
   }
 }
 

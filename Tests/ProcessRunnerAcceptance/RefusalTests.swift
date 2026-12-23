@@ -570,14 +570,19 @@ func aRefusedStartIsNotHeldByAPipeWhoseOtherEndIsGone(first: String) throws {
   }
 }
 
-/// Refused before the start, which would empty the file.
-@Test(arguments: ["output", "errors"])
-func aProgramGivenItsOwnFileToWriteIsRefusedAndTheFileIsKept(use: String) throws {
+/// Refused before the start, which would empty the file. By either link the path is another than the program's.
+@Test(arguments: ["output", "errors"], [true, false])
+func aProgramGivenItsOwnFileToWriteIsRefusedAndTheFileIsKept(use: String, byAHardLink: Bool) throws
+{
   try inFolder { folder in
     let (tool, link) = ("\(folder)/tool", "\(folder)/link")
     let text = "#!/bin/sh\necho ran\n"
     try makeFileThatRuns(tool, holding: text)
-    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "tool")
+    if byAHardLink {
+      try FileManager.default.linkItem(atPath: tool, toPath: link)
+    } else {
+      try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "tool")
+    }
     let isItsOutput = use == "output"
     #expect(
       refusal {
@@ -588,6 +593,18 @@ func aProgramGivenItsOwnFileToWriteIsRefusedAndTheFileIsKept(use: String) throws
         == "cannot start ./tool in \(folder): its \(isItsOutput ? "output goes" : "errors go") to the file of the program itself: "
         + "give another file in \(use):")
     #expect(try String(contentsOfFile: tool, encoding: .utf8) == text)
+  }
+}
+
+/// It is read alone, so nothing is lost by it.
+@Test func aProgramGivenItsOwnFileAsItsInputReadsIt() throws {
+  try inFolder { folder in
+    let (tool, output) = ("\(folder)/tool", "\(folder)/output")
+    let text = "#!/bin/sh\ncat\n"
+    try makeFileThatRuns(tool, holding: text)
+    let program = try Running([tool], input: tool, output: .file(output), errors: .ofThisProcess)
+    #expect(try program.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == .exited(0))
+    #expect(try String(contentsOfFile: output, encoding: .utf8) == text)
   }
 }
 
