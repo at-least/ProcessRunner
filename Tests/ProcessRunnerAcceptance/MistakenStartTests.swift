@@ -136,18 +136,21 @@ private func counted(_ text: String) -> String {
 }
 
 /// As one that was to be split at its NULs is, of a folder of many files. It is cut between two of Unicode's scalars, and a
-/// letter there is of two bytes, so that every other place is inside one.
-@Test(arguments: ["", "a"])
-func aLongWordThatHoldsANULIsShownByAPartOfItAroundTheFirst(shiftedBy one: String) throws {
+/// letter there is of two bytes, so that every other place is inside one: the end of what is shown is, and with a letter of
+/// one byte before the NUL its start too.
+@Test(arguments: [("", ""), ("a", ""), ("", "a")])
+func aLongWordThatHoldsANULIsShownByAPartOfItAroundTheFirst(beginningWith one: String, last: String)
+  throws
+{
   let e = "\u{e9}"
   let (before, behind) = (
-    one + String(repeating: e, count: 50_000), String(repeating: "\(e)\0", count: 50_000)
+    one + String(repeating: e, count: 50_000) + last, String(repeating: "\(e)\0", count: 50_000)
   )
   let word = "\(before)\0\(behind)"
   let refused = try #require(
     refusal { try run(["true", word, before], output: nowhere, errors: nowhere) })
   func es(_ count: Int) -> String { String(repeating: e, count: count) }
-  let part = "…\(es(100))\\0\(String(repeating: "\(e)\\0", count: 66))…"
+  let part = "…\(es(last.isEmpty ? 100 : 99))\(last)\\0\(String(repeating: "\(e)\\0", count: 66))…"
   // from its beginning, as it holds none
   let beginning = "\(one)\(es(one.isEmpty ? 200 : 199))…"
   let (all, first) = ("(\(word.utf8.count) bytes)", "(\(before.utf8.count) bytes)")
