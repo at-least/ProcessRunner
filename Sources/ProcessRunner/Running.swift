@@ -27,17 +27,19 @@ public enum OutputDestination: Equatable, Sendable {
 
 /// A program under way. It is waited for by `wait` or `waitWithNoBound`, which consume it. One let go of is ended
 /// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, but where
-/// a signal was passed on to it already, and killed once its seconds are over, then each group of what it started is
-/// asked and killed the same way. At the most, where each ignores SIGTERM, that takes some four times those seconds.
+/// `askToEnd()` asked it or a signal was passed on to it already, and killed once its seconds are over, then each group
+/// of what it started is asked and killed the same way. At the most, where each ignores SIGTERM, that takes some four
+/// times those seconds.
 public struct Running: ~Copyable, Sendable {
   private let pid: pid_t
   /// Such a one runs to its end: the signal is not passed on to it, and ends no wait for it.
   private let startedAfterTheSignal: Bool
-  /// The seconds its group has to end by itself once asked to.
+  /// The seconds its group has to end by itself once it is let go of, asked to end then or by `askToEnd()` before.
   private let grace: Int
 
-  /// The seconds a program has to end by itself once it is asked to, unless its start gives its own by `endingWithin:`,
-  /// as it must for one whose cleanup takes longer.
+  /// The seconds a program has to end by itself once it is let go of, its wait is past its time or a signal ends its
+  /// wait, unless its start gives its own by `endingWithin:`, as it must for one whose cleanup takes longer. `askToEnd()`
+  /// alone begins none.
   public static var secondsToEnd: Int { 10 }
 
   /// A program's first 12 words and how many more, as each refusal names it.
@@ -229,11 +231,12 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Waits for its end. One that runs past `seconds` is ended as one let go of is, and `.stopped` is its end. Throws
-  /// once a signal asks this process to end: when the program, sent that signal too, has ended or is killed, and then
-  /// each group of what it started, which is read before the signal is passed on, as that may end the program at once. A
-  /// process whose parent had ended by then is not found, nor one started between the two. It throws also where the
-  /// program had ended by itself before the wait saw the signal, and its end is then not given. It does not throw for a
-  /// program that the cleanup started after the signal, as `AfterASignal.startsAsCleanup` says.
+  /// once a signal asks this process to end: when the program, sent that signal too unless `askToEnd()` asked it before,
+  /// has ended or is killed, and then each group of what it started, which is read before the signal is passed on, as
+  /// that may end the program at once. A process whose parent had ended by then is not found, nor one started between
+  /// the two. It throws also where the program had ended by itself before the wait saw the signal, and its end is then
+  /// not given. It does not throw for a program that the cleanup started after the signal, as
+  /// `AfterASignal.startsAsCleanup` says.
   public consuming func wait(stoppingAfter seconds: Int = programBound) throws -> End {
     let waited = try wait(upTo: Double(seconds))
     switch consume waited {
@@ -313,6 +316,20 @@ public struct Running: ~Copyable, Sendable {
   public borrowing func processes() -> [Int32] {
     [pid] + ProcessRunner.processes(startedBy: pid).map(\.pid)
   }
+
+  /// Asks the program to end, as letting go of it does first, by SIGTERM to its group, and returns at once: a wait then
+  /// gives how it ended, `.exited` or `.signaled(SIGTERM)`, where it does within the time of that wait. It is asked
+  /// once: a second call sends it nothing, nor does letting go of it or a wait past its time, which gives it its seconds
+  /// from then on and kills it.
+  ///
+  /// A program that ends at this is as one that ended by itself: what it started is left running, in groups of their
+  /// own, which are not asked, and in its group what does not end at the SIGTERM. Who wants that ended too lets go of
+  /// the program instead, which says no end.
+  ///
+  /// Where a signal to this process was passed on to the program before, this does nothing, as the program was asked
+  /// already. Where the first such signal comes after this, it is not passed on to the program, and its wait throws as
+  /// ever.
+  public borrowing func askToEnd() { signalOnce(SIGTERM, to: pid) }
 
   /// Ends what the program started in groups of their own, asked first and killed once its seconds are over, and gives
   /// the program the same seconds to end by itself, in which each it starts next is ended too, before it is ended as one
@@ -488,8 +505,8 @@ func signalOnce(_ signal: Int32, to pid: pid_t) {
 }
 
 /// Sends it the signal unless it was sent one this way before: the handler, a start under way on another thread as the
-/// signal came and the end of one let go of may each ask it to end, and one that handles signals as this library does
-/// would end at once at a second, its cleanup undone.
+/// signal came, `askToEnd()` and the end of one let go of may each ask it to end, and one that handles signals as this
+/// library does would end at once at a second, its cleanup undone.
 private func signalOnce(_ signal: Int32, theProgramIn slot: Int) {
   let pid = unsafe programs[slot].load(ordering: .sequentiallyConsistent)
   guard pid > 0 else { return }

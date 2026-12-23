@@ -41,11 +41,11 @@ where that takes longer: give it its seconds at its start, by `Running`'s `endin
   status 0.
 - `attempt` gives how a program ended and all it printed, whatever the end.
 - `Running` is a program under way. Its start takes `output:` and `errors:` as `run` does, and `input:`, the path of a
-  file the program reads; without it the program reads nothing. `wait` gives its end, or gives it back when it still
-  runs after a time. `waitWithNoBound()` gives its end however long it runs: for a server that is to run until a signal
-  ends your process, and for a program whose words your own caller gave, where a bound is that caller's to set.
-  `processes()` names the processes it runs as, to look at one that hangs before it is ended, and
-  `endAfterWhatItStarted()` ends one that passes on another's output so that it writes all of it.
+  file the program reads; without it the program reads nothing. `wait` gives its end, also after `askToEnd()` asked it
+  to end, or gives it back when it still runs after a time. `waitWithNoBound()` gives its end however long it runs: for
+  a server that is to run until a signal ends your process, and for a program whose words your own caller gave, where a
+  bound is that caller's to set. `processes()` names the processes it runs as, to look at one that hangs before it is
+  ended, and `endAfterWhatItStarted()` ends one that passes on another's output so that it writes all of it.
 
 Each takes its words as a list, so no shell reads them, and finds the program on the `PATH` of the variables it starts
 with. Those are your process's own, unless the call says otherwise:
@@ -56,9 +56,9 @@ refused by `Refused`, whose description says why and what to do.
 ## Signals
 
 The first program started takes SIGINT, SIGTERM, SIGHUP and SIGPIPE for your whole process, as the programs lead groups
-of their own, which a key of the terminal does not reach. The first signal is passed on to them, and the wait under way
-ends them, then what they started in groups of their own, and throws, so your process can clean up and end by itself:
-`interruptingSignal` is that signal.
+of their own, which a key of the terminal does not reach. The first signal is passed on to them, but to none that
+`askToEnd()` asked to end before, and the wait under way ends them, then what they started in groups of their own, and
+throws, so your process can clean up and end by itself: `interruptingSignal` is that signal.
 
 After that signal `run`, `answer`, `attempt` and `Running` throw and start nothing, so your work ends at its next
 program, also where the signal came between two; work that starts no program asks `refuseIfInterrupted()`, which throws

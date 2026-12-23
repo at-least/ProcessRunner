@@ -27,7 +27,8 @@ func aSignalWasPassedOn() -> Bool {
 }
 
 /// What a start does where a signal has asked this process to end by the time it is about to make its program. A signal
-/// that comes later is sent to the program whichever is given, and the program's wait throws.
+/// that comes later is sent to the program whichever is given, unless `Running.askToEnd()` asked it to end before, and the
+/// program's wait throws.
 public enum AfterASignal: Sendable {
   /// The program is started, as the cleanup's: it is sent none of that signal, no wait for it throws for the signal,
   /// and what it leaves running as it ends by itself is left. For a start of the cleanup's alone.
@@ -81,7 +82,7 @@ public struct EndedProgram: Sendable {
   /// As `Running.firstWords(of:)` gives them.
   public let words: String
   public let pid: Int32
-  /// As it still ran `seconds` after it was asked to end.
+  /// As it still ran `seconds` after it was let go of or its wait met the signal.
   public let isKilled: Bool
   /// A process of its group ran on `seconds` after it was killed.
   public let stillRuns: Bool
@@ -145,12 +146,13 @@ func tell(of program: EndedProgram) {
 /// process sets for one of them later takes the place of that. Each program starts with every signal ignored when this
 /// process began still ignored, and every other at its default, though this process ignores it.
 ///
-/// The first signal is passed on to the programs that run, and each wait under way ends its program and throws. It ends
-/// this process no more than that: a start after the signal is refused, unless its `afterASignal` says that it is the
-/// cleanup's, and work that starts no program asks `refuseIfInterrupted()`. A second signal kills the programs and ends
-/// this process at once, with its cleanup undone; what they started in groups of their own runs on, and so does a
-/// program that another thread is just starting, whose number is not known yet. A SIGPIPE after the first signal does
-/// nothing: each line a cleanup writes after the reader is gone raises one.
+/// The first signal is passed on to the programs that run, but to none that `Running.askToEnd()` asked to end before, and
+/// each wait under way ends its program and throws. It ends this process no more than that: a start after the signal is
+/// refused, unless its `afterASignal` says that it is the cleanup's, and work that starts no program asks
+/// `refuseIfInterrupted()`. A second signal kills the programs and ends this process at once, with its cleanup undone;
+/// what they started in groups of their own runs on, and so does a program that another thread is just starting, whose
+/// number is not known yet. A SIGPIPE after the first signal does nothing: each line a cleanup writes after the reader is
+/// gone raises one.
 public func handleSignals() { _ = handlersInstalled }
 
 /// The signals a program starts at their default: all but those ignored when this process began, which a program

@@ -57,6 +57,19 @@ func aProgramLetGoOfIsSentOneSignalToEnd(place: String) throws {
   #expect(lines.contains { $0.hasSuffix("killed false, still runs false") }, "\(lines)")
 }
 
+/// Whichever of the two came first is the one the program is sent, and the wait throws for the signal all the same.
+@Test(arguments: [
+  ("asked-to-end-before-the-signal", "TERM\n"), ("asked-to-end-after-the-signal", "INT\n"),
+])
+func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: String, sent: String)
+  throws
+{
+  let (end, lines, file) = try signalled(in: place, stoppingAfter: 60)
+  #expect(end == .exited(128 + SIGINT))
+  #expect(file == sent)
+  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+}
+
 /// It was sent no signal yet, so it is asked to end before it is killed.
 @Test func aProgramOfTheCleanupThatIsLetGoOfIsAskedToEnd() throws {
   let (_, lines, file) = try signalled(in: "let-go-in-the-cleanup")

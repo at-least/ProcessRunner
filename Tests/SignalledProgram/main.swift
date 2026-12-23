@@ -59,6 +59,16 @@ let cleaningUp = """
   while :; do sleep 0.05; done
   """
 
+/// Writes each signal it is sent and goes on, so that a second one is seen. In perl, as a shell that waits for a program
+/// takes a SIGINT by how that one ended.
+let writingItsSignals = #"""
+  for my $name ("INT", "TERM") {
+    $SIG{$name} = sub { open(F, ">>$ARGV[0]"); print F "$name\n"; close F };
+  }
+  open(F, ">$ARGV[0].ready"); close F;
+  select(undef, undef, undef, 0.05) while 1;
+  """#
+
 /// Its file is there once it ran.
 let writing = ["sh", "-c", #"echo ran > "$1""#, "sh", file]
 
@@ -92,6 +102,11 @@ let writingToBothOutputs = [
 
 func untilReady() {
   while !FileManager.default.fileExists(atPath: "\(file).ready") { usleep(10_000) }
+}
+
+/// The file is there before what is written into it is.
+func untilItsFileHoldsText() {
+  while (try? String(contentsOfFile: file, encoding: .utf8))?.isEmpty != false { usleep(10_000) }
 }
 
 /// For each place that needs SIGINT, raised here or sent by the program it starts: where it is not taken, the place would
@@ -281,6 +296,16 @@ func work() throws {
     untilReady()
     try raiseSIGINT()
     try refuseIfInterrupted()
+    _ = try program.wait()
+  case "asked-to-end-before-the-signal", "asked-to-end-after-the-signal":
+    let program = try Running(
+      ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
+      endingWithin: 1)
+    untilReady()
+    if place == "asked-to-end-before-the-signal" { program.askToEnd() } else { try raiseSIGINT() }
+    // two signals that wait at once are taken in the order of their numbers, not in that they were sent in
+    untilItsFileHoldsText()
+    if place == "asked-to-end-before-the-signal" { try raiseSIGINT() } else { program.askToEnd() }
     _ = try program.wait()
   case "let-go-in-the-cleanup":
     handleSignals()

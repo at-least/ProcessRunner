@@ -654,6 +654,75 @@ func aProgramGivenOnlySomeVariablesHasThoseAndNoOther(variables: [String: String
   #expect(isWhatWasGiven, "env printed \(lines.count) lines for \(variables.count) variables")
 }
 
+/// As a test of a server's own ending at SIGTERM asks for it.
+@Test(arguments: [("trap 'exit 3' TERM", End.exited(3)), ("trap - TERM", .signaled(SIGTERM))])
+func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) throws {
+  try inFolder { folder in
+    let ready = "\(folder)/ready"
+    let running = try Running(
+      ["sh", "-c", atTheSignal + #"; : > "$1"; while :; do sleep 0.05; done"#, "sh", ready],
+      output: .ofThisProcess, errors: .ofThisProcess)
+    waitForFile(ready)
+    running.askToEnd()
+    #expect(try running.wait(stoppingAfter: 60) == wanted)
+  }
+}
+
+/// One that handles signals as this library does would end at once at a second, its cleanup undone.
+@Test func aProgramAskedToEndTwiceAndThenPastItsTimeIsSentOneSignal() throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let running = try Running(
+      [
+        "sh", "-c",
+        #"trap 'echo asked >> "$1"' TERM; : > "$1.ready"; while :; do sleep 0.05; done"#,
+        "sh", file,
+      ], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 1)
+    waitForFile("\(file).ready")
+    running.askToEnd()
+    // a second sent before the first is taken would be one with it. Bounded, as one never sent writes nothing
+    let limit = ContinuousClock.now + .seconds(60)
+    func written() -> String { (try? String(contentsOfFile: file, encoding: .utf8)) ?? "" }
+    while written().isEmpty, ContinuousClock.now < limit { usleep(10_000) }
+    try #require(written() == "asked\n")
+    running.askToEnd()
+    #expect(try running.wait(stoppingAfter: 1) == .stopped(after: 1))
+    #expect(written() == "asked\n")
+  }
+}
+
+@Test func aProgramThatHadEndedByItselfBeforeItIsAskedToGivesItsOwnEnd() throws {
+  let running = try Running(
+    ["sh", "-c", "exit 4"], output: .ofThisProcess, errors: .ofThisProcess)
+  // until it has ended, and left to be waited for
+  var ended = unsafe siginfo_t()
+  try #require(
+    unsafe waitid(P_PID, id_t(running.processes()[0]), &ended, WEXITED | WNOWAIT) == 0)
+  running.askToEnd()
+  #expect(try running.wait(stoppingAfter: 60) == .exited(4))
+}
+
+/// As one that ends by itself does. What it started ignores the signal, which reaches it in the program's group alone.
+@Test(arguments: ["", "setpgrp(0, 0);"])
+func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(group: String) throws {
+  try inFolder { folder in
+    let pidFile = "\(folder)/pid"
+    let child =
+      group + #"$SIG{TERM} = "IGNORE"; open(F, ">$ARGV[0].part"); print F $$; close F; "#
+      + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "60")"#
+    // its output goes nowhere, so that one left running holds no pipe of the tests open
+    let running = try Running(
+      ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
+      output: .file("/dev/null"), errors: .file("/dev/null"))
+    waitForFile(pidFile)
+    let left = try processNamed(in: pidFile)
+    defer { kill(left, SIGKILL) }
+    running.askToEnd()
+    #expect(try running.wait(stoppingAfter: 60) == .signaled(SIGTERM))
+    #expect(try isRunning(left))
+  }
+}
+
 /// One started in a group of its own is among them, as `swift test` starts the process that holds its tests, and none of
 /// another program is.
 @Test func theProcessesOfAProgramAreItsOwnAndThoseItStarted() throws {
