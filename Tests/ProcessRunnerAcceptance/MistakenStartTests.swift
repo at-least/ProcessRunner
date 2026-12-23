@@ -53,6 +53,23 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
   }
 }
 
+#if os(Linux)
+  /// Its link is another name to the system, and the same text to Swift. A Mac's file system holds no two such names.
+  @Test func aLinkWhoseNameDiffersFromTheInputsByItsBytesAloneIsNamedInTheRefusal() throws {
+    try inFolder { folder in
+      let (names, link) = ("\(folder)/\u{e9}", "\(folder)/e\u{301}")
+      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+      try FileManager.default.linkItem(atPath: names, toPath: link)
+      let refused = try #require(
+        refusal {
+          _ = try Running(["sort"], input: names, output: .file(link), errors: nowhere)
+        })
+      let named = "its input and its output (\(link)) are one file, \(names), which"
+      #expect(Data(refused.utf8).range(of: Data(named.utf8)) != nil, "\(refused)")
+    }
+  }
+#endif
+
 /// The name of this process's output is that of the program's as its errors are opened, which is another file. In a process of
 /// its own, as its output is the input here.
 @Test func errorsThatNameTheOutputAreNotTakenForTheInputThatTheOutputOfThisProcessIs() async {
@@ -334,6 +351,12 @@ func aNULInANameThatHoldsAnEqualsSignIsRefusedAndWhatStandsBehindThatIsNotShown(
   let variables = Dictionary(uniqueKeysWithValues: names.map { ($0, "1") })
   let printed = try answer(["/usr/bin/env"], environment: .only(variables))
   #expect(printed.split(separator: "\n").map(String.init) == names.sorted().map { "\($0)=1" })
+}
+
+/// Swift puts the first behind the second, as it compares the one letter that the "e" and its mark are the same as.
+@Test func aProgramIsGivenItsVariablesInTheOrderOfTheBytesOfTheirNames() throws {
+  let printed = try answer(["/usr/bin/env"], environment: .only(["e\u{301}": "1", "f": "2"]))
+  #expect(Array(printed.utf8) == Array("e\u{301}=1\nf=2".utf8))
 }
 
 // MARK: by bytes

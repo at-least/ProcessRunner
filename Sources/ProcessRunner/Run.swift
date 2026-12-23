@@ -133,9 +133,11 @@ public func answer(
   }
 }
 
+/// By their bytes: a line may end by "\r\n", which is one character of Swift's and none of "\n", and to compare characters may
+/// take the square of the number of marks behind a letter, which nothing bounds in what a program prints.
 private func lastLines(of text: String) -> String {
   let shown = 40
-  let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+  let lines = text.parts(betweenBytesOf: "\n")
   if lines.count <= shown { return text }
   return "(the first \(lines.count - shown) of the \(lines.count) lines it printed are left out)\n"
     + lines.suffix(shown).joined(separator: "\n")

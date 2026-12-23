@@ -1111,6 +1111,46 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
   #expect(refused?.end == .exited(1))
 }
 
+/// Such an end of a line is one character of Swift's, and is none of "\n" to it.
+@Test func anAnswersRefusalHoldsTheLastLinesOfErrorsWhoseLinesEndByACarriageReturnToo() throws {
+  let refused = #expect(throws: Refused.self) {
+    try answer([
+      "sh", "-c",
+      #"i=0; while [ $i -lt 100 ]; do i=$((i + 1)); printf 'line %s\r\n' $i >&2; done; exit 1"#,
+    ])
+  }
+  let shown = (61...100).map { "line \($0)" }.joined(separator: "\r\n")
+  let text = try #require(refused).description
+  #expect(
+    text.hasPrefix(
+      "(the first 60 of the 100 lines it printed are left out)\n\(shown)\nsh -c i=0; while"),
+    "\(text)")
+}
+
+/// It is of one character of 8 MB. To compare one Swift puts its marks in their order, which takes the square of their number
+/// where marks above the letter and below it take turns: 128 kB took half a second, and this would take half an hour. In a
+/// process of its own, which is ended where it takes so long.
+@Test func aLetterWithAnyNumberOfMarksBehindItIsPrintedAndGivenInNoTimeToSpeakOf() throws {
+  let (end, text) = try attempt(
+    [try besideTheTests("signalled-program"), "answers-with-a-letter-of-many-marks"],
+    stoppingAfter: secondsThatOnlyAFaultTakes)
+  #expect(end == .exited(0))
+  #expect(
+    text
+      == "the letter and its 4000000 marks are in the refusal: true\nthe work went on\ncleaned up")
+}
+
+/// The system refuses the path for its length, and the library looks at it before that and quotes it after.
+@Test func aPathOfALetterWithAnyNumberOfMarksIsRefusedInNoTimeToSpeakOf() throws {
+  let (end, text) = try attempt(
+    [try besideTheTests("signalled-program"), "reads-a-path-of-a-letter-of-many-marks"],
+    stoppingAfter: secondsThatOnlyAFaultTakes)
+  #expect(end == .exited(0))
+  #expect(
+    text
+      == "the path and its 4000000 marks are in the refusal: true\nthe work went on\ncleaned up")
+}
+
 /// Its variables are this process's, with those given over them.
 @Test func aProgramHasThisProcessesEnvironmentAndWhatIsGivenOverIt() throws {
   let words = ["sh", "-c", #"echo "$HOME $A""#]

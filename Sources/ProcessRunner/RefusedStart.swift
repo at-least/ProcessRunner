@@ -146,7 +146,7 @@ extension FileOfAStart {
   fileprivate func mendWhereTheCallerNamesIt(of error: Int32) -> String {
     let another = "give another file in \(use.rawValue):"
     // the default of an input, so its caller may have named no file
-    if use == .input, path == "/dev/null", fileStatus(path) == nil {
+    if use == .input, path.bytesAre("/dev/null"), fileStatus(path) == nil {
       return
         "this process finds no /dev/null, which a program reads that is given nothing to read: \(makingDevNull)"
     }
@@ -194,9 +194,10 @@ extension FileOfAStart {
 
   /// That of who opens the path, as /dev/stdout names one. Nil where the path names none.
   var descriptorItNames: Int32? {
-    let byName = ["/dev/stdin": Int32(0), "/dev/stdout": 1, "/dev/stderr": 2]
+    let byName = [("/dev/stdin", Int32(0)), ("/dev/stdout", 1), ("/dev/stderr", 2)]
+      .first { path.bytesAre($0.0) }
     let byNumber = ["/dev/fd/", "/proc/self/fd/"].first { path.bytesBegin(with: $0) }
-    return byName[path]
+    return byName?.1
       ?? byNumber.flatMap {
         Int32(String(decoding: path.utf8.dropFirst($0.utf8.count), as: UTF8.self))
       }
@@ -304,8 +305,13 @@ func isOneFile(_ first: String, _ second: String) -> Bool {
 
 /// The path as it is where a shell reads it as one word, and in quotes where it would take it apart.
 func quotedForAShell(_ path: String) -> String {
-  let isPlain = path.allSatisfy {
-    $0.isASCII && ($0.isLetter || $0.isNumber || "/._-+:,@%=".contains($0))
+  let isPlain = path.utf8.allSatisfy { byte in
+    switch byte {
+    case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
+      UInt8(ascii: "0")...UInt8(ascii: "9"):
+      true
+    default: "/._-+:,@%=".utf8.contains(byte)
+    }
   }
   return isPlain
     ? path : "'" + path.parts(betweenBytesOf: "'").joined(separator: #"'\''"#) + "'"

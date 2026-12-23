@@ -96,17 +96,17 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Starts the program `words` name, its first looked for on the PATH of `environment`, the variables it starts with:
-  /// refused where they hold none, unless that word has a "/" and so needs none. It is given them sorted by their names. An
-  /// entry of that PATH that is not from the root is read in the folder the program starts in. A program found by such an
-  /// entry is started by the entry with its name behind it, "bin/tool", or by "./tool" for an empty entry, and not by a path
-  /// from the root, and a script has that "bin/tool" or "./tool" as its `$0`. The program has `input`, `output` and `errors`
-  /// as its standard files: the path of `input` is read in this process's folder, as that of `.file` is, and not in the one
-  /// `in:` names. It leads a process group of its own, with no signal blocked, none ignored but those ignored when this
-  /// process began, as `handleSignals()` says, and no other file of this process open, and on Linux what it runs is the
-  /// first the kernel kills for memory. Once it is let go of, its wait is past its time or a signal ends its wait, it is
-  /// asked to end, unless it was before, and is killed `grace` seconds later with its cleanup undone where that is not over:
-  /// one that needs longer to delete what it made, or to end what it started, is given its seconds here, as in
-  /// `endingWithin: 60`.
+  /// refused where they hold none, unless that word has a "/" and so needs none. It is given them sorted by the bytes of
+  /// their names. An entry of that PATH that is not from the root is read in the folder the program starts in. A program
+  /// found by such an entry is started by the entry with its name behind it, "bin/tool", or by "./tool" for an empty entry,
+  /// and not by a path from the root, and a script has that "bin/tool" or "./tool" as its `$0`. The program has `input`,
+  /// `output` and `errors` as its standard files: the path of `input` is read in this process's folder, as that of `.file`
+  /// is, and not in the one `in:` names. It leads a process group of its own, with no signal blocked, none ignored but
+  /// those ignored when this process began, as `handleSignals()` says, and no other file of this process open, and on Linux
+  /// what it runs is the first the kernel kills for memory. Once it is let go of, its wait is past its time or a signal
+  /// ends its wait, it is asked to end, unless it was before, and is killed `grace` seconds later with its cleanup undone
+  /// where that is not over: one that needs longer to delete what it made, or to end what it started, is given its seconds
+  /// here, as in `endingWithin: 60`.
   ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
   /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the
@@ -171,7 +171,9 @@ public struct Running: ~Copyable, Sendable {
     let variables = environment.variables
     // sorted, as a dictionary has another order in each process: a program that goes by the order of its variables does the
     // same at each run
-    let variablesInOrder = variables.sorted { $0.key < $1.key }
+    let variablesInOrder = variables.sorted {
+      $0.key.utf8.lexicographicallyPrecedes($1.key.utf8)
+    }
     try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: variablesInOrder)
     var actions = unsafe emptyFileActions()
     var results = unsafe [prepare(&actions, toDo: steps)]

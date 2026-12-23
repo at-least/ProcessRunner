@@ -29,7 +29,8 @@ import SignalsAtTheStart
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
-/// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`, `starts-one-in-the-folder-it-runs-in-by-its-path` and
+/// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`,
+/// `answers-with-a-letter-of-many-marks`, `reads-a-path-of-a-letter-of-many-marks`, `starts-one-in-the-folder-it-runs-in-by-its-path` and
 /// `ends-one-where-proc-holds-no-process` take none too; with an empty folder as its second word, the last has that as the
 /// root, where no /proc is.
 /// `starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed` takes none too, or a file to write for:
@@ -1269,6 +1270,32 @@ func work() throws {
     try run(
       ["true"], in: FileManager.default.currentDirectoryPath, output: .ofThisProcess,
       errors: .ofThisProcess)
+  case "answers-with-a-letter-of-many-marks":
+    let marks = 4_000_000
+    do {
+      let printed = try answer([
+        "perl", "-e", #"print STDERR "a", "\xcc\x81\xcc\x96" x $ARGV[0]; exit 3"#, "\(marks / 2)",
+      ])
+      print("nothing was refused, and it printed \(printed.utf8.count) bytes")
+    } catch {
+      // by its bytes, as this process is not to take that long either
+      let letter = ("a" + String(repeating: "\u{301}\u{316}", count: marks / 2)).utf8
+      print(
+        "the letter and its \(marks) marks are in the refusal: \("\(error)".utf8.starts(with: letter))"
+      )
+    }
+  case "reads-a-path-of-a-letter-of-many-marks":
+    let marks = 4_000_000
+    let letter = "a" + String(repeating: "\u{301}\u{316}", count: marks / 2)
+    do {
+      _ = try Running(["true"], input: letter, output: .ofThisProcess, errors: .ofThisProcess)
+      print("nothing was refused")
+    } catch {
+      let start = "cannot start true or open \(letter): File name too long: "
+      print(
+        "the path and its \(marks) marks are in the refusal: \("\(error)".utf8.starts(with: start.utf8))"
+      )
+    }
   case "starts-env-with-its-own-variables":
     // the system's C library may have added others to them
     func shown(_ environment: ProgramEnvironment) throws -> String {

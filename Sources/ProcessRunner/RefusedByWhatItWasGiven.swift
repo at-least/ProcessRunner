@@ -18,7 +18,9 @@ func refuseToEmptyTheInput(
     if file.use != .input, isOneFile(path, input) { written.append(file) }
   }
   if written.isEmpty { return }
-  let its = written.map { "its \($0.use.rawValue)\($0.path == input ? "" : " (\($0.path))")" }
+  let its = written.map {
+    "its \($0.use.rawValue)\($0.path.bytesAre(input) ? "" : " (\($0.path))")"
+  }
   // what a program had printed as it failed is not to stand in the place of what it reads, nor are its errors
   let onceDone = "in the place of \(input) once the program has ended with exit status 0"
   let mend =
