@@ -1458,7 +1458,9 @@ enum CallThatGivesText: CaseIterable {
   }
 }
 
-/// It writes 6 bytes to the one and 70000 at once to the other, and would run for 300 seconds then.
+/// It writes 6 bytes to the one and 69530 to the other, and would run for 300 seconds then. The system may show the size in the
+/// midst of a write, between two of its pages, and a program that is ended writes no more of it: so what passes the bound is
+/// written into one page.
 @Test(arguments: CallThatGivesText.allCases, ["output", "errors"])
 func aProgramThatPrintsMoreThanItsBoundIsEndedAndTheCallSaysWhatHeldMoreAndWhereItCanGo(
   call: CallThatGivesText, stream: String
@@ -1466,7 +1468,8 @@ func aProgramThatPrintsMoreThanItsBoundIsEndedAndTheCallSaysWhatHeldMoreAndWhere
   let words = [
     "perl", "-e",
     #"($more, $few) = $ARGV[0] eq "output" ? (*STDOUT, *STDERR) : (*STDERR, *STDOUT); "#
-      + #"syswrite $few, "a few\n"; syswrite $more, "x" x 70000; sleep 300"#, stream,
+      + #"syswrite $few, "a few\n"; syswrite $more, "x" x 65530; syswrite $more, "x" x 4000; sleep 300"#,
+    stream,
   ]
   let began = ContinuousClock.now
   let refused = #expect(throws: Refused.self) { try call.texts(of: words, outputUpTo: 65_536) }
@@ -1480,12 +1483,12 @@ func aProgramThatPrintsMoreThanItsBoundIsEndedAndTheCallSaysWhatHeldMoreAndWhere
   #expect(stop.after == nil)
   #expect(stop.mayStillRun == nil)
   let held = call.saidOfMore(
-    stream, held: call == .attemptInOneLog ? 70_006 : 70_000, than: 65_536)
+    stream, held: call == .attemptInOneLog ? 69_536 : 69_530, than: 65_536)
   let shown =
     switch (call, stream) {
     case (.answer, "output"): "a few\n"
     case (.answer, _):
-      "(the first 53616 of the 70000 bytes of its errors are left out, whose lines were not counted)\n"
+      "(the first 53146 of the 69530 bytes of its errors are left out, whose lines were not counted)\n"
         + String(repeating: "x", count: 16_384) + "\n"
     default: ""
     }
@@ -1495,24 +1498,25 @@ func aProgramThatPrintsMoreThanItsBoundIsEndedAndTheCallSaysWhatHeldMoreAndWhere
       + "\(stop.isKilled ? isKilled : isAskedAlone). I\(held.dropFirst())")
 }
 
-/// It empties the file as it is asked to end, so that the size after its end is none, and no part of its output is shown.
+/// It empties the file as it is asked to end, so that the size after its end is none, and no part of its output is shown. What it
+/// prints is less than a page, which no look finds a part of.
 @Test(arguments: CallThatGivesText.allCases)
 func aProgramEndedForWhatItPrintedIsRefusedForItAlsoWhereItTakesThatBack(call: CallThatGivesText)
   throws
 {
   let words = [
     "perl", "-e",
-    #"$SIG{TERM} = sub { truncate STDOUT, 0; exit 0 }; syswrite STDOUT, "x" x 70000; sleep 1 while 1"#,
+    #"$SIG{TERM} = sub { truncate STDOUT, 0; exit 0 }; syswrite STDOUT, "x" x 3000; sleep 1 while 1"#,
   ]
-  let refused = #expect(throws: Refused.self) { try call.texts(of: words, outputUpTo: 65_536) }
+  let refused = #expect(throws: Refused.self) { try call.texts(of: words, outputUpTo: 2000) }
   let error = try #require(refused)
   guard case .stoppedByThisProcess(let stop) = error.end else {
     Issue.record("its end is no stop: \(error)")
     return
   }
-  #expect(stop.outputBoundPassed == 65_536)
+  #expect(stop.outputBoundPassed == 2000)
   #expect(stop.after == nil)
-  let held = call.saidOfMore("output", held: 70_000, than: 65_536)
+  let held = call.saidOfMore("output", held: 3000, than: 2000)
   #expect(error.description.hasSuffix(". I\(held.dropFirst())"), "\(error)")
 }
 
