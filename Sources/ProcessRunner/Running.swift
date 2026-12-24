@@ -444,19 +444,20 @@ public struct Running: ~Copyable, Sendable {
       var handled = signalsHandled()
       unsafe pthread_sigmask(SIG_BLOCK, &handled, &before)
       defer { unsafe pthread_sigmask(SIG_SETMASK, &before, nil) }
-      (started, slot, status, scoreNotSetBack) = try ProgramSlot.RightToStart.oneStartAtATime
-        .withLock { right throws(Refused) in
-          guard let slot = right.freeSlot() else {
+      (started, slot, status, scoreNotSetBack) = try ProgramSlot.RightToStart
+        .whileNoOtherStarts { right throws(Refused) in
+          guard let free = right.freeSlot() else {
             throw Refused(
               "cannot start \(Self.firstWords(of: words)): \(ProgramSlots.count) programs are started and not waited for: wait for "
                 + "one of them, or let go of it, before this start")
           }
+          let slot = free.place
           var started = pid_t()
           let (status, scoreNotSetBack) = right.scoredToDieFirst {
             unsafe posix_spawn(&started, program, &actions, &attributes, argv, envp)
           }
           guard status == 0 else { return (started, slot, status, scoreNotSetBack) }
-          right.take(slot, for: started, isOfTheCleanup: isOfTheCleanup)
+          right.take(free, for: started, isOfTheCleanup: isOfTheCleanup)
           if !isOfTheCleanup, let signal = interruptingSignal {
             unsafe programs[slot].signalOnce(
               signalThatAsksToEnd(atTheFirst: signal), to: started)

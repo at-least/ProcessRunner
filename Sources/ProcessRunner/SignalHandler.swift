@@ -244,8 +244,8 @@ struct ProgramSlot: ~Copyable {
 
 extension ProgramSlot {
   /// What one start at a time may do: choose a free slot, have its program scored to die first (`scoredToDieFirst`, in
-  /// Running.swift) and put it into the slot. The value is in a lock and is not copied, and nothing else makes one: who does not hold the
-  /// lock has none of the three to call.
+  /// Running.swift) and put it into the slot. The value is in a lock and is not copied, and nothing else makes one: who was not
+  /// given it by `whileNoOtherStarts` has none of the three to call.
   struct RightToStart: ~Copyable {
     /// Held by a start from its look for a free slot until its program is in it, which is as long as the system takes to make the
     /// program: a pipe with a name among its files holds that until its other end is opened. Two starts at once would find the same
@@ -254,19 +254,34 @@ extension ProgramSlot {
     /// known of a program is held by its `Running`, and the handler reads the slots without it. It is a lock, as a start is made in a
     /// `defer` or a `deinit` and on threads that have no task, where no owner can be waited for.
     // one-owner: outside-the-process: this process's own score for the kernel's choice out of memory, one for the whole process, which a start on Linux raises, makes its program under and writes back
-    static let oneStartAtATime = Mutex(RightToStart())
+    private static let oneStartAtATime = Mutex(RightToStart())
 
     private init() {}
 
-    /// Nil where each has a program.
-    func freeSlot() -> Int? {
-      (0..<ProgramSlots.count).first {
-        unsafe sharedWithTheHandler.pointee.programs.block[$0].isFree
-      }
+    /// Runs `start` with the right, while no other start has it.
+    static func whileNoOtherStarts<Made: Sendable>(
+      _ start: (borrowing RightToStart) throws(Refused) -> Made
+    ) throws(Refused) -> Made {
+      try oneStartAtATime.withLock { right throws(Refused) in try start(right) }
     }
 
-    func take(_ slot: Int, for pid: pid_t, isOfTheCleanup: Bool) {
-      unsafe sharedWithTheHandler.pointee.programs.block[slot].take(
+    /// A slot that was looked at and found free, which nothing but `freeSlot()` makes, and which is used up as it is taken.
+    struct FreeSlot: ~Copyable {
+      let place: Int
+      fileprivate init(at place: Int) { self.place = place }
+    }
+
+    /// Nil where each has a program.
+    func freeSlot() -> FreeSlot? {
+      let place = (0..<ProgramSlots.count).first {
+        unsafe sharedWithTheHandler.pointee.programs.block[$0].isFree
+      }
+      guard let place else { return nil }
+      return FreeSlot(at: place)
+    }
+
+    func take(_ slot: consuming FreeSlot, for pid: pid_t, isOfTheCleanup: Bool) {
+      unsafe sharedWithTheHandler.pointee.programs.block[slot.place].take(
         for: pid, isOfTheCleanup: isOfTheCleanup)
     }
   }
