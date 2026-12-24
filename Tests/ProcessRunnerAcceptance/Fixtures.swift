@@ -14,17 +14,25 @@ func textInOneLog(
   endingWith wanted: End = .exited(0), sourceLocation: SourceLocation = #_sourceLocation
 ) throws -> String {
   let (end, text) = try attemptInOneLog(words, in: folder, stoppingAfter: bound)
+  recordWhatIsWrong(with: end, of: words, text, wanted: wanted, at: sourceLocation)
+  return text
+}
+
+private func recordWhatIsWrong(
+  with end: End, of words: [String], _ text: String, wanted: End, at sourceLocation: SourceLocation
+) {
   if end != wanted {
     Issue.record(
       "it ended with \(end), and is to end with \(wanted). It printed: \(text)",
       sourceLocation: sourceLocation)
   }
+  // one that hangs is stopped by a SIGTERM of this process, which is none that the place needs
+  if case .stoppedByThisProcess = end { return }
   // for each test of a place, as many look for some lines alone
   if text.contains("\(Place.missesASignalItNeeds)") {
     Issue.record(
       "\(words.last ?? ""): \(Place.missesASignalItNeeds)", sourceLocation: sourceLocation)
   }
-  return text
 }
 
 /// Where a program writes whose words a test does not look at. One that a fault leaves running holds the files it was given

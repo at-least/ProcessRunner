@@ -345,7 +345,9 @@ func refuseWhereASignalThatThePlaceNeedsIsNotTaken() throws {
 }
 
 /// On the thread that calls it, which goes on once the signal is handled. Every signal that a place raises is raised by this, which
-/// ends the process at one that the place does not say it needs: nothing else would tell that `signalsItNeeds` lacks it.
+/// ends the process at one that the place does not say it needs: nothing else would tell that `signalsItNeeds` lacks it. But for the
+/// second of `isASecondRaisedInTheHandler`, which the signal handler raises by the system alone: this reads the place and may make a text,
+/// which allocates. The report says of that one where it is missing.
 func raiseSignal(_ signal: SignalToEnd) {
   guard place.signalsItNeeds.contains(signal) else {
     fatalError(

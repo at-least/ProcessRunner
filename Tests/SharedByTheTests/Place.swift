@@ -207,7 +207,10 @@ public enum Place: Codable, Sendable {
 
   /// The signals that the place raises or has its program send, and that the library is to take. The test program refuses to begin
   /// where one of them was ignored as it began. With no `default`, so that a case that is added says it too; and one that a
-  /// place raises, or that comes to it, and that is missing here fails each test of the place.
+  /// place raises, or that comes to it, and that is missing here fails each test of the place. Nothing says it of four places:
+  /// `withNoReport`, which gives no report; `ignoredByItself`, whose program sends the signal to itself;
+  /// `runsOneThatWritesItsSignals`, whose output goes to /dev/null; and `holdsBackTheEndOfTheProgramOfAnotherPlace`, as the signal
+  /// comes to the other place. The test of an ignored signal names that of each of the first two by hand.
   public var signalsItNeeds: [SignalToEnd] {
     switch self {
     case .inAWait, .withNoReport, .inTheWaitOfRun, .attemptsOneThatSendsTheSignal,

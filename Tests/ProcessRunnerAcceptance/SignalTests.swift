@@ -880,13 +880,13 @@ func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: S
 /// One place of each way that a signal comes to one: raised on another thread, for each signal, sent by the program that the place
 /// starts, two of them, with no report, raised by a process that ignored it itself, and sent by a program to itself. The test
 /// program asks `signalsItNeeds` at one line for every place, and says in each test of a place where that lacks a signal, so none more
-/// has to stand here.
+/// has to stand here. The last two stand with their signal, and not by that property: no other test tells where it lacks theirs.
 private let placesThatNeedASignal: [(place: Place, signal: SignalToEnd)] =
   (SignalToEnd.allCases.map { Place.duringAStart(file: itsFile, signal: $0) } + [
     .givesASecondReport(signal: .hup), .twice(file: itsFile, first: .int, second: .term),
-    .withNoReport(file: itsFile), .raisesASignalItIgnoredItself(signal: .hup),
-    .ignoredByItself(signal: .pipe),
+    .raisesASignalItIgnoredItself(signal: .hup),
   ]).flatMap { (place: Place) in place.signalsItNeeds.map { (place, $0) } }
+  + [(.withNoReport(file: itsFile), .int), (.ignoredByItself(signal: .pipe), .pipe)]
 
 /// The library takes no such signal, so a place of the test program that needs it ends and says why before it starts anything, and
 /// neither waits for it nor passes with none taken.
