@@ -774,8 +774,20 @@ private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) 
 private let secondsToBeOverOnceKilled = 10
 
 /// The programs that were not over by then. Each stays a child of this process, a zombie once it is over, until it is waited
-/// for. A number is this process's no more where it waited for the program by another way: a start that is given it again takes
-/// it out, so that no other program of this library's is waited for in its place.
+/// for. Where this process waited for it by another way the next look finds no child of that number and takes it out, unless
+/// the number was given to another child before that. A start of this library's that is given it takes it out too, so that
+/// the new program is not waited for in the place of the old one. Three may still be, each once it has ended, and its end is
+/// then lost to who waits for it:
+/// - A program that is over at once. Between the `posix_spawn` of its start and the line there that takes the number out,
+///   another thread's `waitForThoseKilledBefore()` may take its end. A lock held over the spawn would be worse: each start
+///   looks here before anything else, and one that is then refused for what it was given would hold for another thread's,
+///   which lasts as long as a pipe with a name has no other end.
+/// - A program that was given the number before `endGroup` puts that in, so that its start found nothing to take out:
+///   `endGroup` looks at the old one for the last time, and holds in `forget` for a start under way on another thread first.
+/// - A child that this process started by another way than this library, as only a start of the library's takes its number out.
+///
+/// It holds one number for each program that is still there after its SIGKILL, so no more than the processes that the system
+/// lets this user have.
 ///
 /// A lock, as a program is let go of at the end of a scope, where no actor can be waited for. Not in `slotsTaken`, which a
 /// start holds until the system has made its program, however long that takes.
