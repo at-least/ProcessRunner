@@ -70,14 +70,15 @@ private func whereItsWordsAre(
   return "; its errors went to \(errorsFile)\(andItsOutput)"
 }
 
-/// How a program ended, and all it printed, its errors among its output, with no line end after the last. What the
-/// program started runs on after that end; where the program runs past `bound`, it is ended together with what it
-/// started, and its end is `.stopped`, which says what may still run: `text` is what it had printed by then. A bound of 0 or
-/// less is refused. Refused too where what it printed cannot be read back: the folder it printed into is left then, for that
-/// to be read there, and the refusal says how both are done, to read it and to remove the folder. Refused too where that
-/// folder cannot be removed, which may hold what was printed still. The first call takes four signals for this process: see
-/// `handleSignals()`. The program is the work's: after one of them it is not started, and one that runs then is ended. The
-/// form that takes `atASignal:` starts one of the cleanup's.
+/// How a program ended, and all it printed, its errors among its output, with no line end after the last. What the program
+/// started runs on after that end; where the program runs past `bound`, it is ended together with what it started, and its
+/// end is `.stopped`, which says what may still run: `text` is what it had printed by then. A bound of 0 or less is
+/// refused. Refused too where what it printed cannot be read back: the folder it printed into is left then, for that to be
+/// read there, and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder
+/// cannot be removed, which may hold what was printed still. Of a program that ran past `bound` either refusal has the
+/// `.stopped` as its `end`; an end of the program's own is in its words alone, as it is not the cause. The first call takes
+/// four signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not started,
+/// and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter bound: Duration = programBound
@@ -166,13 +167,12 @@ private func lastLines(of text: String) -> String {
 private struct NotReadBack: Error {
   /// With the file, the system's words and what mends that, and nothing of the folder.
   let description: String
-  /// Where the call is refused for that in any case.
+  /// Where the call is refused for that in any case, and a stop always.
   let end: End?
-  /// That of the program's end, whose words the description holds.
-  let mayStillRun: MayStillRun?
 }
 
-/// A program's output need be no UTF-8. `refused` is the end where the call is refused for that in any case.
+/// A program's output need be no UTF-8. `refused` is the end where the call is refused for that in any case. A stop is given by the
+/// refusal also where it is not: nothing else tells the caller then that the bound was met, nor what may still run.
 private func trimmedText(
   ofFile path: String, printedBy words: [String], whichEndedWith end: End,
   refusedFor refused: End? = nil
@@ -184,23 +184,25 @@ private func trimmedText(
         "no file is left to open. \($0)"
       }
       ?? "it is a file that this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
-    var mayStillRun: MayStillRun?
-    if case .stopped(let stop) = end { mayStillRun = stop.mayStillRun }
     throw NotReadBack(
       description:
         "\(Running.firstWords(of: words)) ended with "
         + end.followed(by: ", but what it printed", or: "What it printed")
         + " cannot be read from \(path): \(systemsWords(of: error, at: path)): \(mend)",
-      end: refused,
-      mayStillRun: mayStillRun)
+      end: refused ?? onlyAStop(end))
   }
   var text = Substring(decoding: read, as: UTF8.self)
   while text.last?.isNewline == true { text.removeLast() }
   return String(text)
 }
 
+private func onlyAStop(_ end: End) -> End? {
+  if case .stopped = end { end } else { nil }
+}
+
 /// A folder for one program's output, deleted after, unless that could not be read.
-/// The work gives how `words` ended beside what it made where its caller is to be told that: a refusal for the folder says it then.
+/// The work gives how `words` ended beside what it made where its caller is to be told that: a refusal for the folder says it then,
+/// and gives a stop as its `end`, as where the output could not be read.
 private func inScratch<Made>(
   of words: [String], _ work: (String) throws -> (made: Made, endToSay: End?)
 ) throws -> Made {
@@ -209,30 +211,30 @@ private func inScratch<Made>(
   if case .failure(let error as NotReadBack) = made {
     throw Refused(
       "\(error.description). The folder \(folder) is not removed: \(readingAndRemoving(folder))",
-      end: error.end, mayStillRun: error.mayStillRun)
+      end: error.end)
   }
   do {
     try FileManager.default.removeItem(atPath: folder)
   } catch {
     var saidFirst = ""
     var refused: Refused?
-    var mayStillRun: MayStillRun?
+    var end: End?
     switch made {
     case .failure(let first):
       saidFirst = "\(first); and "
       refused = first as? Refused
-      mayStillRun = refused?.mayStillRun
+      end = refused?.end
     case .success(let (_, endToSay)):
-      if let end = endToSay {
+      if let endToSay {
         saidFirst =
-          "\(Running.firstWords(of: words)) ended with \(end.followed(by: "; and ", or: ""))"
-        if case .stopped(let stop) = end { mayStillRun = stop.mayStillRun }
+          "\(Running.firstWords(of: words)) ended with \(endToSay.followed(by: "; and ", or: ""))"
+        end = onlyAStop(endToSay)
       }
     }
     throw Refused(
       "\(saidFirst)\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): "
         + readingAndRemoving(folder),
-      end: refused?.end, mayStillRun: mayStillRun, notOnThePath: refused?.notOnThePath)
+      end: end, mayStillRun: refused?.mayStillRun, notOnThePath: refused?.notOnThePath)
   }
   return try made.get().made
 }

@@ -10,7 +10,8 @@ import Foundation
 /// not known here, and what to look at.
 public struct Refused: Error, CustomStringConvertible, Sendable {
   public let description: String
-  /// Where a program's end is the cause.
+  /// Where a program's end is the cause. Also the `.stopped` of `attempt` where what the program had printed by then could not be
+  /// read, or its folder not be removed, as nothing else gives it then.
   public let end: End?
   /// What may still run of what was to be ended, whose words the description holds too. That of `end` where that is a
   /// `.stopped`; and beside a signal as the cause, or beside an `end` of the program's own, what was ended with it. So too

@@ -534,7 +534,8 @@ func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommands(isAnA
   }
 }
 
-/// The attempt gives nothing but the refusal, so that says how the program ended as well.
+/// The attempt gives nothing but the refusal, so that says how the program ended as well, and gives the stop as its end. Perl may not
+/// have begun by a bound that is short, and nothing is refused then: a longer one follows.
 @Test(.enabled(if: isNotRoot, "root may remove what is in every folder"))
 func anAttemptPastItsBoundWhoseFolderCannotBeRemovedSaysThatItWasStopped() throws {
   try inFolder { folder in
@@ -547,14 +548,25 @@ func anAttemptPastItsBoundWhoseFolderCannotBeRemovedSaysThatItWasStopped() throw
         exec("sleep", "300");
         """#
     let words = ["perl", "-e", closing, named]
-    // far more than perl takes for that
-    let refused = refusal { _ = try attempt(words, stoppingAfter: .seconds(5)) } ?? "none"
+    var bound = 1
+    var refused: Refused?
+    while refused == nil, bound <= 64 {
+      do {
+        _ = try attempt(words, stoppingAfter: .seconds(bound))
+        bound *= 2
+      } catch { refused = try #require(error as? Refused) }
+    }
     let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
+    guard case .stopped(let stop) = refused?.end else {
+      Issue.record("the end is \(String(describing: refused?.end))")
+      return
+    }
+    #expect(stop.after == .seconds(bound))
+    let said = "\(try #require(refused))"
     #expect(
-      refused.hasPrefix(
-        "\(Running.firstWords(of: words)) ended with its stop past its bound of 5 s: \(isAskedAlone)\(saidOfItsBound). /"
-      ), "\(refused)")
-    #expect(refused.contains(" cannot be removed: Permission denied"), "\(refused)")
+      said.hasPrefix("\(Running.firstWords(of: words)) ended with \(End.stopped(stop)). /"),
+      "\(said)")
+    #expect(said.contains(" cannot be removed: Permission denied"), "\(said)")
     let (giveTheRight, remove) = commandsThatRemove(itsFolder)
     try run(["sh", "-c", "\(giveTheRight) && \(remove)"], output: nowhere, errors: .ofThisProcess)
   }

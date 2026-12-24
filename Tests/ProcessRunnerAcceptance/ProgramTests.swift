@@ -2170,8 +2170,8 @@ private let runningInAGroupOfItsOwn =
     }
   }
 
-  /// `attempt` and `answer` then cannot read what the program printed, for the same cause. That one refusal gives what may still run as
-  /// well, by its value and in its words.
+  /// `attempt` and `answer` then cannot read what the program printed, for the same cause. That one refusal gives the stop as well, with
+  /// what may still run, by its value and in its words.
   @Test(arguments: ["run", "attempt", "answer"])
   func eachWayOfRunningAProgramSaysWhereWhatItStartedCouldNotBeLookedForPastTheBound(call: String)
     throws
@@ -2188,12 +2188,10 @@ private let runningInAGroupOfItsOwn =
     if call == "run" {
       #expect(text == "its end is given: \(end)\n\(refusal)\ncleaned up")
     } else {
-      // of `attempt` the end is not the cause
-      let given = call == "answer" ? end : "nil"
       let folder = try #require(text.firstMatch(of: /The folder (.+) is not removed:/)?.output.1)
       #expect(
         text.hasPrefix(
-          "its end is given: \(given)\n\(refusal). What it printed cannot be read from \(folder)/"),
+          "its end is given: \(end)\n\(refusal). What it printed cannot be read from \(folder)/"),
         "\(text)")
       try FileManager.default.removeItem(atPath: String(folder))
     }
