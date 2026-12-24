@@ -25,7 +25,8 @@ final class PrintedFile: Sendable {
     // none is there: its folder was made for it
     var descriptor = unsafe open(path, O_RDONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
     if (0...2).contains(descriptor) {
-      // of a process that has closed its own output, whose next print would be to this file
+      // of a process that has closed its own input, output or errors: it would read this file as its input, or its prints would
+      // fail for a file that it does not know of
       let own = descriptor
       descriptor = fcntl(own, F_DUPFD_CLOEXEC, 3)
       let error = errno

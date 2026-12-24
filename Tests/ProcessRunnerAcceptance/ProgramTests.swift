@@ -2757,6 +2757,7 @@ private let runningInAGroupOfItsOwn =
           try besideTheTests("signalled-program"),
           "gives-a-text-that-is-made-shorter-as-it-is-read", file, call,
         ], stoppingAfter: timeThatOnlyAFaultTakes)
+      try waitForFile(file)
       guard try String(contentsOfFile: file, encoding: .utf8) == "in time" else {
         print(
           "\(#function): all was read before the file was made shorter: its refusal was not looked at"

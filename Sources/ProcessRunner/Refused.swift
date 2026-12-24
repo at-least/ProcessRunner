@@ -11,7 +11,8 @@ import Foundation
 public struct Refused: Error, CustomStringConvertible, Sendable {
   public let description: String
   /// Where a program's end is the cause: what `run` and `answer` throw for each end but exit status 0 has that end here, whatever
-  /// else is wrong too.
+  /// else is wrong too. No refusal has it that is of a signal which asked this process to end, or of an end that this process took
+  /// by another way, as by a wait for any child.
   ///
   /// `attempt` and `attemptInOneLog` throw for no end, but where they cannot give what the program printed: it is more than
   /// `outputUpTo:` allows, it was made shorter after the program's end, it could not be read, its folder could not be removed, or,

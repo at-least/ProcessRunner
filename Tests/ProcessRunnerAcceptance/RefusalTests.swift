@@ -796,20 +796,23 @@ func whatAProgramPrintsIsGivenWhateverItDoesToTheNameOfItsFile(
   #expect(given == ["before\nafter"] + (call == .attempt ? [""] : []))
 }
 
-/// By a descriptor that is open for writing alone, as no disk at hand fails. The folder is left, with what was printed.
+/// By a descriptor that is open for writing alone, or by one that is closed, whose size is not had either: no disk at hand
+/// fails. The folder is left, with what was printed.
 @Test(arguments: [
-  (call: "attempt", status: "0", file: "errors"),
-  (call: "attemptInOneLog", status: "0", file: "output"),
-  (call: "answer", status: "1", file: "errors"),
+  (call: "attempt", status: "0", file: "errors", descriptor: "for-writing"),
+  (call: "attemptInOneLog", status: "0", file: "output", descriptor: "for-writing"),
+  (call: "answer", status: "1", file: "errors", descriptor: "for-writing"),
+  (call: "attempt", status: "3", file: "errors", descriptor: "closed"),
+  (call: "answer", status: "3", file: "errors", descriptor: "closed"),
 ])
 func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
-  call: String, status: String, file: String
+  call: String, status: String, file: String, descriptor: String
 ) throws {
   try inFolder { folder in
     let (_, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"), "cannot-read-back-what-its-program-printed",
-        "\(folder)/file", call, status, writingThePathOfItsFolder, file,
+        "\(folder)/file", call, status, writingThePathOfItsFolder, file, descriptor,
       ], stoppingAfter: timeThatOnlyAFaultTakes * 2)
     let itsFolder = try String(contentsOfFile: "\(folder)/file.folder", encoding: .utf8)
     let left = asTheLibraryWritesIt(itsFolder)
@@ -819,7 +822,7 @@ func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
     let temporary = quoted(FileManager.default.temporaryDirectory.path)
     #expect(
       text
-        == "its words are \(words)\nthe end of its refusal: \(status == "0" ? "none" : "exit status \(status)")\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
+        == "its words are \(words)\nthe end of its refusal: \(call != "answer" ? "none" : "exit status \(status)")\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
         + "from \(left)/\(file): Bad file descriptor: what mends it is not known here. Look at the disk that holds the temporary "
         + "folder, as with df -h \(temporary), and at what the system's log says of it. The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")
@@ -836,7 +839,8 @@ private func lookAtTheTemporaryFolder(_ folder: String) -> String {
     let another = "name another one in the variable TMPDIR"
   #else
     let another =
-      "have the program print into files that you name, by run with output: .file(…) and errors: .file(…)"
+      "have the program print into files that you name: call run with output: .file(…) and errors: .file(…), which throws unless "
+      + "the program ends with exit status 0, and leaves the files as they were written also then"
   #endif
   return
     "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at whether "

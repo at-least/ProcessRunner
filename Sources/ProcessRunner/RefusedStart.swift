@@ -240,7 +240,7 @@ func lookAtTheTemporaryFolder() -> String {
   // a Mac's user has one folder, which Foundation gives whatever TMPDIR says
   #if canImport(Darwin)
     let another =
-      "have the program print into files that you name, by run with output: .file(…) and errors: .file(…)"
+      "have the program print into files that you name: \(callingRun(intoOneFile: false))"
   #else
     let another = "name another one in the variable TMPDIR"
   #endif

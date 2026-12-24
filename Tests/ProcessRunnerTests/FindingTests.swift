@@ -98,6 +98,7 @@ private func havingPrinted(
         "sh", "-c", #"printf %s "$1"; printf %s "$1" >&2; exit "$2""#, "sh", printed, "\(status)",
       ],
       in: nil, environment: .ofThisProcess(), isInOneFile: isInOneFile,
+      isRefusedForItsFailure: false,
       outputUpTo: programOutputBound, stoppingAfter: programTimeBound, atASignal: .endsAsWork,
       scratch: folder), folder)
 }

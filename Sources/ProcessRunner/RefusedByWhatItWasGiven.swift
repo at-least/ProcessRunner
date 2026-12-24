@@ -144,9 +144,9 @@ private func counted(_ text: String) -> String {
   "\"\(PartOfAText(of: text).shown)\" (\(bytes(of: text)))"
 }
 
-func bytes(of text: String) -> String {
-  text.utf8.count == 1 ? "1 byte" : "\(text.utf8.count) bytes"
-}
+func bytes(of text: String) -> String { bytes(text.utf8.count) }
+
+func bytes(_ count: Int) -> String { count == 1 ? "1 byte" : "\(count) bytes" }
 
 /// What the system would have read of a text that is not shown.
 private func beginning(_ read: String) -> String {

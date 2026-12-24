@@ -87,13 +87,14 @@ private func whereItsWordsAre(
 /// started, and its end is `.stoppedByThisProcess`, which says what may still run: `output` and `errors` are what it had printed
 /// by then. A bound of 0 or less is refused.
 ///
-/// `outputUpTo` is how many bytes the output may have, and as many the errors, each of the two by itself, as both are held in this
-/// process's memory. A program that prints more is ended as one past its time is, and the call is refused, as a part is never
-/// given as the whole: the refusal says which of the two it was, how much that held and how the program ended. Its `end` is the
-/// `.stoppedByThisProcess` of a program that was ended, and nil where the program had ended by itself first. The sizes are looked at each time that this call looks whether the program has
-/// ended, 20 milliseconds apart at the most, and once more after its end: what it writes between two looks, and in its time to
-/// end, stands beyond the bound on the disk of the temporary folder until this call is over. What is larger is had by the same call
-/// of `run`, with both files named, which the caller reads in parts. A bound of 0 or less is refused.
+/// `outputUpTo` is how many bytes the output may have, and as many the errors, each of the two by itself, as both are held in
+/// this process's memory. A program that prints more is ended as one past its time is, and the call is refused, as a part is
+/// never given as the whole: the refusal says which of the two it was, how much that held and how the program ended. Its `end`
+/// is the `.stoppedByThisProcess` of a program that was ended, and nil where the program had ended by itself first. The sizes
+/// are looked at each time that this call looks whether the program has ended, 20 milliseconds apart at the most, and once more
+/// after its end: what it writes between two looks, and in its time to end, stands beyond the bound on the disk of the
+/// temporary folder until this call is over. What is larger is had by the same call of `run`, with both files named, which the
+/// caller reads in parts. A bound of 0 or less is refused.
 ///
 /// Each of the two files is open in this process from before the start until this call is over, and is looked at and read by that
 /// alone, whatever the program does to its name. Where no file is left to open the start is refused, before the program has done
@@ -132,7 +133,8 @@ public func attempt(
   try refuseNoOutput(bytes, for: words)
   return try inScratch(of: words) { scratch in
     let printed = try Printed(
-      by: words, in: folder, environment: environment, isInOneFile: false, outputUpTo: bytes,
+      by: words, in: folder, environment: environment, isInOneFile: false,
+      isRefusedForItsFailure: false, outputUpTo: bytes,
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     try printed.refuseWhatIsPastItsBound()
     let (output, errors) = (try printed.text(of: .output), try printed.textToShow(of: .errors))
@@ -173,7 +175,8 @@ public func attemptInOneLog(
   try refuseNoOutput(bytes, for: words)
   return try inScratch(of: words) { scratch in
     let printed = try Printed(
-      by: words, in: folder, environment: environment, isInOneFile: true, outputUpTo: bytes,
+      by: words, in: folder, environment: environment, isInOneFile: true,
+      isRefusedForItsFailure: false, outputUpTo: bytes,
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     try printed.refuseWhatIsPastItsBound()
     return (made: (printed.end, try printed.textToShow(of: .output)), endToSay: printed.end)
@@ -207,7 +210,7 @@ public func attempt(
 @available(
   *, unavailable,
   message:
-    "stoppingAfter: takes a Duration: write .seconds(60) for 60; and attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
+    "stoppingAfter: takes a Duration: write .seconds(60) for 60, which is all where output or errors is read of it; and attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
@@ -217,7 +220,7 @@ public func attempt(
 @available(
   *, unavailable,
   message:
-    "stoppingAfter: takes a Duration: write .seconds(60) for 60; and attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
+    "stoppingAfter: takes a Duration: write .seconds(60) for 60, which is all where output or errors is read of it; and attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
@@ -228,24 +231,24 @@ public func attempt(
 /// there, as a warning, is not told, and `attempt` gives it. Each "\n" and each "\r\n" that stands at the end of the text is left
 /// out, and nothing else: whoever needs those has `run` write the output to a file, as said at `attempt`.
 ///
-/// Refused where the program ended otherwise than with exit status 0, with the last 40 lines of its errors before the end's whole
-/// words, and with that end as `end`. Where it wrote no error they are the last 40 of its output, and none where that is more than
-/// `outputUpTo` allows, as such a flood is not the program's word on why it failed: the refusal says how much it held. Of those
-/// lines no more is shown than their last 16 KiB, with U+FFFD in place of bytes that are no UTF-8, and what is left out is said
-/// before them. What the program started
-/// runs on after its end; where the program runs past `bound`, it is ended together with what it started, and what may still run
-/// is said by that end, as `Running.wait(stoppingAfter:)` says. A bound of 0 or less is refused.
+/// Refused where the program ended otherwise than with exit status 0, with the last 40 lines of its errors before the end's
+/// whole words, and with that end as `end`. Where it wrote no error they are the last 40 of its output, and none where that is
+/// more than `outputUpTo` allows, as such a flood is not the program's word on why it failed: the refusal says how much it
+/// held. Of those lines no more is shown than their last 16 KiB, with U+FFFD in place of bytes that are no UTF-8, and what is
+/// left out is said before them. What the program started runs on after its end; where the program runs past `bound`, it is
+/// ended together with what it started, and what may still run is said by that end, as `Running.wait(stoppingAfter:)` says. A
+/// bound of 0 or less is refused.
 ///
 /// `outputUpTo` is as at `attempt(_:in:environment:outputUpTo:stoppingAfter:)`: the bound of the output, and of the errors by
 /// themselves, though they are not given. The `end` of the refusal is the `.stoppedByThisProcess` of a program that was ended for
 /// it, the program's own end where it had ended by itself first otherwise than with exit status 0, and nil where that was exit
 /// status 0. Refused, as there, where the output is no UTF-8.
 ///
-/// This process has the two files open, as at `attempt`, and the output is refused as there where something made it shorter after
-/// the program's end. Of the errors of a program that failed what is there is shown then. Refused too, with nothing of what it
-/// printed, where the system does not read that back: the folder it printed into is left then, for that to be read there, and
-/// the refusal says how both are done, to read it and to remove the folder. Refused too where that folder cannot be removed,
-/// which may hold what was printed still.
+/// This process has the two files open, as at `attempt`, and the output is refused as there where something made it shorter
+/// after the program's end. Of the errors of a program that failed what is there is shown then, and the output where nothing of
+/// them is. Refused too, with nothing of what it printed, where the system does not read that back: the folder it printed into
+/// is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
+/// Refused too where that folder cannot be removed, which may hold what was printed still.
 ///
 /// The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it
 /// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
@@ -270,7 +273,8 @@ public func answer(
   try refuseNoOutput(bytes, for: words)
   return try inScratch(of: words) { scratch in
     let printed = try Printed(
-      by: words, in: folder, environment: environment, isInOneFile: false, outputUpTo: bytes,
+      by: words, in: folder, environment: environment, isInOneFile: false,
+      isRefusedForItsFailure: true, outputUpTo: bytes,
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     let end = printed.end
     guard end == .exited(0) else {
@@ -278,7 +282,7 @@ public func answer(
       let said =
         try printed.lastLines(of: .errors)
         ?? (printed.isPastItsBound(.output) ? nil : printed.lastLines(of: .output))
-      try printed.refuseWhatIsPastItsBound(after: said, isRefusedForItsEnd: true)
+      try printed.refuseWhatIsPastItsBound(after: said)
       throw Refused(
         (said.map { "\($0)\n" } ?? "") + "\(Running.firstWords(of: words)) ended with "
           + (said == nil
@@ -308,9 +312,13 @@ struct Printed {
   /// one.
   private let output, errors: (file: PrintedFile, size: Int)
   private let isInOneFile: Bool
+  /// The `end` of each refusal of what it printed: never exit status 0, as what is wrong is another thing then.
+  private let endOfARefusal: End?
 
+  /// `isRefusedForItsFailure` is of a caller that throws for each end but exit status 0 in any case.
   init(
     by words: [String], in folder: String?, environment: ProgramEnvironment, isInOneFile: Bool,
+    isRefusedForItsFailure: Bool,
     outputUpTo bytes: Int, stoppingAfter bound: Duration, atASignal: AtASignal, scratch: String
   ) throws {
     func made(_ name: FileOfAStart.Use, for holds: [FileOfAStart.Use]) throws -> PrintedFile {
@@ -329,10 +337,12 @@ struct Printed {
     ).wait(stoppingAfter: bound, printingInto: isInOneFile ? [output] : [output, errors])
     self.words = words
     self.end = end
+    let endOfARefusal = isRefusedForItsFailure && end != .exited(0) ? end : onlyAStop(end)
+    self.endOfARefusal = endOfARefusal
     func size(of file: PrintedFile, atLeast endedFor: Int) throws -> Int {
       do { return max(try file.size(), endedFor) } catch {
         throw NotReadBack(
-          file.path, error, printedBy: words, whichEndedWith: end, end: onlyAStop(end))
+          file.path, error, printedBy: words, whichEndedWith: end, end: endOfARefusal)
       }
     }
     self.output = (output, try size(of: output, atLeast: endedFor[0]))
@@ -349,11 +359,8 @@ struct Printed {
     return size > file.bound
   }
 
-  /// `said` is what the refusal shows of what the program printed, before its own words, and `isRefusedForItsEnd` is of a caller
-  /// that throws for this end in any case. A part is not given as all there is.
-  func refuseWhatIsPastItsBound(after said: String? = nil, isRefusedForItsEnd: Bool = false)
-    throws(Refused)
-  {
+  /// `said` is what the refusal shows of what the program printed, before its own words. A part is not given as all there is.
+  func refuseWhatIsPastItsBound(after said: String? = nil) throws(Refused) {
     let past = (isInOneFile ? [output] : [output, errors]).filter { $0.size > $0.file.bound }
     guard let bound = past.first?.file.bound else { return }
     let held = past.map { file, size in
@@ -368,14 +375,14 @@ struct Printed {
         + end.followed(
           by: ", but \(held), \(more): \(mend)",
           or: "\(held.prefix(1).uppercased() + held.dropFirst()), \(more): \(mend)"),
-      end: isRefusedForItsEnd ? end : onlyAStop(end))
+      end: endOfARefusal)
   }
 
   private func refusal(of file: PrintedFile, thatHeld size: Int, andNowHolds now: Int) -> Refused {
     let its =
       file.holds.count > 1
-      ? "its output and its errors together held \(size) bytes as it ended, and hold \(now) now"
-      : "its \(file.holds[0].rawValue) held \(size) bytes as it ended, and \(file.holds[0] == .errors ? "hold" : "holds") \(now) now"
+      ? "its output and its errors together held \(bytes(size)) as it ended, and hold \(now) now"
+      : "its \(file.holds[0].rawValue) held \(bytes(size)) as it ended, and \(file.holds[0] == .errors ? "hold" : "holds") \(now) now"
     let causeAndMend =
       "something that the program left running made the file shorter, and a part of it is not given as the whole: have the "
       + "program wait for what it starts before it ends, or have that write elsewhere, as by > /dev/null 2>&1"
@@ -384,7 +391,7 @@ struct Printed {
         + end.followed(
           by: ", but \(its): \(causeAndMend)",
           or: "\(its.prefix(1).uppercased() + its.dropFirst()): \(causeAndMend)"),
-      end: onlyAStop(end))
+      end: endOfARefusal)
   }
 
   /// For a reader: with U+FFFD for what is no UTF-8.
@@ -403,7 +410,7 @@ struct Printed {
     throw Refused(
       "\(Running.firstWords(of: words)) ended with "
         + end.followed(by: ", but its \(said)", or: "Its \(said)"),
-      end: onlyAStop(end))
+      end: endOfARefusal)
   }
 
   private func textAndFirstOfNoUTF8(of use: FileOfAStart.Use, isToShow: Bool) throws -> (
@@ -416,18 +423,18 @@ struct Printed {
       switch error {
       case .notRead(let notRead):
         throw NotReadBack(
-          file.path, notRead, printedBy: words, whichEndedWith: end, end: onlyAStop(end))
+          file.path, notRead, printedBy: words, whichEndedWith: end, end: endOfARefusal)
       case .shorter(let now): throw refusal(of: file, thatHeld: size, andNowHolds: now)
       }
     }
   }
 
-  /// For the refusal of an end, which has it whatever else is wrong.
+  /// For the refusal of a program that failed.
   func lastLines(of use: FileOfAStart.Use) throws(NotReadBack) -> String? {
     let (file, size) = printed(as: use)
     do { return try file.lastLines(of: use, upTo: size) } catch {
       throw NotReadBack(
-        file.path, error, printedBy: words, whichEndedWith: end, end: end)
+        file.path, error, printedBy: words, whichEndedWith: end, end: endOfARefusal)
     }
   }
 }
@@ -455,7 +462,7 @@ struct NotReadBack: Error {
 }
 
 /// The way to what a program prints that no text gives. `run` takes no call that leaves out one of the two.
-private func callingRun(intoOneFile isInOneFile: Bool) -> String {
+func callingRun(intoOneFile isInOneFile: Bool) -> String {
   "call run with output: .file(…) and errors: .file(…)\(isInOneFile ? " of one path" : ""), which throws unless the program ends "
     + "with exit status 0, and leaves the \(isInOneFile ? "file as it was" : "files as they were") written also then"
 }

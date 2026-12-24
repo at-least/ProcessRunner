@@ -31,7 +31,7 @@ import Synchronization
 /// `gives-what-one-printed-past-its-bound-that-has-ended` and of `cannot-read-back-what-its-program-printed` is the exit status of
 /// its program. Of `cannot-read-back-what-its-program-printed` the fifth is a script in perl by which that writes
 /// the path of the folder it prints into, to the second word with `.folder` after it; and the sixth is the file there that it
-/// prints into, output or errors. The third of
+/// prints into, output or errors; and the seventh is for-writing or closed, as its function reads it. The third of
 /// `attempts-one-that-sends-the-signal` is the script in perl of its program, which is given the second. The third of
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
@@ -591,10 +591,11 @@ private func peakOfMemory() throws -> Int {
 }
 
 /// By the call of the third word, of a program that prints to the file of the sixth, output or errors, and ends with the status of
-/// the fourth. Once the program has printed, the descriptor that the library has of that file is one that may not be read.
+/// the fourth. Once the program has printed, the descriptor that the library has of that file is one that may not be read: by the
+/// seventh word it is open for-writing alone, or closed.
 func readBackByADescriptorThatIsNotOpenForThat() throws {
   let more = Array(words.dropFirst(4))
-  guard more.count == 2 else { throw Refused("\(place) takes a fifth and a sixth word") }
+  guard more.count == 3 else { throw Refused("\(place) takes a fifth, a sixth and a seventh word") }
   let (writingThePathOfItsFolder, printedInto) = (more[0], more[1])
   let itsWords = [
     "sh", "-c",
@@ -607,15 +608,23 @@ func readBackByADescriptorThatIsNotOpenForThat() throws {
     do {
       try untilReady()
       let folder = try String(contentsOfFile: "\(file).folder", encoding: .utf8)
-      try haveTheDescriptorNotRead(of: "\(folder)/\(printedInto)")
-      try letItEnd()
+      let itsDescriptor = try descriptorOfThisProcess(of: "\(folder)/\(printedInto)")
+      // by its new name, so that no file is opened by the number that is free from then on
+      try Data().write(to: URL(fileURLWithPath: "\(file).lets-it-end"))
+      if more[2] == "closed" {
+        close(itsDescriptor)
+      } else {
+        let another = unsafe open("\(folder)/\(printedInto)", O_WRONLY)
+        dup2(another, itsDescriptor)
+        close(another)
+      }
+      unsafe rename("\(file).lets-it-end", "\(file).may-end")
     } catch { print("the descriptor is read: \(error)") }
   }.start()
   try sayWhatTheCallOfTheThirdWordGives(of: itsWords)
 }
 
-/// That one of this process by which it has the file open is open for writing alone from then on.
-private func haveTheDescriptorNotRead(of path: String) throws {
+private func descriptorOfThisProcess(of path: String) throws -> Int32 {
   var file = stat()
   guard unsafe stat(path, &file) == 0 else { throw Refused("\(path) is not there: \(errno)") }
   let its = (0..<Int32(256)).first { descriptor in
@@ -624,9 +633,7 @@ private func haveTheDescriptorNotRead(of path: String) throws {
       && found.st_ino == file.st_ino
   }
   guard let its else { throw Refused("no descriptor of this process is one of \(path)") }
-  let another = unsafe open(path, O_WRONLY)
-  dup2(another, its)
-  close(another)
+  return its
 }
 
 func sayWhatTheCallOfTheThirdWordGives(
@@ -678,18 +685,21 @@ private func textsThatTheCallOfTheThirdWordGives(
   func giveATextThatIsMadeShorterAsItIsRead() throws {
     let script = #"""
       my ($own, $size) = (getppid, 60 << 20);
-      sub of_it { open(my $f, "<", "/proc/$own/$_[0]") or die "$!"; join "", <$f> }
-      sub read_by_it { of_it("io") =~ /^rchar: (\d+)/m or die; $1 }
+      sub say_it { open(my $f, ">", "$ARGV[0].part"); print $f $_[0]; close $f; rename "$ARGV[0].part", $ARGV[0] }
+      sub too_late { say_it("too late"); exit 0 }
+      sub of_it { open(my $f, "<", "/proc/$own/$_[0]") or too_late(); join "", <$f> }
+      sub read_by_it { of_it("io") =~ /^rchar: (\d+)/m or too_late(); $1 }
       syswrite STDOUT, "x" x (1 << 20) for 1 .. 60;
       my $before = read_by_it();
       exit 0 if fork;
       for (1 .. 100000) {
         kill STOP => $own;
-        1 until of_it("stat") =~ /\) T /;
+        1 until of_it("stat") =~ /\) ([TZ]) /;
+        too_late() if $1 eq "Z";
         my $read = read_by_it() - $before;
         if ($read > 1 << 20) {
           truncate STDOUT, 5 if $read < $size;
-          open(my $f, ">", $ARGV[0]); print $f $read < $size ? "in time" : "too late"; close $f;
+          say_it($read < $size ? "in time" : "too late");
           kill CONT => $own;
           exit 0;
         }

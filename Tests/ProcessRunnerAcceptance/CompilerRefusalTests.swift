@@ -100,7 +100,8 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
     "attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one "
     + "text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
   let ofTheUnderscore = "'_' can only appear in a pattern or on the left side of an assignment"
-  let timeAndTheTwo = "stoppingAfter: takes a Duration: write .seconds(60) for 60; and \(theTwo)"
+  let timeAndTheTwo =
+    "stoppingAfter: takes a Duration: write .seconds(60) for 60, which is all where output or errors is read of it; and \(theTwo)"
   let uses: [(use: String, names: String)] = [
     ("_ = try program.wait()", "'stoppingAfter'"),
     ("_ = try program.wait(stoppingAfter: 60)", "'Duration'"),
@@ -119,7 +120,12 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
       "let (end, text) = try attempt([\"true\"], stoppingAfter: 60, atASignal: mark); print(end, text)",
       timeAndTheTwo
     ),
-    // of now but for its bound
+    // of now but for its bound: the compiler takes the first for the call before, as its line alone may be one of either, and the
+    // words say that the bound is all
+    (
+      "let result = try attempt([\"true\"], stoppingAfter: 60); print(result.output)", timeAndTheTwo
+    ),
+    ("print(try attempt([\"true\"], stoppingAfter: 60).output)", "'Duration'"),
     (
       "let (end, output, errors) = try attempt([\"true\"], stoppingAfter: 60); print(end, output, errors)",
       "'Duration'"
@@ -196,6 +202,7 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
     // a switch with no case for a stop is refused for that too, and one whose case binds a value for that
     let beside = [
       "switch must be exhaustive", "'let' binding pattern cannot appear in an expression",
+      "value of tuple type '(end: End, text: String)' has no member 'output'",
     ]
     #expect(
       itsErrors.allSatisfy { $0.contains(names) || beside.contains($0) }, "\(use): \(itsErrors)")
