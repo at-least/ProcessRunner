@@ -57,8 +57,8 @@ that takes longer: give it its seconds at its start, by `Running`'s `endingWithi
   another's output so that it writes all of it, and with it what it started, also where it ends by itself once that other
   one has ended.
 
-On Linux, with no file left for your process to open, the system's processes cannot be read, so what a program started in
-groups of its own is not found and runs on. Each call that ends a program and looks for that throws then, once it has
+Where the system's processes cannot be read, as on Linux with no file left for your process to open, or where more run than
+this library has room for, what a program started in groups of its own is not found and runs on. Each call that ends a program and looks for that throws then, once it has
 ended what it is to end, and says what may still run: `killAlone()`, `endAfterWhatItStarted()` and `wait(stoppingAfter:)`
 past its bound, and so `run`, `answer` and `attempt` past theirs. `processes()`, which ends nothing, throws too, as it
 cannot name them. Each of these calls, `processes()` too, throws a `Refused`, whose `whyTheProcessesWereNotRead` gives

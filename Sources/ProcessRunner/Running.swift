@@ -36,8 +36,9 @@ public enum OutputDestination: Equatable, Sendable {
 /// other groups. A program that is not over by then, as one that holds much memory may be, is waited for at the next start
 /// or the next end of a program, neither of which holds for it.
 ///
-/// On Linux, with no file left for this process to open, the processes cannot be read: what the program started in groups
-/// of their own is not known then and runs on, and neither this nor `askToEnd()` says so. Each other call that looks for
+/// Where the processes cannot be read, as on Linux with no file left for this process to open, or where more run than this
+/// library has room for, what the program started in groups of their own is not known and runs on, and neither this nor
+/// `askToEnd()` says so. Each other call that looks for
 /// it throws then, and what a wait throws for a signal says it. Of one that ended by itself before it is let go of,
 /// `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {

@@ -23,6 +23,7 @@ int readChildEnd(int pid, struct ChildEnd *end) {
 
 #if defined(__APPLE__)
 
+#include <errno.h>
 #include <libproc.h>
 #include <sys/proc.h>
 #include <unistd.h>
@@ -32,8 +33,13 @@ int readProcessTable(struct ProcessRow *rows, int room) {
   // the numbers alone come first, into the same memory: a row is longer than a number, so from the last to the first
   // each is read before a row is written over it
   int *numbers = (int *)rows;
-  int listed = proc_listpids(PROC_UID_ONLY, geteuid(), numbers, room * (int)sizeof(int)) / (int)sizeof(int);
+  // one more than there are rows for, as the system fills what it is given and does not say that there are more
+  int listed = proc_listpids(PROC_UID_ONLY, geteuid(), numbers, (room + 1) * (int)sizeof(int)) / (int)sizeof(int);
   if (listed <= 0) return -1;
+  if (listed > room) {
+    errno = EOVERFLOW;
+    return -1;
+  }
   for (int i = listed - 1; i >= 0; i--) {
     struct proc_bsdinfo info;
     int pid = numbers[i];
@@ -123,32 +129,31 @@ int readProcessTable(struct ProcessRow *rows, int room) {
   if (proc == -1) return -1;
   int written = 0;
   _Alignas(struct dirent64) char entries[4096];
-  long size = 0;
-  while (written < room && (size = syscall(SYS_getdents64, proc, entries, sizeof entries)) > 0) {
-    for (long at = 0; at < size && written < room;) {
+  // the first error, after which nothing more is read: what was read before it is not all, and a process left out would be
+  // taken for one that is gone
+  int error = 0;
+  long size = 1;
+  while (error == 0 && size > 0) {
+    size = syscall(SYS_getdents64, proc, entries, sizeof entries);
+    if (size < 0) error = errno;
+    for (long at = 0; error == 0 && at < size;) {
       const struct dirent64 *entry = (const struct dirent64 *)(entries + at);
       if (isDigit(entry->d_name[0])) {
-        int isRead = readRow(proc, entry->d_name, &rows[written]);
-        // a process left out would be taken for one that is gone
+        int isRead = written < room ? readRow(proc, entry->d_name, &rows[written]) : -1;
         if (isRead == -1) {
-          syscall(SYS_close, proc);
-          return -1;
+          error = written < room ? errno : EOVERFLOW;
+        } else {
+          written += isRead;
         }
-        written += isRead;
       }
       at += entry->d_reclen;
     }
   }
-  int error = errno;
   syscall(SYS_close, proc);
-  // what was read before it is not all
-  if (size < 0) {
-    errno = error;
-    return -1;
-  }
-  if (written > 0) return written;
   // this process is one at least, so none could be read though no call failed: /proc is a folder that is not the system's
-  errno = ESRCH;
+  if (error == 0 && written == 0) error = ESRCH;
+  if (error == 0) return written;
+  errno = error;
   return -1;
 }
 

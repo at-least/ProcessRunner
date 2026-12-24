@@ -96,13 +96,13 @@ func groupsEnded(of groups: Set<pid_t>, first: [ProcessRow], second: [ProcessRow
   }
 }
 
-/// More processes than a machine runs, as one past them is not found: the memory is the system's to give as it is
-/// written to.
+/// More processes than most machines run, as where there are more they are not read: the memory is the system's to give as
+/// it is written to.
 private let rowsOfATable = 1 << 18
 
-/// The system refused the processes, which are files on Linux.
+/// The system refused the processes, which are files on Linux, or there are more of them than `rowsOfATable`.
 struct ProcessesNotRead: Error {
-  /// The system's number of it.
+  /// The system's number of it, as `readProcessTable` gives it.
   let error: Int32
   /// As the first signal came, by its handler, and not at a call of this process.
   var isAtTheSignal = false
@@ -110,6 +110,8 @@ struct ProcessesNotRead: Error {
   private var cause: String {
     switch error {
     case EMFILE: "no file was left to open"
+    case EOVERFLOW:
+      "more than \(rowsOfATable) processes are there, and this library has room for no more"
     #if os(Linux)
       // `readProcessTable` gives them for this alone, the second where no /proc is there. The system's words of the first,
       // "No such process", would be read as of the program, and those of the second name no file
@@ -120,6 +122,11 @@ struct ProcessesNotRead: Error {
   }
   private var mend: String {
     if let mend = mendOfNoFileLeftToOpen(error) { return mend }
+    if error == EOVERFLOW {
+      return
+        "End some of the processes that ps -e shows, as this library finds what a program started only where it has room for "
+        + "all"
+    }
     #if os(Linux)
       if error == ESRCH || error == ENOENT {
         return
