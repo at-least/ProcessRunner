@@ -231,7 +231,10 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
   #if canImport(Darwin)
     let (showsIt, whoWrites) = ("ls -lO \(file) shows uappnd or sappnd for it", "lsof \(file)")
   #else
-    let (showsIt, whoWrites) = ("lsattr \(file) shows an a for it", "fuser -v \(file)")
+    let (showsIt, whoWrites) = (
+      "lsattr \(file) shows an a for it",
+      "fuser -v \(file) (of the package psmisc on Debian and Ubuntu)"
+    )
   #endif
   #expect(
     refusalWithEPERM(

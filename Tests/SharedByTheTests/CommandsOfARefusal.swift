@@ -11,6 +11,7 @@ private let path =
 
 private let looks = [
   "cat /proc/self/stat",
+  "cat /proc/sys/fs/file-nr",
   "df -[hi] \(path)",
   "file \(path)",
   "fuser -v \(path)",
@@ -22,6 +23,7 @@ private let looks = [
   "man 2 execve",
   "ps (?:-eo|-e -o|-o) [a-z]+=?(?:,[a-z]+)*(?: -p [0-9]+)?",
   "stat -f -c %T /proc",
+  "sysctl kern.num_files kern.maxfiles",
   "ulimit -[nu]",
 ]
 

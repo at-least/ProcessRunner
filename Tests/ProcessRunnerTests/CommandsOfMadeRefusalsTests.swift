@@ -49,6 +49,19 @@ func aTextWithACommandThatMayDoMoreThanLookIsRefusedWithItsWords(command: String
   #expect(looked.wrong + looked.notRun == [])
 }
 
+/// While files are left, so that the command runs.
+@Test func eachCommandThatShowsHowManyFilesTheWholeSystemHasOpenShowsItsLimitToo() throws {
+  #if canImport(Darwin)
+    let shown = ["kern.num_files: ", "kern.maxfiles: "]
+  #else
+    let shown = [try answer(["cat", "/proc/sys/fs/file-max"])]
+  #endif
+  let looked = try LookByCommands(
+    of: ProcessesNotRead(error: ENFILE).refusal("another may still run").description,
+    toShow: [["pgid", "\(getpid())"], shown])
+  #expect(looked.wrong + looked.notRun == [])
+}
+
 #if os(Linux)
   @Test func eachCommandThatLooksAtAProcThatSaysNothingOfAProcessShowsWhatIsThere() throws {
     let looked = try LookByCommands(

@@ -135,7 +135,7 @@ struct RefusedStart {
       + "and not be emptied, as one that may only be appended to (\(showingThatItIsAppendedTo(written)) for it): give another "
       + "file in \(file.use.rawValue):. Or the system refused the program, and something has written to that file since this "
       + "start emptied it: look at the program with ls -l \(run) and file \(run), at what the system's manual says of this "
-      + "error (man 2 execve), and at who writes to the file with \(showingWhoHoldsAFile) \(written)"
+      + "error (man 2 execve), and at who writes to the file with \(showingWhoHolds(written))"
       + whereTheCommandsAreRun(its) + whereTheCommandsAreRun(itsProgram)
   }
 
@@ -206,7 +206,7 @@ extension FileOfAStart {
     case ENOTDIR: return "a file stands where that path has a folder: \(another)"
     case ETXTBSY:
       return
-        "that is a program that runs, which \(showingWhoHoldsAFile) \(file) shows: \(another), or end the program that "
+        "that is a program that runs, which \(showingWhoHolds(file)) shows: \(another), or end the program that "
         + "runs first\(whereTheCommandsAreRun(fromRoot))"
     default:
       return
@@ -285,12 +285,15 @@ extension String {
 }
 
 #if canImport(Darwin)
-  private let showingWhoHoldsAFile = "lsof"
+  private func showingWhoHolds(_ file: String) -> String { "lsof \(file)" }
   private func showingThatItIsAppendedTo(_ file: String) -> String {
     "ls -lO \(file) shows uappnd or sappnd"
   }
 #else
-  private let showingWhoHoldsAFile = "fuser -v"
+  /// A small system lacks the program, and no package has its name.
+  private func showingWhoHolds(_ file: String) -> String {
+    "fuser -v \(file) (of the package psmisc on Debian and Ubuntu)"
+  }
   private func showingThatItIsAppendedTo(_ file: String) -> String {
     "lsattr \(file) shows an a"
   }
@@ -322,7 +325,7 @@ func isOneFile(_ first: String, _ second: String) -> Bool {
   /// with what to do for it. It looks for no holder itself. `itsFile` is the program's, as a shell reads it.
   private func causesOfABusyFile(_ itsFile: String) -> String {
     "Linux starts no program while a process holds its file open for writing, or that of the interpreter which a "
-      + "script's first line names. fuser -v \(itsFile) "
+      + "script's first line names. \(showingWhoHolds(itsFile)) "
       + "shows the process as long as it holds the file; where it shows none, run it as root, as another user's is "
       + "shown to root alone; where it shows root none either and the program is a script, give it the interpreter's "
       + "path; where it shows none for that either, no process holds it now: start again, and where that is refused "

@@ -48,6 +48,17 @@ import Testing
       == MayStillRun.NotKnown(why: "Permission denied", when: .asTheSignalCame))
 }
 
+#if canImport(Darwin)
+  private let howTheLimitOfTheSystemIsRaised =
+    "sysctl kern.num_files kern.maxfiles shows how many are open and the limit, and sysctl kern.maxfiles=, with a larger number behind it, raises the "
+    + "limit until the system starts anew, which needs root"
+#else
+  private let howTheLimitOfTheSystemIsRaised =
+    "cat /proc/sys/fs/file-nr shows how many are open, how many of those are unused, and the limit, and sysctl "
+    + "fs.file-max=, with a larger number behind it, raises the limit until the system starts anew: the second needs root, and so does the first while "
+    + "no file is left, as root alone is given one then"
+#endif
+
 /// No test can take the last file of the whole system.
 @Test func whereTheWholeSystemHasNoFileLeftTheRefusalSaysWhatFreesOneThere() {
   let refused = ProcessesNotRead(error: ENFILE).refusal("it was ended, but another may still run")
@@ -55,7 +66,7 @@ import Testing
     refused.description
       == "it was ended, but another may still run, as the system's processes could not be read (Too many open files in "
       + "system): look for it with ps -eo pid,ppid,pgid,args. End programs that hold many files open, as it is the whole "
-      + "system that has none left, or raise its limit")
+      + "system that has none left, or raise its limit (\(howTheLimitOfTheSystemIsRaised))")
 }
 
 /// This process and the one that started it are two at least, and there is room for one. The one that was read is not given

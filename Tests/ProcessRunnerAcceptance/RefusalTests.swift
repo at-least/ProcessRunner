@@ -380,7 +380,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
           + "(lsattr \(output) shows an a for it): give another file in output:. Or the system refused the program, and "
           + "something has written to that file since this start emptied it: look at the program with ls -l \(program) and "
           + "file \(program), at what the system's manual says of this error (man 2 execve), and at who writes to the file "
-          + "with fuser -v \(output)"
+          + "with fuser -v \(output) (of the package psmisc on Debian and Ubuntu)"
       )
       #expect(!FileManager.default.fileExists(atPath: errors))
     }
@@ -475,7 +475,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
       #expect(
         refusal { try run(["true"], output: .file(running), errors: .ofThisProcess) }
           == "cannot start true or open \(running): Text file busy: it is the file of its output that cannot be opened: that is a "
-          + "program that runs, which fuser -v \(quoted(running)) shows: give another file in output:, or end the program that "
+          + "program that runs, which fuser -v \(quoted(running)) (of the package psmisc on Debian and Ubuntu) shows: give another file in output:, or end the program that "
           + "runs first")
       #expect(try program.howItEnded() == nil)
     }

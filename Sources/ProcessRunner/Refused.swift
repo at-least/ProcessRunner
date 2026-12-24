@@ -81,7 +81,18 @@ func mendOfNoFileLeftToOpen(_ error: Int32) -> String? {
   case EMFILE:
     "Close files that this process holds open, or raise its limit of open files (ulimit -n)"
   case ENFILE:
-    "End programs that hold many files open, as it is the whole system that has none left, or raise its limit"
+    "End programs that hold many files open, as it is the whole system that has none left, or raise its limit (\(howTheLimitOfTheSystemIsRaised))"
   default: nil
   }
 }
+
+#if canImport(Darwin)
+  private let howTheLimitOfTheSystemIsRaised =
+    "sysctl kern.num_files kern.maxfiles shows how many are open and the limit, and sysctl kern.maxfiles=, with a larger number behind it, raises the "
+    + "limit until the system starts anew, which needs root"
+#else
+  private let howTheLimitOfTheSystemIsRaised =
+    "cat /proc/sys/fs/file-nr shows how many are open, how many of those are unused, and the limit, and sysctl "
+    + "fs.file-max=, with a larger number behind it, raises the limit until the system starts anew: the second needs root, and so does the first while "
+    + "no file is left, as root alone is given one then"
+#endif

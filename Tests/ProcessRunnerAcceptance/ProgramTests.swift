@@ -979,7 +979,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   /// What a refusal says after the system's words, of the program's file, `path` as a shell reads it.
   private func causesOfABusyFile(at path: String) -> String {
     "Linux starts no program while a process holds its file open for writing, or that of the interpreter which a "
-      + "script's first line names. fuser -v \(path) "
+      + "script's first line names. fuser -v \(path) (of the package psmisc on Debian and Ubuntu) "
       + "shows the process as long as it holds the file; where it shows none, run it as root, as another user's is "
       + "shown to root alone; where it shows root none either and the program is a script, give it the "
       + "interpreter's path; where it shows none for that either, no process holds it now: start again, and where "
@@ -1153,7 +1153,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   }
 
   private func programThatRuns(asIts use: String, asAShellReadsIt path: String) -> String {
-    "it is the file of its \(use) that cannot be opened: that is a program that runs, which fuser -v \(path) shows: give another file "
+    "it is the file of its \(use) that cannot be opened: that is a program that runs, which fuser -v \(path) (of the package psmisc on Debian and Ubuntu) shows: give another file "
       + "in \(use):, or end the program that runs first"
   }
 #endif
