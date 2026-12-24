@@ -145,9 +145,9 @@ public struct Running: ~Copyable, Sendable {
   /// /dev/stdin, /dev/fd/0 and /proc/self/fd/0. Spelled otherwise, as by a link to /dev/stdin, by /dev/./stdin or by
   /// /proc/thread-self/fd/0, it is not seen, and Linux empties the input and starts the program.
   ///
-  /// On Linux an `input` that names descriptor 0, or one from 3 up, is refused whatever `output` and `errors` are: that one is
-  /// closed in the program by then. The system refuses it before it opens another file, so none is emptied: give the path of
-  /// the file itself.
+  /// On Linux a path that names a descriptor which is closed in the program by then is refused by the system itself, whatever
+  /// file this process has by it: any from 3 up, and the one that the file is to be, 0 for `input`, 1 for `output` and 2 for
+  /// `errors`. It empties neither that file nor one behind it: give the path of the file itself, or `.ofThisProcess`.
   ///
   /// macOS empties no file by a path that names a descriptor. It opens that descriptor again, and only for what it is open for
   /// already. So it is the spelling of `input` that counts there too, where `output` or `errors` names the program's input by its
@@ -161,8 +161,8 @@ public struct Running: ~Copyable, Sendable {
   ///   the program writes into it. With such an `input` the file's own path in `output` or `errors` is not seen as the same
   ///   file either: it is emptied, and the program started.
   ///
-  /// One case is refused on macOS by neither this library nor the system, however `input` is given: `output` or `errors` names
-  /// another descriptor, by which this process has the input's file open for writing. So it is with
+  /// One more case is refused on macOS by neither this library nor the system, however `input` is given: `output` or `errors`
+  /// names another descriptor, by which this process has the input's file open for writing. So it is with
   /// `output: .file("/dev/stdout")` in a process started as `tool < f >> f`: nothing is emptied, and the program writes into
   /// the file that it reads, as it does with `.ofThisProcess`.
   ///
@@ -306,7 +306,7 @@ public struct Running: ~Copyable, Sendable {
         "cannot start \(Self.firstWords(of: words)): this process \(howTheEndsOfProgramsAreLost), and the system "
           + "keeps the end of no program for it then: \(havingTheEndsOfProgramsKept)")
     }
-    for (file, path) in filesAsTheProgramHasThem(steps)
+    for (file, path) in filesThatTheStartOpens(steps)
     where file.use != .input && isOneFile(path, asReadHere(program, in: folder)) {
       let use = file.use.rawValue
       throw Refused(

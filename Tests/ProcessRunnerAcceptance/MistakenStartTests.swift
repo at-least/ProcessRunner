@@ -269,6 +269,62 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
   }
 }
 
+#if os(Linux)
+  /// The system closes the program's own output just before it opens the file for it, so the name is of nothing then: it refuses
+  /// that file, and empties none. The library would name another cause, and who gave another file as it asks loses nothing by
+  /// this one. An errors file so named does not keep the output before it from being emptied. In a process of its own, as its
+  /// output and its errors are the file here.
+  @Test func anOutputThatNamesADescriptorClosedInTheProgramIsLeftToTheSystemWhichEmptiesNothing()
+    async
+  {
+    await #expect(processExitsWith: .success) {
+      try inFolder { folder in
+        let file = "\(folder)/file"
+        let text = "#!/bin/sh\necho ran\n"
+        try makeFileThatRuns(file, holding: text)
+        func refused(
+          _ words: [String], reading input: String, output: OutputDestination,
+          errors: OutputDestination, whereItIs named: Int32
+        ) -> String? {
+          let (own, itself) = (dup(named), unsafe open(file, O_RDONLY))
+          dup2(itself, named)
+          close(itself)
+          defer {
+            dup2(own, named)
+            close(own)
+          }
+          return refusal { _ = try Running(words, input: input, output: output, errors: errors) }
+        }
+        func bySystem(_ start: String, _ path: String, _ use: String, _ named: Int) -> String {
+          "cannot start \(start) or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: "
+            + "that names descriptor \(named), which is closed in the program by then: write \(use): .ofThisProcess for this "
+            + "process's own"
+        }
+        #expect(
+          refused(
+            ["sort"], reading: file, output: .file("/dev/stdout"), errors: nowhere, whereItIs: 1)
+            == bySystem("sort", "/dev/stdout", "output", 1))
+        #expect(
+          refused(
+            [file], reading: "/dev/null", output: .file("/dev/fd/1"), errors: nowhere, whereItIs: 1)
+            == bySystem(file, "/dev/fd/1", "output", 1))
+        #expect(
+          refused(
+            ["sort"], reading: file, output: nowhere, errors: .file("/dev/stderr"), whereItIs: 2)
+            == bySystem("sort", "/dev/stderr", "errors", 2))
+        #expect(
+          refused(
+            ["sort"], reading: file, output: .file(file), errors: .file("/dev/stderr"), whereItIs: 2
+          )
+            == "cannot start sort: its input and its output are one file, \(file), which the system empties before the program "
+            + "reads it: give another file in output:, and put that in the place of \(file) once the program has ended with exit "
+            + "status 0")
+        #expect(try String(contentsOfFile: file, encoding: .utf8) == text)
+      }
+    }
+  }
+#endif
+
 /// That name is of the program's output as its errors are opened, and of the program itself in this process, whose output that
 /// is here. In a process of its own, as it changes its output.
 @Test func errorsThatNameTheOutputAreNotTakenForTheProgramThatTheOutputOfThisProcessIs() async {

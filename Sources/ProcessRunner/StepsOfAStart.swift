@@ -31,6 +31,12 @@ func filesAsTheProgramHasThem(_ steps: [StepOfAStart]) -> [(file: FileOfAStart, 
   }
 }
 
+/// Those that the start comes to. It opens none behind one that names a descriptor which is closed by then: the system refuses
+/// that one itself.
+func filesThatTheStartOpens(_ steps: [StepOfAStart]) -> [(file: FileOfAStart, path: String)] {
+  Array(filesAsTheProgramHasThem(steps).prefix { !$0.file.namesAClosedDescriptor })
+}
+
 /// A file that a program is given as it is started.
 struct FileOfAStart {
   /// Each named as the argument of the start is.
@@ -60,6 +66,17 @@ struct FileOfAStart {
       use != .input && path.descriptorItNames == nil
     #else
       use != .input
+    #endif
+  }
+
+  /// Whether its path names a descriptor that is closed in the program as the file is opened: any from 3 up is closed before the
+  /// first, and the one that the file is to be just before it. Of 0, 1 and 2 the program has those of this process, or what the
+  /// start opened in their place before. False on macOS, which opens the descriptor again before it closes it.
+  var namesAClosedDescriptor: Bool {
+    #if canImport(Darwin)
+      false
+    #else
+      path.descriptorItNames.map { $0 == use.descriptor || $0 > 2 } ?? false
     #endif
   }
 
