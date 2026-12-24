@@ -79,7 +79,8 @@ extension Stop {
 }
 
 /// What a program had started, or the program itself, that may still run though it was to be ended. It is known to be there, by the
-/// numbers of its groups, or it is not known, or both: another group may be there than those found.
+/// numbers of its groups, or it is not known, or both: another group may be there than those found. Or it was sent nothing, as the
+/// program's number may be another's.
 public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
   /// A process group that was still there, with a process in it that runs, 10 seconds after it was killed.
   public struct Group: Equatable, Sendable {
@@ -117,13 +118,20 @@ public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
   public var program: Int32?
   /// Those known to be there. The program's own group has the program's number.
   public var groups: [Group]
-  /// Where the processes could not be read. Nil where `groups` holds all that is there.
+  /// Where the processes could not be read. Nil where `groups` holds all that is there, but where `isEndTakenElsewhere`.
   public var notKnown: NotKnown?
+  /// This process took the program's end by another way than this library, as by a wait for any child, so that its number may be
+  /// another's: nothing was sent to what it left, in its group and in groups of its own, and none of that is in `groups`.
+  public var isEndTakenElsewhere: Bool
 
-  public init(program: Int32?, groups: [Group] = [], notKnown: NotKnown? = nil) {
+  public init(
+    program: Int32?, groups: [Group] = [], notKnown: NotKnown? = nil,
+    isEndTakenElsewhere: Bool = false
+  ) {
     self.program = program
     self.groups = groups
     self.notKnown = notKnown
+    self.isEndTakenElsewhere = isEndTakenElsewhere
   }
 
   /// One whole sentence, without its full stop: what may still run, how it is looked for, and what to do.
@@ -143,6 +151,15 @@ public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
         "\(Self.named(others)) \(others.count == 1 ? "runs" : "run") as another user, so that this process may not end "
           + "\(others.count == 1 ? "it" : "them"): run kill -TERM -- \(others.map { "-\($0)" }.joined(separator: " ")) as that user or "
           + "as root")
+    }
+    if isEndTakenElsewhere {
+      let itself = program.map { "the program \($0)" } ?? "a program"
+      let byItsGroup =
+        program.map { "by the pgid \($0) where that is not another's and else " } ?? ""
+      said.append(
+        "what \(itself) left, in its group and in groups of its own, may still run and was sent nothing, as this process took the end "
+          + "of the program by another way and its number may be another's by now: look for it with ps -eo pid,ppid,pgid,args, "
+          + "\(byItsGroup)by its words, and end what you know to be the program's")
     }
     if let notKnown {
       let looked =

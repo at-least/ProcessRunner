@@ -155,7 +155,7 @@ public struct EndedProgram: Sendable {
   /// `Running.killThenEndWhatItStarted()` killed it.
   public let isKilled: Bool
   /// What of it was still there 10 seconds after it was killed, however long it had to end, in its group and in those that it
-  /// had started, or that this is not known.
+  /// had started, or that this is not known, or that nothing was sent to it, as this process waited for the program by another way.
   public let mayStillRun: MayStillRun?
 
   @available(*, unavailable, message: "write mayStillRun != nil, or say what mayStillRun says")

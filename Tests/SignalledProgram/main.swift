@@ -1130,9 +1130,20 @@ func work() throws {
     guard waitpid(program.pid, nil, 0) == program.pid else {
       throw Refused("cannot wait for \(program.pid): \(errno)")
     }
+    print("its number is \(program.pid)")
     try raiseSIGINT()
     if place.hasPrefix("two") { raise(SIGINT) }
-    _ = try program.wait(stoppingAfter: programBound)
+    func sayWhetherItWasSentNothing(_ error: any Error) {
+      print("it was sent nothing: \((error as? Refused)?.mayStillRun?.isEndTakenElsewhere == true)")
+    }
+    do { _ = try program.howItEnded() } catch {
+      sayWhetherItWasSentNothing(error)
+      print("asked how it ended: \(error)")
+    }
+    do { _ = try program.wait(stoppingAfter: programBound) } catch {
+      sayWhetherItWasSentNothing(error)
+      throw error
+    }
   case "a-second-signal-comes-as-what-one-left-is-ended":
     // the program ends at the signal, and what it started takes that and goes on
     let program = try Running(

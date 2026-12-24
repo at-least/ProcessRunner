@@ -310,10 +310,14 @@ func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(p
 {
   let (end, lines, _) = try signalled(in: place)
   #expect(end == .exited(128 + SIGINT))
+  let pid = try #require(
+    Int32(
+      lines.dropFirst(2).first?.firstMatch(of: /What the program ([0-9]+) left/)?.output.1 ?? ""),
+    "\(lines)")
   #expect(
     lines.dropFirst(2) == [
-      "ended sleep 300 with an end not known, killed false, may still run: nothing",
-      "refused: ended by signal 2", "cleaned up",
+      "ended sleep 300 with an end not known, killed false, may still run: \(wasSentNothing(leftBy: pid))",
+      "refused: ended by signal 2. \(wasSentNothing(leftBy: pid))", "cleaned up",
     ], "\(lines)")
 }
 
@@ -334,6 +338,19 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
     #expect(try wasRunningAndIsKilled(left))
     #expect(!FileManager.default.fileExists(atPath: file), "it was sent a signal")
     #expect(end == ended, "\(text)")
+    if place.hasPrefix("two") { return }
+    // nothing else tells that it runs on
+    let pid = try #require(
+      Int32(text.firstMatch(of: /its number is ([0-9]+)\n/)?.output.1 ?? ""), "\(text)")
+    let refused = "ended by signal 2. \(wasSentNothing(leftBy: pid))"
+    // the program's words are a script of its own
+    #expect(
+      text.replacing(/\nended sh -c (?s:.+?) with an end/, with: "\nended PROGRAM with an end")
+        .hasSuffix(
+          "\nit was sent nothing: true\nasked how it ended: \(refused)\nended PROGRAM with an end not known, killed "
+            + "false, may still run: \(wasSentNothing(leftBy: pid))\nit was sent nothing: true\nrefused: \(refused)\ncleaned up"
+        ),
+      "\(text)")
   }
 }
 

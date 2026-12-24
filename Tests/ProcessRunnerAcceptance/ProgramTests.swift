@@ -1633,6 +1633,17 @@ func howAProgramEndedIsAskedAgainAndAgainAndLeftToTheWait(script: String, wanted
 }
 
 func refusalOfTheEndTakenElsewhere(_ pid: Int32) -> String {
+  causeOfTheEndTakenElsewhere(pid) + ". " + wasSentNothing(leftBy: pid)
+}
+
+/// Of what is left of a program whose end this process took by another way.
+func wasSentNothing(leftBy pid: Int32) -> String {
+  "What the program \(pid) left, in its group and in groups of its own, may still run and was sent nothing, as this process took the end "
+    + "of the program by another way and its number may be another's by now: look for it with ps -eo pid,ppid,pgid,args, by the pgid "
+    + "\(pid) where that is not another's and else by its words, and end what you know to be the program's"
+}
+
+private func causeOfTheEndTakenElsewhere(_ pid: Int32) -> String {
   "cannot wait for the program \(pid): No child processes: this process took its end by another way, as by a wait of its own "
     + "for any child (waitpid(-1, …)), or has ignored SIGCHLD at some time since the start: leave the wait for the programs "
     + "of this library to the library, and SIGCHLD at its default"
@@ -1653,6 +1664,26 @@ func refusalOfTheEndTakenElsewhere(_ pid: Int32) -> String {
     refusals.append("none: \(String(describing: end))")
   } catch { refusals.append("\(error)") }
   #expect(refusals == [refusalOfTheEndTakenElsewhere(pid), refusalOfTheEndTakenElsewhere(pid)])
+}
+
+/// For a caller that does more about it than to print the words. No way that throws for it leaves the value out.
+@Test(arguments: ["howItEnded", "wait", "end", "endAfterWhatItStarted", "killThenEndWhatItStarted"])
+func theRefusalOfAnEndTakenByAnotherWayHasAsAValueThatNothingWasSent(call: String) throws {
+  let program = try Running(["true"], output: nowhere, errors: nowhere)
+  let pid = program.pid
+  try #require(waitpid(pid, nil, 0) == pid)
+  var refused: Refused?
+  do {
+    switch call {
+    case "howItEnded": _ = try program.howItEnded()
+    case "wait": _ = try program.wait(stoppingAfter: timeThatOnlyAFaultTakes)
+    case "end": _ = try program.end()
+    case "endAfterWhatItStarted": _ = try program.endAfterWhatItStarted()
+    default: _ = try program.killThenEndWhatItStarted()
+    }
+  } catch { refused = error as? Refused }
+  #expect(refused?.mayStillRun == MayStillRun(program: pid, isEndTakenElsewhere: true))
+  #expect(refused?.end == nil)
 }
 
 @Test func twoProgramsAreLookedAtInTurnUntilOneHasEnded() throws {

@@ -39,7 +39,8 @@ public enum OutputDestination: Equatable, Sendable {
 /// Where this process has waited for the program by another way, as by a wait for any child, nothing is sent to its number, which
 /// may be another's: no call that ends a program does, nor a signal to this process, unless that is another child of this
 /// process by then, which nothing tells from the program. What the program left in its group and in groups of their own runs
-/// on then, and letting go of it does not say so; each wait and `howItEnded()` throw for it.
+/// on then. Each wait, `howItEnded()` and each call that ends the program throw for it and say so, by the refusal's words and by
+/// `MayStillRun.isEndTakenElsewhere`, that of a signal too. Letting go of the program and `askToEnd()` do not.
 ///
 /// Where the processes cannot be read, as on Linux with no file left for this process to open, or where more run than
 /// this library has room for, what the program started in groups of their own is not known and runs on. So may a process that is
@@ -123,10 +124,10 @@ public struct Running: ~Copyable, Sendable {
     let others = otherGroupsItStarted()
     var ended = Ended()
     // directly before the first signal, as `endIsTaken(of:)` says
-    do { ended.endBefore = try Self.howItEnded(pid) } catch { ended.isTaken = true }
+    do { ended.endBefore = try itsEndNow() } catch { ended.isTaken = true }
     if ended.isTaken {
       freeTheSlot()
-      ended.mayStillRun = others.notRead.map { MayStillRun(program: pid, notKnown: $0.notKnown) }
+      ended.mayStillRun = Self.leftOfOneWhoseEndIsTaken(pid, notRead: others.notRead)
       // the caller that kills it is refused, and nothing says that it ended this one
       if !isKilledFirst { tell(ended, itsEnd: nil) }
       return ended
@@ -193,7 +194,9 @@ public struct Running: ~Copyable, Sendable {
   private static func end(
     of words: String, _ pid: pid_t, _ ended: Ended
   ) throws(Refused) -> End {
-    if ended.isTaken { throw refusalOfTheEndNotGiven(of: pid, for: ECHILD) }
+    if ended.isTaken {
+      throw refusalOfTheEndNotGiven(of: pid, for: ECHILD, mayStillRun: ended.mayStillRun)
+    }
     guard let own = ended.endBefore else { return .stopped(ended.stop) }
     guard let left = ended.mayStillRun else { return own }
     let kill = ended.isKilled ? "\(Stop.saidOfTheKill(of: "It")). " : ""
@@ -584,7 +587,7 @@ public struct Running: ~Copyable, Sendable {
     // short at first, as most programs (git, a version) end in a few milliseconds
     var pause: useconds_t = 1_000
     while true {
-      if let end = try Self.howItEnded(pid) { return end }
+      if let end = try itsEndNow() { return end }
       // polled once more after the time, so a program that ended within it is not given back
       if aSignalAskedItToEnd() || ContinuousClock.now > limit { return nil }
       usleep(pause)
@@ -621,8 +624,9 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// It throws also where this process waited for the program by another way: its end is gone then, and its number may
   /// be another's. So nothing is sent to that number from then on, neither by letting go of the program nor by any other call
-  /// or a signal to this process, and all that the program left runs on, in its group and in groups of their own: end that by
-  /// another way where it is to end, as by the numbers that `processes()` gave while the program ran.
+  /// or a signal to this process, and all that the program left runs on, in its group and in groups of their own, as the
+  /// refusal's `mayStillRun` says, that of a signal too: end that by another way where it is to end, as by the numbers that
+  /// `processes()` gave while the program ran.
   ///
   /// Where a program that has ended is let go of, what it left in its group is asked to end, unless it was asked
   /// before, and killed once the program's time to end is over. What it started in groups of their own is left all the
@@ -630,9 +634,16 @@ public struct Running: ~Copyable, Sendable {
   /// one of the work's, as a signal to this process came, is what it had started then ended too. `wait(upTo: .zero)` leaves
   /// all of it, unless the program is the work's and such a signal has come by then.
   public borrowing func howItEnded() throws -> End? {
-    let end = Result { try Self.howItEnded(pid) }
+    let end = Result { try itsEndNow() }
     // looked for after the program's end, which is the signal's then, as in `wait(upTo:)`
-    if aSignalAskedItToEnd() { throw ProcessRunner.refusalOfTheSignal() }
+    if aSignalAskedItToEnd() {
+      if case .failure = end {
+        throw ProcessRunner.refusalOfTheSignal(
+          mayStillRun: Self.leftOfOneWhoseEndIsTaken(
+            pid, notRead: whyTheProcessesWereNotReadAtTheSignal() ?? lookThatFailed))
+      }
+      throw ProcessRunner.refusalOfTheSignal()
+    }
     return try end.get()
   }
 
@@ -763,7 +774,7 @@ public struct Running: ~Copyable, Sendable {
   /// end of its own does not say that a process which it had left in its group was killed.
   ///
   /// Where this process waited for the program by another way it throws as the waits do, and nothing is sent to the
-  /// program's number, which may be another's: what the program left runs on. So it is after a signal too.
+  /// program's number, which may be another's: what the program left runs on, and the refusal says it. So it is after a signal too.
   public consuming func killThenEndWhatItStarted() throws -> End {
     let ended = endForGood(isKilledFirst: true)
     return try Self.end(of: words, pid, ended)
@@ -808,12 +819,22 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Nil while it runs. Its number stays its own, as it is not waited for by this.
-  private static func howItEnded(_ pid: pid_t) throws -> End? {
+  private borrowing func itsEndNow() throws(Refused) -> End? {
     var end = ChildEnd()
     guard unsafe readChildEnd(pid, &end) == 0 else {
-      throw refusalOfTheEndNotGiven(of: pid, for: errno)
+      let error = errno
+      throw Self.refusalOfTheEndNotGiven(
+        of: pid, for: error,
+        mayStillRun: error == ECHILD
+          ? Self.leftOfOneWhoseEndIsTaken(pid, notRead: lookThatFailed) : nil)
     }
     return Self.end(as: end)
+  }
+
+  private static func leftOfOneWhoseEndIsTaken(
+    _ pid: pid_t, notRead: ProcessesNotRead?
+  ) -> MayStillRun {
+    MayStillRun(program: pid, notKnown: notRead?.notKnown, isEndTakenElsewhere: true)
   }
 
   /// Nil while it runs.
@@ -822,8 +843,10 @@ public struct Running: ~Copyable, Sendable {
     return read.isBySignal == 1 ? .signaled(read.number) : .exited(read.number)
   }
 
-  /// By the system's number of its error.
-  private static func refusalOfTheEndNotGiven(of pid: pid_t, for error: Int32) -> Refused {
+  /// By the system's number of its error, with what may still run of the program where nothing is sent to it from then on.
+  private static func refusalOfTheEndNotGiven(
+    of pid: pid_t, for error: Int32, mayStillRun: MayStillRun?
+  ) -> Refused {
     let mend =
       error == ECHILD
       ? "this process took its end by another way, as by a wait of its own for any child (waitpid(-1, …)), or has "
@@ -831,7 +854,9 @@ public struct Running: ~Copyable, Sendable {
         + "and SIGCHLD at its default"
       : "what mends it is not known here: look at the program with ps -o pid,ppid,stat,args -p \(pid)"
     return Refused(
-      unsafe "cannot wait for the program \(pid): \(String(cString: strerror(error))): \(mend)")
+      unsafe "cannot wait for the program \(pid): \(String(cString: strerror(error))): \(mend)"
+        + (mayStillRun.map { ". \($0.withTheMend)" } ?? ""),
+      mayStillRun: mayStillRun)
   }
 
   /// So that the cleanup after a signal finds no process still writing in what it removes.
