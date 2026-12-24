@@ -419,7 +419,8 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
   /// `killThenEndWhatItStarted()` reads the system's processes and holds for the handler of a signal before it kills. Here that handler takes
   /// the program's end meanwhile, on another thread, as a wait of this process's own for any child may: the number may be
   /// another's from then on, and a SIGKILL would end that one. On Linux alone, whose /proc says that the thread holds.
-  @Test func aProgramWhoseEndIsTakenWhileKillAloneReadsTheProcessesIsRefusedAndNotToldOfAsEnded()
+  @Test
+  func aProgramWhoseEndIsTakenWhileKillAloneReadsTheProcessesIsRefusedAndNotToldOfAsEnded()
     throws
   {
     let (_, lines, _) = try signalled(in: "waited-for-elsewhere-as-it-is-killed-alone")

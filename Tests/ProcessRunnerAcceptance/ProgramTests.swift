@@ -1065,7 +1065,8 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 /// The seconds of a wait before it are not taken off its bound, nor told in the end. A machine that is held only makes the
 /// time longer.
 @Test func theBoundOfAWaitCountsFromThatCallAlsoWhereTheProgramWasWaitedForBefore() throws {
-  let program = try Running(["sleep", "300"], output: nowhere, errors: nowhere)
+  let program = try Running(
+    ["sleep", "300"], output: nowhere, errors: nowhere, endingWithin: timeThatOnlyAFaultTakes)
   switch try program.wait(upTo: .seconds(1)) {
   case .ended(let end): Issue.record("sleep 300 is to run on, and ended with \(end)")
   case .running(let still):
@@ -1186,7 +1187,8 @@ func theCommandThatEndsAGroupOfAnotherUserIsOneThatEachShellTakes(shell: String)
   let hadEnded = try Running(["sh", "-c", "exit 4"], output: nowhere, errors: nowhere)
   #expect(try endOnceThere(of: hadEnded) == .exited(4))
   #expect(try hadEnded.end() == .exited(4))
-  let runs = try Running(["sleep", "300"], output: nowhere, errors: nowhere)
+  let runs = try Running(
+    ["sleep", "300"], output: nowhere, errors: nowhere, endingWithin: timeThatOnlyAFaultTakes)
   #expect(try runs.end() == .stopped(Stop(after: nil, isKilled: false)))
 }
 
@@ -1260,7 +1262,7 @@ func whetherAProgramWasKilledIsToldByEachCallThatEndsIt(call: String) throws {
       ["sh", "-c", #"echo before; : > "$1"; exec sleep 300"#, "sh", printed],
       stoppingAfter: .seconds(1))
     #expect(ContinuousClock.now - began >= .seconds(1))
-    #expect(end == stopAfter1Second)
+    #expect(boundThatStopped(end) == .seconds(1))
     if FileManager.default.fileExists(atPath: printed) {
       #expect(text == "before")
     } else {
@@ -1275,8 +1277,9 @@ func whetherAProgramWasKilledIsToldByEachCallThatEndsIt(call: String) throws {
   let refused = #expect(throws: Refused.self) {
     try run(["sleep", "300"], output: nowhere, errors: nowhere, stoppingAfter: .seconds(1))
   }
+  #expect(boundThatStopped(refused?.end) == .seconds(1))
   #expect(
-    refused?.description
+    refused.map { asWhereItWasNotKilled($0.description) }
       == "sleep 300 ended with \(stoppedAfter1Second)")
 }
 
@@ -1299,21 +1302,21 @@ private enum CallThatIsGivenABound: CaseIterable {
 /// another they would outlast what one-gate.json gives all these tests. `attempt` has a test of its own above.
 @Test(arguments: CallThatIsGivenABound.allCases)
 private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGivenABound) throws {
-  let (words, stopped) = (["sleep", "300"], stopAfter1Second)
+  let words = ["sleep", "300"]
+  let end: End?
   switch call {
   case .wait:
-    #expect(
-      try Running(words, output: nowhere, errors: nowhere).wait(stoppingAfter: .seconds(1))
-        == stopped)
+    end = try Running(words, output: nowhere, errors: nowhere).wait(stoppingAfter: .seconds(1))
   case .run:
     let refused = #expect(throws: Refused.self) {
       try run(words, output: nowhere, errors: nowhere, stoppingAfter: .seconds(1))
     }
-    #expect(refused?.end == stopped)
+    end = refused?.end
   case .answer:
     let refused = #expect(throws: Refused.self) { try answer(words, stoppingAfter: .seconds(1)) }
-    #expect(refused?.end == stopped)
+    end = refused?.end
   }
+  #expect(boundThatStopped(end) == .seconds(1))
 }
 
 /// A program that fails with pages of errors is told of by its last lines, and by how many stand before them.
@@ -2206,11 +2209,12 @@ private let runningInAGroupOfItsOwn =
   func eachWayOfRunningAProgramSaysWhereWhatItStartedCouldNotBeLookedForPastTheBound(call: String)
     throws
   {
-    let (_, text) = try attempt(
+    let (_, given) = try attempt(
       [
         try besideTheTests("signalled-program"), "ends-one-with-no-file-left-to-open", "/dev/null",
         call,
       ], stoppingAfter: timeThatOnlyAFaultTakes)
+    let text = asWhereItWasNotKilled(given)
     let pid = try #require(
       text.firstMatch(of: /What the program ([0-9]+) had/)?.output.1, "\(text)")
     let end = "\(stoppedAfter1Second). \(whatItStartedIsNotKnown(of: pid))\(limitOfOpenFiles)"
@@ -2552,7 +2556,9 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
 
 /// What is linked to it as it is killed, and what was only as `askToEnd()` asked it.
 @Test(arguments: [false, true])
-func aProgramKilledAloneTakesWhatItStartedInAnotherGroupWithIt(isLinkedByAnAskAlone: Bool) throws {
+func aProgramKilledAloneTakesWhatItStartedInAnotherGroupWithIt(isLinkedByAnAskAlone: Bool)
+  throws
+{
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
     var running = try Running(

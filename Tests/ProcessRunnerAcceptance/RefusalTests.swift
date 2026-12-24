@@ -444,12 +444,13 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     throws
   {
     let text = try inFolder { folder in
-      try attempt(
-        [
-          "unshare", "--user", "--map-root-user", "--mount",
-          try besideTheTests("signalled-program"), "ends-one-where-proc-holds-no-process",
-        ] + (isThere ? [] : [folder])
-      ).text
+      asWhereItWasNotKilled(
+        try attempt(
+          [
+            "unshare", "--user", "--map-root-user", "--mount",
+            try besideTheTests("signalled-program"), "ends-one-where-proc-holds-no-process",
+          ] + (isThere ? [] : [folder])
+        ).text)
     }
     let pid = try #require(text.firstMatch(of: /^its number is ([0-9]+)\n/)?.output.1, "\(text)")
     let given = "why the processes were not read: \"/proc held no process\""

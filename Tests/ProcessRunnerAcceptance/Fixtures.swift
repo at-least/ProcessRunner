@@ -140,6 +140,19 @@ let saidOfItsBound =
 let stoppedAfter1Second =
   "its stop past its bound of 1 s: \(isAskedAlone)" + saidOfItsBound
 
+/// The bound that a program ran past, and nil for another end. For `run`, `attempt` and `answer`, which give a program 10 seconds to end:
+/// a machine that is held for so long has it killed, with nothing wrong.
+func boundThatStopped(_ end: End?) -> Duration? {
+  if case .stopped(let stop) = end { stop.after } else { nil }
+}
+
+/// The words of a program that those three ended past a bound of 1 second, as where it was not killed: for a text of another process,
+/// whose end is no value.
+func asWhereItWasNotKilled(_ text: String) -> String {
+  let past = "its stop past its bound of 1 s: "
+  return text.replacing(past + isKilled, with: past + isAskedAlone)
+}
+
 let stoppedByItsCaller = "its stop by its caller: \(isAskedAlone)"
 
 let isAskedAlone =
