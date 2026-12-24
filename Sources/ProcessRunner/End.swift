@@ -101,7 +101,29 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
   }
 
   /// It follows "ended with", and its first sentence is of that. It ends without a full stop, as each description here does.
+  ///
+  /// It is `whatHappened` with what to do about it: what to end, and which argument of this library's calls gives the program longer.
+  /// So it is for whoever writes those calls.
   public var description: String {
+    var advice: [String] = []
+    if isKilled { advice.append(Self.whatGivesLongerToCleanUp) }
+    if after != nil {
+      advice.append(
+        "End what it waited for (a test that hangs, a lock another process holds), or give stoppingAfter: a longer time"
+      )
+    }
+    return inWords(withTheAdvice: advice)
+  }
+
+  /// The bound that it ran past or that its caller ended it, whether it was killed, and all that `mayStillRun` says. Of `description` the
+  /// advice alone is left out, which names arguments of this library's calls.
+  ///
+  /// For a library or a tool that starts programs for its own callers: they have no `stoppingAfter:` or `endingWithin:` to give, and it
+  /// puts behind this what they can do. It follows "ended with" too, and ends without a full stop.
+  public var whatHappened: String { inWords(withTheAdvice: []) }
+
+  /// What may still run stands last, behind the advice.
+  private func inWords(withTheAdvice advice: [String]) -> String {
     let bounds = [after?.inWords, outputBoundPassed.map { "\($0) bytes" }].compactMap(\.self)
     let by =
       bounds.isEmpty
@@ -111,26 +133,29 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
       == true
     let how =
       if isKilled {
-        Self.saidOfTheKill(of: "it")
+        Self.saidOfTheKillAlone(of: "it")
       } else if isLeftToAnotherUser {
         "it was to end, and was not killed, as what is left of it runs as another user"
       } else {
         "it was asked to end, and neither it nor its group was killed (what it had started in groups of its own may have been)"
       }
-    let mend =
-      after == nil
-      ? ""
-      : ". End what it waited for (a test that hangs, a lock another process holds), or give stoppingAfter: a longer time"
-    return "\(by): \(how)\(mend)" + (mayStillRun.map { ". \($0)" } ?? "")
+    let still = mayStillRun.map { ["\($0)"] } ?? []
+    return (["\(by): \(how)"] + advice + still).joined(separator: ". ")
   }
 }
 
 extension Stop {
   /// Wherever it is known that a program was killed, with what gives it longer.
   static func saidOfTheKill(of program: String) -> String {
-    "\(program), or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left. "
-      + "What gives a program longer to clean up once it is asked to end is endingWithin: at its start by Running"
+    "\(saidOfTheKillAlone(of: program)). \(whatGivesLongerToCleanUp)"
   }
+
+  fileprivate static func saidOfTheKillAlone(of program: String) -> String {
+    "\(program), or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left"
+  }
+
+  fileprivate static let whatGivesLongerToCleanUp =
+    "What gives a program longer to clean up once it is asked to end is endingWithin: at its start by Running"
 }
 
 /// What a program had started, or the program itself, that may still run though it was to be ended. It is known to be there, by the

@@ -133,6 +133,9 @@ run. That last is `mayStillRun`, nil where nothing is. It holds one or both of t
 Print the end, as by `"\(end)"`, and all of that is said, with how to look for what is left. A `case .stoppedByThisProcess:` that prints words
 of its own leaves it out, unless it reads `mayStillRun`. So does `_ = try program.end()`: `print(try program.end())` says it.
 
+The end's words advise too, by the arguments of the calls here, as `stoppingAfter:`. A library that starts programs for its own callers, who have
+no such argument to give, prints the `whatHappened` of the `Stop`: the same words, and what may still run, without the advice.
+
 ### What is thrown
 
 A program that cannot be started is refused by a `Refused`, whose description says why and what to do.

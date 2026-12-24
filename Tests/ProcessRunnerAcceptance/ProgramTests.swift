@@ -1238,6 +1238,45 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   #expect("\(MayStillRun(program: nil))" == "Nothing of the program is known to run still")
 }
 
+/// For the callers of a library that starts programs for them: they have none of these arguments to give. The description is made of
+/// the same words, and still has the advice.
+@Test(arguments: [
+  Stop(after: .seconds(60), isKilled: false),
+  Stop(after: nil, isKilled: false, outputBoundPassed: 64),
+  Stop(after: .seconds(60), isKilled: true),
+  Stop(after: nil, isKilled: true),
+  Stop(
+    after: .seconds(60), isKilled: true,
+    mayStillRun: MayStillRun(
+      program: 12, groups: [.init(number: 12), .init(number: 56, isOfAnotherUser: true)],
+      notKnown: .init(
+        why: "no file was left to open", mend: "Close files that this process holds open"))),
+  Stop(
+    after: nil, isKilled: false, mayStillRun: MayStillRun(program: 12, isEndTakenElsewhere: true)),
+])
+func whatHappenedToAStoppedProgramNamesNoArgumentAndHoldsWhatMayStillRun(stop: Stop) throws {
+  let (said, whole) = (stop.whatHappened, "\(stop)")
+  let nameOfAnArgument =
+    /\b(?:atASignal|endingWithin|environment|in|outputUpTo|stoppingAfter|upTo):/
+  #expect(said.firstMatch(of: nameOfAnArgument) == nil, "\(said)")
+  let still = stop.mayStillRun.map { ". \($0)" } ?? ""
+  #expect(said.hasSuffix(still), "\(said)")
+  // the advice stands before what may still run, and nothing else differs
+  let happened = said.dropLast(still.count)
+  let advice =
+    (stop.isKilled
+      ? ". What gives a program longer to clean up once it is asked to end is endingWithin: at its start by Running"
+      : "") + (stop.after == nil ? "" : saidOfItsBound)
+  #expect(whole == "\(happened)\(advice)\(still)")
+  let (its, killed) = (
+    stop.after.map { _ in "its stop past its bound of 60 s: " }
+      ?? stop.outputBoundPassed.map { "its stop past its bound of \($0) bytes: " }
+      ?? "its stop by its caller: ",
+    "it, or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left"
+  )
+  #expect(happened == its + (stop.isKilled ? killed : isAskedAlone))
+}
+
 /// For a caller that throws one of its own, whose reader looks at `mayStillRun` alone: nothing that the stop says of it is lost.
 @Test func aRefusalThatACallerMakesHasWhatMayStillRunByTheStopUnlessItIsGivenAnother() {
   let (ofTheStop, another) = (
