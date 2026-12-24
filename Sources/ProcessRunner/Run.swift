@@ -327,7 +327,8 @@ struct Printed {
       let path = "\(scratch)/\(name.rawValue)"
       do { return try PrintedFile(making: path, for: holds, bound: bytes) } catch {
         // the start, which comes after this, is what looks for a signal: a program of the work's is not started after one, whatever
-        // files are left. Looked for here alone, so that a call of no such program says that first after a signal too
+        // files are left. Looked for here alone, and not before each open: where files are left, a call of no such program says that
+        // first after a signal too
         if atASignal == .endsAsWork, theWorksProgramsWereAskedToEndAtASignal() {
           throw refusalOfTheSignal(toStart: words)
         }
