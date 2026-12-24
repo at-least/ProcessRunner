@@ -24,8 +24,9 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
 
 extension End {
   // These are here for the compiler's words alone. A pattern on a case that is itself unavailable compiles, so none of them is a
-  // case; and the compiler does not say the message where a pattern binds a value, as in case .stopped(let seconds), but names a
-  // label that such a pattern lacks: so that label says the name
+  // case; and the compiler does not say the message where a pattern has something in brackets, as case .stopped(let seconds) or
+  // case .stopped(_), but the type that it finds in the place of an End: so the name of that type says what to write. Of a "_" in a
+  // switch it says that alone, whatever is declared here
 
   @available(
     *, unavailable, renamed: "stoppedByThisProcess",
@@ -35,14 +36,17 @@ extension End {
   public static var stopped: End { fatalError("no use of it compiles") }
 
   @available(*, unavailable, renamed: "stoppedByThisProcess")
-  public static func stopped(isNowStoppedByThisProcess stop: Stop) -> End {
+  public static func stopped(_ seconds: Int) -> IsNowStoppedByThisProcessWhichHoldsAStop {
     fatalError("no call of it compiles")
   }
 
   @available(*, unavailable, renamed: "stoppedByThisProcess")
-  public static func stopped(after seconds: Int, isNowStoppedByThisProcess stop: Stop) -> End {
+  public static func stopped(after seconds: Int) -> IsNowStoppedByThisProcessWhichHoldsAStop {
     fatalError("no call of it compiles")
   }
+
+  @available(*, unavailable, message: "write End.stoppedByThisProcess, which holds a Stop")
+  public enum IsNowStoppedByThisProcessWhichHoldsAStop: Sendable {}
 }
 
 /// How a program was ended before it was done. Made by a caller too: one that waits in turns writes the sum of its waits into

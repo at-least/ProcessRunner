@@ -180,8 +180,9 @@ public func attemptInOneLog(
   }
 }
 
-// The two below are here for the compiler's words alone: it takes them for a use of the one text that attempt gave before,
-// which its own words at the call above would not send to attemptInOneLog.
+// The four below are here for the compiler's words alone: it takes them for a use of the one text that attempt gave before, which its
+// own words at the call above would not send to attemptInOneLog. The two that take an Int are for a bound as it was written then: of
+// that alone the compiler would speak first, and of the text in the build after it.
 
 @available(
   *, unavailable,
@@ -201,6 +202,26 @@ public func attempt(
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter bound: Duration, atASignal: AtASignal
+) throws -> (end: End, text: String) { fatalError("no call of it compiles") }
+
+@available(
+  *, unavailable,
+  message:
+    "stoppingAfter: takes a Duration: write .seconds(60) for 60; and attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
+)
+public func attempt(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  stoppingAfter seconds: Int
+) throws -> (end: End, text: String) { fatalError("no call of it compiles") }
+
+@available(
+  *, unavailable,
+  message:
+    "stoppingAfter: takes a Duration: write .seconds(60) for 60; and attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
+)
+public func attempt(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  stoppingAfter seconds: Int, atASignal: AtASignal
 ) throws -> (end: End, text: String) { fatalError("no call of it compiles") }
 
 /// What a program printed to its output, up to its end, and nothing of its errors: what one that ended with exit status 0 wrote

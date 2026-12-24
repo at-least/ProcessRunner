@@ -94,16 +94,36 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
 /// still run.
 @Test func eachUseThatWentIsRefusedByTheCompilerWithWhatToWriteInItsPlace() throws {
   let stopped = "'stopped' has been renamed to 'stoppedByThisProcess': it holds a Stop"
-  // the compiler says no message where a pattern binds what a case holds: it names a label
-  let label = "'isNowStoppedByThisProcess"
+  // the compiler says no message where a pattern has something in brackets: it names a type
+  let itsType = "'End.IsNowStoppedByThisProcessWhichHoldsAStop'"
   let theTwo =
     "attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one "
     + "text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
+  let ofTheUnderscore = "'_' can only appear in a pattern or on the left side of an assignment"
+  let timeAndTheTwo = "stoppingAfter: takes a Duration: write .seconds(60) for 60; and \(theTwo)"
   let uses: [(use: String, names: String)] = [
     ("_ = try program.wait()", "'stoppingAfter'"),
     ("_ = try program.wait(stoppingAfter: 60)", "'Duration'"),
     ("_ = try program.wait(upTo: 0.5)", "'Duration'"),
-    ("_ = try attempt([\"true\"], stoppingAfter: 60)", "'Duration'"),
+    ("_ = try answer([\"true\"], stoppingAfter: 60)", "'Duration'"),
+    ("_ = try attempt([\"true\"], stoppingAfter: 60)", timeAndTheTwo),
+    (
+      "let (end, text) = try attempt([\"true\"], stoppingAfter: 60); print(end, text)",
+      timeAndTheTwo
+    ),
+    ("print(try attempt([\"true\"], stoppingAfter: 60).text)", timeAndTheTwo),
+    (
+      "let result = try attempt([\"true\"], stoppingAfter: 60); print(result.text)", timeAndTheTwo
+    ),
+    (
+      "let (end, text) = try attempt([\"true\"], stoppingAfter: 60, atASignal: mark); print(end, text)",
+      timeAndTheTwo
+    ),
+    // of now but for its bound
+    (
+      "let (end, output, errors) = try attempt([\"true\"], stoppingAfter: 60); print(end, output, errors)",
+      "'Duration'"
+    ),
     ("_ = try Running([\"true\"], \(toFiles), endingWithin: 60)", "'Duration'"),
     ("print(try attempt([\"true\"]).text)", theTwo),
     ("let (end, text) = try attempt([\"true\"]); print(end, text)", theTwo),
@@ -126,18 +146,30 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
     ("if case .stopped = end { print(end) }", stopped),
     ("if case .stopped? = refused.end { print(end) }", stopped),
     ("switch end { case .exited, .signaled: break; case .stopped: print(end) }", stopped),
-    ("if case .stopped(let seconds) = end { print(\"\\(seconds) s\") }", label),
-    ("if case let .stopped(seconds) = end { print(\"\\(seconds) s\") }", label),
-    ("if case .stopped(let seconds)? = refused.end { print(seconds) }", label),
-    ("if case .stopped(after: let seconds) = end { print(\"\\(seconds) s\") }", label),
+    ("if case .stopped(let seconds) = end { print(\"\\(seconds) s\") }", itsType),
+    ("if case let .stopped(seconds) = end { print(\"\\(seconds) s\") }", itsType),
+    ("if case .stopped(let seconds)? = refused.end { print(seconds) }", itsType),
+    ("if case .stopped(after: let seconds) = end { print(\"\\(seconds) s\") }", itsType),
     (
       "switch end { case .exited, .signaled: break; case .stopped(let seconds): print(seconds) }",
-      label
+      itsType
     ),
-    ("switch end { case .stopped(after: 0): break; default: print(end) }", label),
-    ("_ = end == .stopped(after: 60)", label),
-    ("_ = Refused(\"\", end: .stopped(after: 60))", label),
-    // the note at it has the pattern without what it holds, whose refusal is above
+    ("if case .stopped(_) = end { print(end) }", itsType),
+    ("if case .stopped(after: _) = end { print(end) }", itsType),
+    ("if case .stopped(_)? = refused.end { print(end) }", itsType),
+    // in a switch the compiler says that much alone, whatever is declared by the name: what is written next is case .stopped, whose
+    // words are above
+    (
+      "switch end { case .exited, .signaled: break; case .stopped(_): print(end) }", ofTheUnderscore
+    ),
+    (
+      "switch end { case .exited, .signaled: break; case .stopped(after: _): print(end) }",
+      ofTheUnderscore
+    ),
+    ("switch end { case .stopped(after: 0): break; default: print(end) }", itsType),
+    ("_ = end == .stopped(after: 60)", itsType),
+    ("_ = Refused(\"\", end: .stopped(after: 60))", itsType),
+    // its notes name the type
     ("if case .stopped(after: 60) = end { print(end) }", "'stopped'"),
     ("if case .stoppedByThisProcess(let stop) = end { let more: Duration = stop }", "'Stop'"),
     ("try program.killAlone()", "'killThenEndWhatItStarted()'"),
@@ -160,10 +192,13 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
   let (errors, text) = try compilersErrors(ofEach: uses.map(\.use))
   for ((use, names), itsErrors) in zip(uses, errors) {
     #expect(!itsErrors.isEmpty, "\(use): \(text)")
-    // a switch with no case for a stop is refused for that too
+    #expect(itsErrors.contains { $0.contains(names) }, "\(use): \(itsErrors)")
+    // a switch with no case for a stop is refused for that too, and one whose case binds a value for that
+    let beside = [
+      "switch must be exhaustive", "'let' binding pattern cannot appear in an expression",
+    ]
     #expect(
-      itsErrors.allSatisfy { $0.contains(names) || $0 == "switch must be exhaustive" },
-      "\(use): \(itsErrors)")
+      itsErrors.allSatisfy { $0.contains(names) || beside.contains($0) }, "\(use): \(itsErrors)")
   }
 }
 
@@ -175,9 +210,12 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
   for file in try FileManager.default.contentsOfDirectory(atPath: library.path)
   where file.hasSuffix(".swift") && file != fileOfTheRefusedCalls {
     let text = try String(contentsOf: library.appending(path: file), encoding: .utf8)
-    // one that takes `atASignal:` has no default, as the compiler's refusal above holds
+    // one that takes `atASignal:` has no default, as the compiler's refusal above holds; and what attempt gave before is there for
+    // the compiler's words alone
     for match in text.matches(of: /public (?:consuming )?func (\w+)\(([^{]*)/)
-    where match.output.2.contains("stoppingAfter ") && !match.output.2.contains("atASignal:") {
+    where match.output.2.contains("stoppingAfter ") && !match.output.2.contains("atASignal:")
+      && !match.output.2.contains("text: String)")
+    {
       let bound = match.output.2.firstMatch(of: /stoppingAfter bound: Duration( = \w+)?/)
       bounds[String(match.output.1)] = bound.map { String($0.output.1 ?? " of none") }
     }
