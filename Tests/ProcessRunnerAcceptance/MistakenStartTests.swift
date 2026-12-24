@@ -170,6 +170,34 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
   }
 }
 
+#if canImport(Darwin)
+  /// The output names another descriptor than the input's, by which this process has the same file open to add to it, as a
+  /// shell starts a tool by `tool < f >> f`. Nothing is emptied, and it is no more refused than `.ofThisProcess` is. In a
+  /// process of its own, as its input and its output are that file.
+  @Test func anOutputThatNamesAnotherDescriptorOfTheInputsFileAddsToThatFile() async {
+    await #expect(processExitsWith: .success) {
+      try inFolder { folder in
+        let names = "\(folder)/names.txt"
+        for input in ["/dev/stdin", names] {
+          try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+          dup2(unsafe open(names, O_RDONLY), 0)
+          let (own, itsOutput) = (dup(1), unsafe open(names, O_WRONLY | O_APPEND))
+          dup2(itsOutput, 1)
+          let refused = refusal {
+            let end = try Running(
+              ["sh", "-c", "echo c"], input: input, output: .file("/dev/stdout"), errors: nowhere
+            ).wait(stoppingAfter: secondsThatOnlyAFaultTakes)
+            #expect(end == .exited(0))
+          }
+          dup2(own, 1)
+          #expect(refused == nil)
+          #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\nc\n")
+        }
+      }
+    }
+  }
+#endif
+
 #if os(Linux)
   /// Its link is another name to the system, and the same text to Swift. A Mac's file system holds no two such names.
   @Test func aLinkWhoseNameDiffersFromTheInputsByItsBytesAloneIsNamedInTheRefusal() throws {

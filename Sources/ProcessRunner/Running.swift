@@ -138,7 +138,8 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// A start is refused too, before any file is emptied, where its output or its errors would go to the file of the
   /// program itself, or to that of its input, by a link too: the system would empty that one before the program reads it.
-  /// A device, as /dev/null or a terminal, holds nothing to empty, and may be both.
+  /// macOS has cases that are otherwise for the file of the input, as said below. A device, as /dev/null or a terminal, holds
+  /// nothing to empty, and may be both.
   ///
   /// A path that names a descriptor is opened in the program, which has its input as 0 by then: one is seen by the spellings
   /// /dev/stdin, /dev/fd/0 and /proc/self/fd/0. Spelled otherwise, as by a link to /dev/stdin, by /dev/./stdin or by
@@ -159,6 +160,11 @@ public struct Running: ~Copyable, Sendable {
   ///   `errors` where `input` names a descriptor, neither refuses it where this process has the file open for writing too, and
   ///   the program writes into it. With such an `input` the file's own path in `output` or `errors` is not seen as the same
   ///   file either: it is emptied, and the program started.
+  ///
+  /// One case is refused on macOS by neither this library nor the system, however `input` is given: `output` or `errors` names
+  /// another descriptor, by which this process has the input's file open for writing. So it is with
+  /// `output: .file("/dev/stdout")` in a process started as `tool < f >> f`: nothing is emptied, and the program writes into
+  /// the file that it reads, as it does with `.ofThisProcess`.
   ///
   /// A refused start may have emptied the files of `output` and `errors` all the same, or made them. It has where the
   /// system refused the program itself, as a script whose interpreter is not there, or the folder it was to start in: the
