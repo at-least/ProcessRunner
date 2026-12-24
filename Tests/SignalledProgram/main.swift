@@ -2248,7 +2248,9 @@ func work() throws {
       // the program ends by itself as the one it started has, after the first look, which leaves no file
       let program = try Running(
         [
-          "sh", "-c", #"perl -e 'setpgrp(0, 0); exec("sleep", "300")' & : > "$1.ready"; wait $!"#,
+          // it is there once what it started has a group of its own: one that has none yet is in no look, and runs on after this
+          "sh", "-c",
+          #"perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].ready"); close F; exec("sleep", "300")' "$1" & wait $!"#,
           "sh", file,
         ], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
       try untilReady()
