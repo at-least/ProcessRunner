@@ -50,7 +50,7 @@ public enum AtASignal: Sendable {
   ///
   /// So too for a server that the work runs beside its other programs, where a signal is not to end the look at it nor the
   /// waits for the others by it: it is ended by `Running.end()` once those are over, which is this process's to call after a
-  /// signal too.
+  /// signal too, as in a `defer`.
   ///
   /// One that writes where the reader is gone, as to this process's own output or errors after a SIGPIPE, is ended by a
   /// SIGPIPE of its own, unless this process was started with that signal ignored (on a closed terminal its write fails
@@ -124,8 +124,8 @@ public struct EndedProgram: Sendable {
   /// As it, or a process of its group, still ran `timeToEnd` after it was let go of or its wait met the signal, or as
   /// `Running.killThenEndWhatItStarted()` killed it.
   public let isKilled: Bool
-  /// What of it was still there 10 seconds after it was killed, however long it had to end, in its group and in those that
-  /// it had started, or that this is not known, or that nothing is sent to it any more, as this process waited for the
+  /// What of it was still there when its time to be over once it was killed was up, however long it had to end, in its group and in
+  /// those that it had started, or that this is not known, or that nothing is sent to it any more, as this process waited for the
   /// program by another way.
   public let mayStillRun: MayStillRun?
 
@@ -161,10 +161,9 @@ public struct EndedProgram: Sendable {
   ///     work's that comes to make its program meanwhile. Nothing of the cleanup's on another thread holds for it.
   ///   - programsSignaled: after the work's programs were asked to end at the first signal, and after every program was
   ///     killed at a second SIGINT or SIGTERM. Its `signal` is the one that came to this process, not what the programs
-  ///     were sent, which is SIGTERM where the first is a SIGHUP or a SIGPIPE, unless this process began with SIGTERM
-  ///     ignored: they are sent the one that came then.
+  ///     were sent, which `handleSignals()` tells.
   ///   - ended: later, in no handler, for each program as `EndedProgram` says, once that and each group that it had started
-  ///     is over, or was killed and has had its 10 seconds to be over.
+  ///     is over, or was killed and has had its time to be over.
   public init(
     came: @escaping Came, programsSignaled: @escaping ProgramsSignaled,
     ended: @escaping @Sendable (EndedProgram) -> Void

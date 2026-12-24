@@ -6,8 +6,8 @@ import Foundation
 public enum End: Equatable, Sendable, CustomStringConvertible {
   case exited(Int32)
   case signaled(Int32)
-  /// It was ended before it was done, together with what it had started, as far as `Stop.mayStillRun` and the words on `Running`
-  /// say. `case .stoppedByThisProcess:` alone leaves out what may still run: read `mayStillRun`, or print the end.
+  /// It was ended before it was done, together with what it had started, as far as `Stop.mayStillRun` and `Running.processes()` say.
+  /// `case .stoppedByThisProcess:` alone leaves out what may still run: read `mayStillRun`, or print the end.
   case stoppedByThisProcess(Stop)
 
   public var description: String {
@@ -84,10 +84,10 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
   public var outputBoundPassed: Int?
   /// The program, or a process of its group, was killed, with its cleanup undone: what that was to remove or to end may be left.
   /// A process that the program started in a group of its own may be killed too where it does not end as it is asked, which this
-  /// does not say. Where the processes cannot be read, this is true also of a group in which every process had ended and one is not
-  /// waited for yet, as `kill` finds such a group as it finds one that runs.
+  /// does not say. Where the processes cannot be read (`MayStillRun.NotKnown`), this is true also of a group in which every process
+  /// had ended and one is not waited for yet, as `kill` finds such a group as it finds one that runs.
   public var isKilled: Bool
-  /// What of it may still run. Nil where nothing may, but for what the words on `Running` say that no look finds.
+  /// What of it may still run. Nil where nothing may, but for what `Running.processes()` says that a look misses.
   public var mayStillRun: MayStillRun?
 
   public init(
@@ -137,7 +137,7 @@ extension Stop {
 /// numbers of its groups, or it is not known, or both: another group may be there than those found. Or it is sent nothing any more,
 /// as the program's number may be another's.
 public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
-  /// A process group that was still there, with a process in it that runs, 10 seconds after it was killed.
+  /// A process group that was still there, with a process in it that runs, when the time to be over once it was killed was up.
   public struct Group: Equatable, Sendable {
     public var number: Int32
     /// Why it is there, where the system says that: what is left of it runs as another user, whose processes this one may not
@@ -150,9 +150,15 @@ public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
     }
   }
 
-  /// Why it is not known what still runs.
+  /// That the system's processes could not be read, so that it is not known what still runs. On Linux they are files, and this process
+  /// may have none left to open, or no /proc of the kernel's; on either system more may run than this library has room for.
+  ///
+  /// What a program started in groups of its own is then not found: it is sent nothing and runs on. The program itself and its group
+  /// are ended as ever. Each call that ends a program and gives its `End` says so by `Stop.mayStillRun`, also where it was
+  /// `Running.askToEnd()` that could not read them, and what a wait throws for a signal says so too. Of a program that had ended by
+  /// itself, `Running.end()` tells when it is thrown. Letting go of a program and `Running.askToEnd()` say nothing of it.
   public struct NotKnown: Equatable, Sendable {
-    /// Why the system's processes could not be read, in words for a sentence, as "no file was left to open".
+    /// Why they could not be read, in words for a sentence, as "no file was left to open".
     public var why: String
     /// When they could not be read. They may be read by now where that was before the call that ended the program, and what a look
     /// would have found then is not found any more.

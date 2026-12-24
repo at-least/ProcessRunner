@@ -3,9 +3,8 @@ import Testing
 
 @testable import ProcessRunner
 
-@Test(arguments: [
-  "README.md", "Sources/ProcessRunner/Running.swift", "Sources/ProcessRunner/Signals.swift",
-])
+/// README.md, for people, and `handleSignals()`, which each other comment names in the place of the four.
+@Test(arguments: ["README.md", "Sources/ProcessRunner/Signals.swift"])
 func theSignalsTakenAreTheOnesTheTextsName(file: String) throws {
   let names = [SIGHUP: "SIGHUP", SIGINT: "SIGINT", SIGPIPE: "SIGPIPE", SIGTERM: "SIGTERM"]
   let taken = try signalsThatEnd.map { signal in

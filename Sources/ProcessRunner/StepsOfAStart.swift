@@ -42,7 +42,6 @@ func filesThatTheStartOpens(_ steps: [StepOfAStart]) -> [(file: FileOfAStart, pa
   Array(filesAsTheProgramHasThem(steps).prefix { !$0.file.namesAClosedDescriptor })
 }
 
-/// A file that a program is given as it is started.
 struct FileOfAStart {
   /// Each named as the argument of the start is.
   enum Use: String {

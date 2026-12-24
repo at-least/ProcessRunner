@@ -1,7 +1,9 @@
 import Foundation
 import VariablesOfThisProcess
 
-/// The variables a program starts with.
+/// Whether a program starts with the variables of this process, changed where the call says so, or with those that the call names and
+/// no other: the first for one that needs what the user has set (HOME, LANG, a proxy), the second for one that is to do the same
+/// wherever it runs, or is not to see a secret that this process has.
 public enum ProgramEnvironment: Equatable, Sendable {
   /// This process's own, as they are at the start, with the variables of `adding` over them and without those
   /// `leavingOut` names: a name in both is left out. Names are one where their bytes are, as they are to the system: a letter

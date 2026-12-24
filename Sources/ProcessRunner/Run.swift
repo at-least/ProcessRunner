@@ -1,11 +1,11 @@
 import Foundation
 
-/// Runs a program to its end, as `Running` starts it and `wait` waits for it, with what it prints written where
-/// `output` and `errors` say; another end than exit status 0 is refused, by the end's whole words and with it as `end`. What the
-/// program started runs on after that end; where the program runs past `bound`, it is ended together with what it started, and that
-/// end says what may still run, as `Running.wait(stoppingAfter:)` says. A bound of 0 or less is refused. The first call takes four
-/// signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not started, and
-/// one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
+/// Runs a program to its end, as `Running` starts it, with what it prints written where `output` and `errors` say; another end than
+/// exit status 0 is refused, by the end's whole words and with it as `end`.
+///
+/// What runs on after the program's end, and what is ended past `bound`: see `Running.wait(stoppingAfter:)`. The signals that the
+/// first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, for which another form of
+/// this has an argument.
 ///
 /// Where the start is refused, the files of `output` and `errors` are as they were if this library refused it, as for a
 /// program that is on no PATH, and emptied already if the system refused the program, as a script whose interpreter is not
@@ -22,8 +22,8 @@ public func run(
     stoppingAfter: bound, atASignal: .endsAsWork)
 }
 
-/// As `run(_:in:environment:output:errors:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells
-/// what that does, and why the bound is named too.
+/// As `run(_:in:environment:output:errors:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which tells
+/// too why the bound is to be named.
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   output: OutputDestination, errors: OutputDestination,
@@ -79,23 +79,21 @@ private func whereItsWordsAre(output: OutputDestination, errors: OutputDestinati
 /// with exit status 0, and leaves the files as they were written also then. `errors` are for a reader, and have U+FFFD in place
 /// of such bytes.
 ///
-/// What the program started runs on after that end; where the program runs past `bound`, it is ended together with what it
-/// started, and its end is `.stoppedByThisProcess`, which says what may still run: `output` and `errors` are what it had printed
-/// by then. A bound of 0 or less is refused.
+/// What runs on after the program's end, and what is ended past `bound`: see `Running.wait(stoppingAfter:)`. Of a program ended so
+/// `output` and `errors` are what it had printed by then.
 ///
 /// `outputUpTo` is how many bytes the output may have, and as many the errors, each of the two by itself, as both are held in
 /// this process's memory. A program that prints more is ended as one past its time is, and the call is refused, as a part is
 /// never given as the whole: the refusal says which of the two it was, how much that held and how the program ended. Its `end`
 /// is the `.stoppedByThisProcess` of a program that was ended, and nil where the program had ended by itself first. The sizes
-/// are looked at each time that this call looks whether the program has ended, 20 milliseconds apart at the most, and once more
+/// are looked at each time that this call looks whether the program has ended, some milliseconds apart, and once more
 /// after its end: what it writes between two looks, and in its time to end, stands beyond the bound on the disk of the
 /// temporary folder until this call is over. What is larger is had by the same call of `run`, with both files named, which the
 /// caller reads in parts. A bound of 0 or less is refused.
 ///
 /// Each of the two files is open in this process from before the start until this call is over, and is looked at and read by that
-/// alone, whatever the program does to its name. Where no file is left to open the start is refused, before the program has done
-/// anything. On Linux a stop of the program reads the system's processes, which takes one file more than these two: where none is
-/// left for that, its end says that it is not known what may still run.
+/// alone, whatever the program does to its name. Where no file is left for them the call is refused, before the program has done
+/// anything. A stop of the program needs one file more on Linux: see `MayStillRun.NotKnown`.
 ///
 /// What is given is what the two held at the look at their sizes right after the program's end: nothing that the program left
 /// running prints after that is given, and where something makes a file shorter after that, the call is refused, with both sizes,
@@ -108,8 +106,8 @@ private func whereItsWordsAre(output: OutputDestination, errors: OutputDestinati
 /// either refusal has the `.stoppedByThisProcess` as its `end`; an end of the program's own is in its words alone, as it is not
 /// the cause.
 ///
-/// The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it
-/// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
+/// The signals that the first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, for
+/// which another form of this has an argument.
 ///
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func attempt(
@@ -121,8 +119,8 @@ public func attempt(
     atASignal: .endsAsWork)
 }
 
-/// As `attempt(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what
-/// that does, and why the bound is named too.
+/// As `attempt(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which
+/// tells too why the bound is to be named.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
@@ -163,8 +161,8 @@ public func attemptInOneLog(
     atASignal: .endsAsWork)
 }
 
-/// As `attemptInOneLog(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal`
-/// tells what that does, and why the bound is named too.
+/// As `attemptInOneLog(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`,
+/// which tells too why the bound is to be named.
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
@@ -229,13 +227,13 @@ public func attempt(
 /// there, as a warning, is not told, and `attempt` gives it. Each "\n" and each "\r\n" that stands at the end of the text is left
 /// out, and nothing else: whoever needs those has `run` write the output to a file, as said at `attempt`.
 ///
-/// Refused where the program ended otherwise than with exit status 0, with the last 40 lines of its errors before the end's
-/// whole words, and with that end as `end`. Where it wrote no error they are the last 40 of its output, and none where that is
+/// Refused where the program ended otherwise than with exit status 0, with the last lines of its errors before the end's
+/// whole words, and with that end as `end`. Where it wrote no error they are the last of its output, and none where that is
 /// more than `outputUpTo` allows, as such a flood is not the program's word on why it failed: the refusal says how much it
-/// held. Of those lines no more is shown than their last 16 KiB, with U+FFFD in place of bytes that are no UTF-8, and what is
-/// left out is said before them. What the program started runs on after its end; where the program runs past `bound`, it is
-/// ended together with what it started, and what may still run is said by that end, as `Running.wait(stoppingAfter:)` says. A
-/// bound of 0 or less is refused.
+/// held. They have U+FFFD in place of bytes that are no UTF-8. How many are shown, and how much of long ones, is bounded by
+/// `PrintedFile.lastLines(of:upTo:)`, and what is left out is said before them.
+///
+/// What runs on after the program's end, and what is ended past `bound`: see `Running.wait(stoppingAfter:)`.
 ///
 /// `outputUpTo` is as at `attempt(_:in:environment:outputUpTo:stoppingAfter:)`: the bound of the output, and of the errors by
 /// themselves, though they are not given. The `end` of the refusal is the `.stoppedByThisProcess` of a program that was ended for
@@ -248,8 +246,8 @@ public func attempt(
 /// is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
 /// Refused too where that folder cannot be removed, which may hold what was printed still.
 ///
-/// The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it
-/// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
+/// The signals that the first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, for
+/// which another form of this has an argument.
 ///
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func answer(
@@ -261,8 +259,8 @@ public func answer(
     atASignal: .endsAsWork)
 }
 
-/// As `answer(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what that
-/// does, and why the bound is named too.
+/// As `answer(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which tells
+/// too why the bound is to be named.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal

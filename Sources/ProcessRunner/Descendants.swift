@@ -23,8 +23,8 @@ func otherGroups(
   return chosen.subtracting(spared).filter { $0 > 1 }
 }
 
-/// What `pid` started and what those started, as `rows` were read, each with its group, one after what started it. One whose
-/// parent has ended is no longer found: this is asked before the parent is ended.
+/// What `pid` started and what those started, as `rows` were read, each with its group, one after what started it. What it
+/// misses, `Running.processes()` says.
 func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [ProcessRow] {
   let children = Dictionary(grouping: rows, by: \.parent)
   var found: [ProcessRow] = []
@@ -38,8 +38,8 @@ func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [ProcessRow] {
 
 /// What the program `pid` had started and what those had, as `before` was read as a signal came. None where `pid` was another
 /// process's then, by its start in `before` and in `now`: that one ended after the look, and a start under way on another thread got its
-/// number for this program. What it had started is somebody else's, and is not to be ended with this one. Where either look holds no row of
-/// `pid`, as macOS gives none of another user's process, nothing says that it was another, and what `before` has under the number
+/// number for this program. What it had started is somebody else's, and is not to be ended with this one. Where either look holds no
+/// row of `pid`, as macOS gives none of another user's process, nothing says that it was another, and what `before` has under the number
 /// is given.
 func processes(
   startedBy pid: pid_t, asTheSignalCame before: [ProcessRow], now: [ProcessRow]
