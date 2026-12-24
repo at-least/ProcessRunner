@@ -1034,7 +1034,11 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
         let refused = #expect(throws: Refused.self) {
           try run(["./true"], output: .file("sleep"), errors: .file("log"))
         }
-        let quoted = "'" + here.replacing("'", with: #"'\''"#)
+        let quoted =
+          "'"
+          + here.unicodeScalars.split(separator: "'", omittingEmptySubsequences: false).map(
+            String.init
+          ).joined(separator: #"'\''"#)
         #expect(
           refused?.description
             == "cannot start ./true or open sleep: Text file busy: "
