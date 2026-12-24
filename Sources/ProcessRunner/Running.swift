@@ -1013,9 +1013,10 @@ private struct ProgramSlot: ~Copyable {
   }
 
   /// Not where the program's end was taken by another way. Where this library took it, as it ends what the program left in its
-  /// group, that is what gets the signal.
+  /// group, that is what gets the signal. The system is asked first and the mark is read after: the library stores the mark before
+  /// it takes the end, so an end that it took is never found with the mark not there yet.
   private func sendWhereItIsItsOwn(_ signal: Int32, to pid: pid_t) {
-    if isWaitedForByThisLibrary.load(ordering: .sequentiallyConsistent) || !endIsTaken(of: pid) {
+    if !endIsTaken(of: pid) || isWaitedForByThisLibrary.load(ordering: .sequentiallyConsistent) {
       _ = Foundation.kill(-pid, signal)
     }
   }
