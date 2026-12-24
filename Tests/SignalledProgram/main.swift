@@ -1049,7 +1049,8 @@ func nameAPathReadInThisFolder(of use: PathReadInItsFolder) throws {
     try run(["false"], output: nowhere, errors: .file("errors"))
   case .programWithNoRightToRun:
     let command = try commandOfTheRefusal(of: ["./text"], #/: (chmod .+?), run as /#)
-    try run(["sh", "-c", command], output: nowhere, errors: .ofThisProcess)
+    // a shell there may say that it cannot find where it is, and give the right all the same: where it fails, its errors are thrown
+    _ = try answer(["sh", "-c", command])
     print("once that was run it says \(try answer(["./text"]))")
   case .programInAClosedFolder:
     let command = try commandOfTheRefusal(of: ["./closed/tool"], #/\((ls -ld .+?) shows /#)
