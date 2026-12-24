@@ -509,9 +509,13 @@ func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommands(isAnA
         exit 3;
         """#
     let words = ["perl", "-e", closing, named]
-    let refused =
-      refusal { if isAnAttempt { _ = try attempt(words) } else { _ = try answer(words) } }
-      ?? "none"
+    var refusedAs: Refused?
+    do {
+      if isAnAttempt { _ = try attempt(words) } else { _ = try answer(words) }
+    } catch let error as Refused { refusedAs = error }
+    let refused = refusedAs?.description ?? "none"
+    // an attempt gives an end of the program's own by no refusal: the words say it
+    #expect(refusedAs?.end == (isAnAttempt ? nil : .exited(3)))
     let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
     #expect(FileManager.default.fileExists(atPath: "\(itsFolder)/in/file"))
     let before =

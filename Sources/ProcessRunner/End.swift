@@ -37,7 +37,8 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
   public var after: Duration?
   /// The program, or a process of its group, was killed, with its cleanup undone: what that was to remove or to end may be left.
   /// A process that the program started in a group of its own may be killed too where it does not end as it is asked, which this
-  /// does not say.
+  /// does not say. Where the processes cannot be read, this is true also of a group in which every process had ended and one is not
+  /// waited for yet, as `kill` finds such a group as it finds one that runs.
   public var isKilled: Bool
   /// What of it may still run. Nil where nothing may, but for what the words on `Running` say that no look finds.
   public var mayStillRun: MayStillRun?
