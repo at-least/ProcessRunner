@@ -16,7 +16,7 @@
           "run": ["swift", "test", "--skip-build", "--filter", "ProcessRunnerTests"],
           "stops-after": 300,
           "reads": ["Package.swift", "README.md", "Sources", "Tests/ProcessRunnerTests", "Tests/SharedByTheTests"],
-          "fix": "mend the test, or what it tests"
+          "fix": "the failed #expect above gives the call and both values: mend what it calls in Sources, or the test where the value that it wants is wrong"
         },
         {
           "step": "acceptance",
@@ -24,7 +24,7 @@
           "run": ["swift", "test", "--skip-build", "--filter", "ProcessRunnerAcceptance"],
           "stops-after": 600,
           "reads": ["Package.swift", "README.md", "Sources", "Tests"],
-          "fix": "mend the test, or what it tests"
+          "fix": "the failed #expect above gives the call and both values: mend what it calls in Sources, or the test where the value that it wants is wrong; where a test of ReadmeTests.swift failed, write into README.md the text of the file that it names, or the words that it gives"
         }
       ]
     }
