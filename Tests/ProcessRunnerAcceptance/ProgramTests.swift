@@ -1443,7 +1443,7 @@ func aProgramGivenOnlySomeVariablesHasThoseAndNoOther(variables: [String: String
 func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) throws {
   try inFolder { folder in
     let ready = "\(folder)/ready"
-    let running = try Running(
+    var running = try Running(
       ["sh", "-c", atTheSignal + #"; : > "$1"; "# + runningFor300Seconds, "sh", ready],
       output: nowhere, errors: nowhere)
     try waitForFile(ready)
@@ -1456,7 +1456,7 @@ func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) th
 @Test func aProgramAskedToEndTwiceAndThenPastItsTimeIsSentOneSignal() throws {
   try inFolder { folder in
     let file = "\(folder)/file"
-    let running = try Running(
+    var running = try Running(
       [
         "sh", "-c",
         #"trap 'echo asked >> "$1"' TERM; : > "$1.ready"; "# + runningFor300Seconds, "sh", file,
@@ -1475,7 +1475,7 @@ func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) th
 }
 
 @Test func aProgramThatHadEndedByItselfBeforeItIsAskedToGivesItsOwnEnd() throws {
-  let running = try Running(
+  var running = try Running(
     ["sh", "-c", "exit 4"], output: .ofThisProcess, errors: .ofThisProcess)
   try #require(try endOnceThere(of: running) == .exited(4))
   running.askToEnd()
@@ -1584,7 +1584,7 @@ func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(whyItStays: String)
     let child =
       whyItStays + #" open(F, ">$ARGV[0].part"); print F $$; close F; "#
       + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
-    let running = try Running(
+    var running = try Running(
       ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
       output: nowhere, errors: nowhere)
     try waitForFile(pidFile)
@@ -1637,7 +1637,7 @@ private func aCallThatGivesTheEndOfAProgramLeavesRunningWhatThatStarted(
 @Test func whatAProgramStartedInItsGroupIsAskedToEndWithIt() throws {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
-    let running = try Running(
+    var running = try Running(
       ["sh", "-c", #"sleep 300 & echo $! > "$1.part"; mv "$1.part" "$1"; wait"#, "sh", pidFile],
       output: nowhere, errors: nowhere)
     try waitForFile(pidFile)
@@ -1671,7 +1671,7 @@ private func startingOneInAnotherGroup(goesOn: Bool, writingItsNumberTo file: St
 func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesOn: Bool) throws {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
-    let running = try Running(
+    var running = try Running(
       startingOneInAnotherGroup(goesOn: goesOn, writingItsNumberTo: pidFile),
       output: nowhere, errors: nowhere, endingWithin: 1)
     try waitForFile(pidFile)
@@ -1695,7 +1695,7 @@ func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesO
 @Test func aSecondAskToEndKeepsWhatTheProgramHadStartedAtTheFirst() throws {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
-    let running = try Running(
+    var running = try Running(
       startingOneInAnotherGroup(goesOn: true, writingItsNumberTo: pidFile),
       output: nowhere, errors: nowhere, endingWithin: 1)
     try waitForFile(pidFile)
@@ -1905,7 +1905,7 @@ private let runningInAGroupOfItsOwn =
 {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
-    let running = try Running(
+    var running = try Running(
       startingOneInAnotherGroup(goesOn: true, writingItsNumberTo: pidFile), output: nowhere,
       errors: nowhere, endingWithin: 1)
     try waitForFile(pidFile)
@@ -2166,20 +2166,18 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
 
 #if os(Linux)
   /// As one that holds much memory may be. It is given no seconds to end, which are not those that it has to be over once it
-  /// is killed. Its end is held back until the library has gone on without it, and is there then for the next `call`: a
+  /// is killed. Its end is held back until the library has gone on without it, and the process makes no further call then: a
   /// program that nobody waits for is a zombie until this process ends.
-  @Test(arguments: ["start", "end"])
-  func aKilledProgramThatIsNotOverInTimeIsWaitedForAtTheNextStartAndTheNextEnd(call: String) throws
-  {
+  @Test func aKilledProgramThatIsNotOverInTimeIsWaitedForOnceItIsWithNoFurtherCall() throws {
     try inFolder { folder in
       let (_, text) = try attempt(
         [
           try besideTheTests("signalled-program"),
-          "holds-back-the-end-of-the-program-of-another-place", "\(folder)/file", call,
+          "holds-back-the-end-of-the-program-of-another-place", "\(folder)/file",
         ], stoppingAfter: 2 * secondsThatOnlyAFaultTakes)
       #expect(
         text
-          == "it was given 10 seconds to be over: true\nit was waited for by then: true\nthe work went on\ncleaned up\n"
+          == "it was given 10 seconds to be over: true\nit was waited for with no further call\nthe work went on\ncleaned up\n"
           + "the other place ended with exit status 0\nthe work went on\ncleaned up")
     }
   }
@@ -2247,7 +2245,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
 func aProgramKilledAloneTakesWhatItStartedInAnotherGroupWithIt(isLinkedByAnAskAlone: Bool) throws {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
-    let running = try Running(
+    var running = try Running(
       startingOneInAnotherGroup(goesOn: true, writingItsNumberTo: pidFile),
       output: nowhere, errors: nowhere, endingWithin: 1)
     try waitForFile(pidFile)

@@ -33,9 +33,8 @@ public enum OutputDestination: Equatable, Sendable {
 /// once its seconds are over. Then each group of what it started is asked and killed the same way. Where each ignores
 /// SIGTERM that takes some two times those seconds. What was killed is waited for until it is over, but no longer than 10
 /// seconds, however few or many the program had to end: at the most, where each is still there then, that is 20 seconds
-/// more. Beside them it takes as long as a start under way on another thread, which this waits for before it asks those
-/// other groups. A program that is not over by then, as one that holds much memory may be, is waited for at the next start
-/// or the next end of a program, neither of which holds for it.
+/// more. A program that is not over by then, as one that holds much memory may be, is waited for by a thread of its own, for
+/// which nothing else holds.
 ///
 /// Where the processes cannot be read, as on Linux with no file left for this process to open, or where more run than
 /// this library has room for, what the program started in groups of their own is not known and runs on, and neither
@@ -50,6 +49,14 @@ public struct Running: ~Copyable, Sendable {
   private let isOfTheCleanup: Bool
   /// The seconds its group has to end by itself once it is let go of, asked to end then or by `askToEnd()` before.
   private let grace: Int
+  /// Its first words, as it is named where it was ended.
+  private let words: String
+  /// What the program had started as `askToEnd()` first asked it, and what each look of `endAfterWhatItStarted()` found that
+  /// none before had: what starts one may have ended by the next look, which then does not find it.
+  private var startedByTheLooks: [ProcessRow]?
+  /// Whether a call has ended it or given it up, so that nothing is left for the `deinit` to do: its number may be another's by
+  /// then. A value that holds an array cannot be discarded, which would leave the `deinit` out.
+  private var isGivenUp = false
 
   /// The seconds a program has to end by itself once it is let go of, its wait is past its time or a signal ends its
   /// wait, unless its start gives its own by `endingWithin:`, as it must for one whose cleanup takes longer. `askToEnd()`
@@ -73,23 +80,23 @@ public struct Running: ~Copyable, Sendable {
     return shown.joined(separator: " ") + rest
   }
 
-  deinit { _ = endItAndWhatItStarted() }
+  deinit { if !isGivenUp { _ = endItAndWhatItStarted() } }
 
-  /// Gives its words, or its number where they are not known, and why the processes could not be read for it, where they
+  /// Gives its words, and why the processes could not be read for it, where they
   /// could not: what it started in groups of their own may run on then. The end of one let go of cannot say that, and the
   /// words on this type do.
   private borrowing func endItAndWhatItStarted() -> (words: String, notRead: ProcessesNotRead?) {
     let others = otherGroupsItStarted()
     signalOnce(SIGTERM, to: pid)
-    let words = endGroup(of: pid, within: grace, isOfTheCleanup: isOfTheCleanup)
+    endGroup()
     end(others.found, within: grace)
-    return (words ?? "the program \(pid)", others.notRead)
+    return (words, others.notRead)
   }
 
   /// Lets go of it, and gives what `endItAndWhatItStarted()` does.
   private consuming func letGo() -> (words: String, notRead: ProcessesNotRead?) {
     let ended = endItAndWhatItStarted()
-    discard self
+    isGivenUp = true
     return ended
   }
 
@@ -217,7 +224,6 @@ public struct Running: ~Copyable, Sendable {
     do { try handleSignals() } catch {
       throw Refused("cannot start \(Self.firstWords(of: words)): \(error)")
     }
-    waitForThoseKilledBefore()
     let steps = StepOfAStart.all(input: input, output: output, errors: errors, folder: folder)
     try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: environment.given)
     let variables = environment.variables
@@ -308,9 +314,8 @@ public struct Running: ~Copyable, Sendable {
       var handled = signalsHandled()
       unsafe pthread_sigmask(SIG_BLOCK, &handled, &before)
       defer { unsafe pthread_sigmask(SIG_SETMASK, &before, nil) }
-      // a slot is picked and claimed by one thread at a time, so two programs started at once never take one
-      (started, status, scoreNotSetBack) = try slotsTaken.withLock { known throws(Refused) in
-        guard let slot = (0..<programSlots).first(where: { pidOfTheProgram(in: $0) == 0 }) else {
+      (started, status, scoreNotSetBack) = try oneStartAtATime.withLock { _ throws(Refused) in
+        guard let slot = (0..<programSlots).first(where: { unsafe programs[$0].isFree }) else {
           throw Refused(
             "cannot start \(Self.firstWords(of: words)): \(programSlots) programs are started and not waited for: wait for "
               + "one of them, or let go of it, before this start")
@@ -320,14 +325,10 @@ public struct Running: ~Copyable, Sendable {
           unsafe posix_spawn(&started, program, &actions, &attributes, argv, envp)
         }
         guard status == 0 else { return (started, status, scoreNotSetBack) }
-        _ = killedAndNotWaitedFor.withLock { $0.remove(started) }
-        // before the number: another thread's handler that finds the number reads what this says of it
-        unsafe programs[slot].isOfTheCleanup.store(
-          isOfTheCleanup, ordering: .sequentiallyConsistent)
-        unsafe programs[slot].number.store(started, ordering: .sequentiallyConsistent)
-        known[started] = Self.firstWords(of: words)
+        unsafe programs[slot].take(for: started, isOfTheCleanup: isOfTheCleanup)
         if !isOfTheCleanup, let signal = interruptingSignal {
-          signalOnce(signalThatAsksToEnd(atTheFirst: signal), to: started, in: slot)
+          unsafe programs[slot].signalOnce(
+            signalThatAsksToEnd(atTheFirst: signal), to: started)
         }
         return (started, status, scoreNotSetBack)
       }
@@ -342,7 +343,9 @@ public struct Running: ~Copyable, Sendable {
       throw Refused("\(refused); and \(scoreNotSetBack.said). \(scoreNotSetBack.whatFollows)")
     }
     if let scoreNotSetBack {
-      let ended = Self(started: started, grace: grace, isOfTheCleanup: isOfTheCleanup).letGo()
+      let ended = Self(
+        started: started, of: words, grace: grace, isOfTheCleanup: isOfTheCleanup
+      ).letGo()
       let mayRun =
         ended.notRead.map {
           ", but what it had started in groups of its own may still run, \($0.whyItMayRun())"
@@ -351,12 +354,13 @@ public struct Running: ~Copyable, Sendable {
         "cannot start \(Self.firstWords(of: words)): \(scoreNotSetBack.said). The program had started, and was ended\(mayRun). "
           + scoreNotSetBack.whatFollows)
     }
-    self.init(started: started, grace: grace, isOfTheCleanup: isOfTheCleanup)
+    self.init(started: started, of: words, grace: grace, isOfTheCleanup: isOfTheCleanup)
   }
 
   /// Of a program that is in the list that the handler reads.
-  private init(started pid: pid_t, grace: Int, isOfTheCleanup: Bool) {
+  private init(started pid: pid_t, of words: [String], grace: Int, isOfTheCleanup: Bool) {
     self.pid = pid
+    self.words = Self.firstWords(of: words)
     self.grace = grace
     self.isOfTheCleanup = isOfTheCleanup
   }
@@ -423,8 +427,7 @@ public struct Running: ~Copyable, Sendable {
   /// how, is asked of `howItEnded()`, which leaves the program to the caller. Throws as `wait(stoppingAfter:)` does,
   /// with 0 seconds too. It throws for a signal only once the program and what it started have ended or are killed,
   /// which may take as long as letting go of the program does: a caller whose thread may not be held so long makes this
-  /// call on another. Once the program has ended this also waits for a start under way on another thread, which
-  /// `howItEnded()` does not.
+  /// call on another.
   public consuming func wait(upTo seconds: Double) throws -> Waited {
     let pid = self.pid
     let end = Result { try endWithin(seconds) }
@@ -470,10 +473,8 @@ public struct Running: ~Copyable, Sendable {
   /// Lets go of it and ends nothing: of one that has ended, or that a refused wait has shown to be no child of this process.
   /// The number of that one may be given to another's, which the handler of a signal would ask to end.
   private consuming func giveUp() {
-    let pid = self.pid
-    discard self
-    forget(pid)
-    waitForThoseKilledBefore()
+    freeTheSlot(of: pid)
+    isGivenUp = true
   }
 
   /// How the program ended, and nil while it runs: `.stopped` is never its end. It ends nothing, so what the program
@@ -515,7 +516,6 @@ public struct Running: ~Copyable, Sendable {
     do throws(ProcessesNotRead) {
       now = try processesNow()
     } catch {
-      // by its number: its words are held by another thread's start for as long as that takes
       throw error.refusal("what the program \(pid) had started cannot be named")
     }
     return [pid] + ProcessRunner.processes(startedBy: pid, among: now).map(\.pid)
@@ -539,14 +539,11 @@ public struct Running: ~Copyable, Sendable {
   /// it nothing. Where the first such signal comes after this, the program is sent nothing for it, and its wait throws
   /// as ever. A program of the cleanup's is sent nothing for such a signal: this asks it, once, whether before such a
   /// signal or after, and its wait gives its end.
-  public borrowing func askToEnd() {
+  public mutating func askToEnd() {
     // read before the SIGTERM: what ends at it no longer links what it had started to the program. Where it cannot be
     // read the program is asked all the same, and nothing is kept: the words on this type say what that leaves
-    if let now = try? processesNow() {
-      let started = ProcessRunner.processes(startedBy: pid, among: now)
-      startedByTheLooks.withLock { known in
-        if known[pid] == nil { known[pid] = started }
-      }
+    if startedByTheLooks == nil, let now = try? processesNow() {
+      startedByTheLooks = ProcessRunner.processes(startedBy: pid, among: now)
     }
     signalOnce(SIGTERM, to: pid)
   }
@@ -561,8 +558,7 @@ public struct Running: ~Copyable, Sendable {
   /// the last look, just before the program ends by itself or is ended.
   ///
   /// Where each ignores SIGTERM and the program starts another at the end of its seconds, this takes some five times
-  /// those seconds, and at the most, where each is still there 10 seconds after it was killed, 40 seconds more; and
-  /// beside them as long as a start under way on another thread takes.
+  /// those seconds, and at the most, where each is still there 10 seconds after it was killed, 40 seconds more.
   ///
   /// Throws as `wait` does, and has ended all of that by then too. A signal that comes ends the looks: what the program
   /// started is left to it to ask, and is asked by this only once the program has ended, but what this had asked before
@@ -595,14 +591,12 @@ public struct Running: ~Copyable, Sendable {
           notRead = error
           break
         }
-        startedByTheLooks.withLock { known in
-          let before = known[pid] ?? []
-          known[pid] =
-            before
-            + ProcessRunner.processes(startedBy: pid, among: now).filter { row in
-              !before.contains { $0.pid == row.pid && $0.started == row.started }
-            }
-        }
+        let before = startedByTheLooks ?? []
+        startedByTheLooks =
+          before
+          + ProcessRunner.processes(startedBy: pid, among: now).filter { row in
+            !before.contains { $0.pid == row.pid && $0.started == row.started }
+          }
         let groups = otherGroups(startedBy: pid, among: now, where: isEndedFirst)
         // `isEndedFirst` may take long. A program that handles signals as this library does asks what it started by the
         // signal, and a SIGTERM beside that would be a second one, which cuts the cleanup of such a one short
@@ -617,7 +611,6 @@ public struct Running: ~Copyable, Sendable {
         throw error
       }
     }
-    // its words are given by its end, as they are held by another thread's start for as long as that takes
     let ended = try letGoThrowingForASignal(notRead: notRead)
     if let notRead = ended.notRead {
       throw notRead.refusal(
@@ -637,9 +630,6 @@ public struct Running: ~Copyable, Sendable {
   /// program's number, which may be another's: what the program left runs on. So it is after a signal too, and the `ended` of
   /// a `SignalReport` is not told of such a one.
   public consuming func killAlone() throws {
-    let pid = self.pid
-    let grace = self.grace
-    let isOfTheCleanup = self.isOfTheCleanup
     // it sends nothing, and may take long: it reads each process, and holds for a handler that another thread is in
     let others = otherGroupsItStarted()
     // asked here, directly before the kill, as nothing else tells whether the number is the program's still: another thread
@@ -650,14 +640,14 @@ public struct Running: ~Copyable, Sendable {
       giveUp()
       throw error
     }
-    discard self
     kill(pid, SIGKILL)
-    let words = endGroup(of: pid, within: grace, isOfTheCleanup: isOfTheCleanup)
+    endGroup()
     end(others.found, within: grace)
+    isGivenUp = true
     if let notRead = others.notRead {
       // it may have ended by itself before
       throw notRead.refusal(
-        "\(words ?? "the program \(pid)") has ended, but what it had started in groups of its own may still run"
+        "\(words) has ended, but what it had started in groups of its own may still run"
       )
     }
   }
@@ -681,7 +671,7 @@ public struct Running: ~Copyable, Sendable {
           notRead = error
         }
       }
-      let byTheLooks = startedByTheLooks.withLock { $0[pid] } ?? []
+      let byTheLooks = startedByTheLooks ?? []
       if before.isEmpty, byTheLooks.isEmpty { return (found, notRead) }
       // read anew, as the processes at the signal may hold what was started since that look, and the program may have started
       // others since
@@ -711,83 +701,65 @@ public struct Running: ~Copyable, Sendable {
     if end.hasEnded == 0 { return nil }
     return end.isBySignal == 1 ? .signaled(end.number) : .exited(end.number)
   }
-}
 
-/// So that the cleanup after a signal finds no process still writing in what it removes. The report is told of a
-/// program of the work's alone, as the first signal does not end one of the cleanup's. Gives the program's words, as
-/// `forget` does.
-///
-/// The program may not be over once this has waited long enough: it is no longer in the list that the handler reads then, and
-/// its number is left to `waitForThoseKilledBefore`.
-private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) -> String? {
-  var reaped = false
-  var limit = ContinuousClock.now + .seconds(seconds)
-  var killed = false
-  var stillRuns = false
-  var looks: LooksForGroupsEnded?
-  while true {
-    if !reaped {
-      var raw: Int32 = 0
-      let waited = unsafe waitpid(pid, &raw, WNOHANG)
-      reaped = waited == pid || (waited == -1 && errno == ECHILD)
-    }
-    // the program is a process of the group too until it is waited for
-    if reaped {
-      if kill(-pid, 0) == -1, errno == ESRCH { break }
-      // the first is made some time after the program's end, when most groups are gone
-      if looks == nil { looks = LooksForGroupsEnded() }
-      if looks?.groupsNotFoundEnded(among: [pid]).isEmpty == true { break }
-    }
-    if ContinuousClock.now > limit {
-      if killed {
-        stillRuns = true
-        break
+  /// So that the cleanup after a signal finds no process still writing in what it removes. The report is told of a program of the
+  /// work's alone, as the first signal does not end one of the cleanup's.
+  ///
+  /// The program may not be over once this has waited long enough: it is no longer in the list that the handler reads then, and
+  /// its end is left to `waitOnAThreadOfItsOwn(for:)`.
+  private borrowing func endGroup() {
+    var isWaitedFor = false
+    var limit = ContinuousClock.now + .seconds(grace)
+    var isKilled = false
+    var stillRuns = false
+    var looks: LooksForGroupsEnded?
+    while true {
+      if !isWaitedFor {
+        var raw: Int32 = 0
+        let waited = unsafe waitpid(pid, &raw, WNOHANG)
+        isWaitedFor = waited == pid || (waited == -1 && errno == ECHILD)
       }
-      kill(-pid, SIGKILL)
-      killed = true
-      // a cleanup would meet it still writing
-      limit = ContinuousClock.now + .seconds(secondsToBeOverOnceKilled)
+      // the program is a process of the group too until it is waited for
+      if isWaitedFor {
+        if kill(-pid, 0) == -1, errno == ESRCH { break }
+        // the first is made some time after the program's end, when most groups are gone
+        if looks == nil { looks = LooksForGroupsEnded() }
+        if looks?.groupsNotFoundEnded(among: [pid]).isEmpty == true { break }
+      }
+      if ContinuousClock.now > limit {
+        if isKilled {
+          stillRuns = true
+          break
+        }
+        kill(-pid, SIGKILL)
+        isKilled = true
+        // a cleanup would meet it still writing
+        limit = ContinuousClock.now + .seconds(secondsToBeOverOnceKilled)
+      }
+      usleep(2_000)
     }
-    usleep(2_000)
+    freeTheSlot(of: pid)
+    if !isWaitedFor { waitOnAThreadOfItsOwn(for: pid) }
+    if isInterrupted, !isOfTheCleanup {
+      tell(
+        of: EndedProgram(
+          words: words, pid: pid, isKilled: isKilled, stillRuns: stillRuns, seconds: grace))
+    }
   }
-  let words = forget(pid)
-  waitForThoseKilledBefore()
-  if !reaped { _ = killedAndNotWaitedFor.withLock { $0.insert(pid) } }
-  if let words, isInterrupted, !isOfTheCleanup {
-    tell(
-      of: EndedProgram(
-        words: words, pid: pid, isKilled: killed, stillRuns: stillRuns, seconds: seconds))
-  }
-  return words
 }
 
 /// How long what was killed is waited for: a busy machine takes a while to end it, and so does the system to take back the
 /// memory of one that holds much. Not the seconds that its caller gives a program to clean up in, which may be none.
 private let secondsToBeOverOnceKilled = 10
 
-/// The programs that were not over by then. Each stays a child of this process, a zombie once it is over, until it is waited
-/// for. Where this process waited for it by another way the next look finds no child of that number and takes it out, unless
-/// the number was given to another child before that. A start of this library's that is given it takes it out too, so that
-/// the new program is not waited for in the place of the old one. Three kinds of child may still be waited for in the place
-/// of the old one, each once it has ended, and its end is then lost to whoever waits for it:
-/// - A program that is over at once. Between the `posix_spawn` of its start and the line there that takes the number out,
-///   another thread's `waitForThoseKilledBefore()` may take its end. A lock held over the spawn would be worse: each start
-///   looks here before anything else, and one that is then refused for what it was given would hold for another thread's,
-///   which lasts as long as a pipe with a name has no other end.
-/// - A program that was given the number before `endGroup` puts that in, so that its start found nothing to take out:
-///   `endGroup` looks at the old one for the last time, and holds in `forget` for a start under way on another thread first.
-/// - A child that this process started by another way than this library, as only a start of the library's takes its number out.
-///
-/// It holds one number for each program that is still there after its SIGKILL, so no more than the processes that the system
-/// lets this user have.
-///
-/// A lock, as a program is let go of at the end of a scope, where no actor can be waited for. Not in `slotsTaken`, which a
-/// start holds until the system has made its program, however long that takes.
-private let killedAndNotWaitedFor = Mutex<Set<pid_t>>([])
-
-/// At each start and each end of a program, and holds neither: one that is still not over is left for the next.
-private func waitForThoseKilledBefore() {
-  killedAndNotWaitedFor.withLock { left in left = left.filter { waitpid($0, nil, WNOHANG) == 0 } }
+/// For a program that was not over by then: it stays a child of this process, a zombie once it is over, until it is waited for.
+/// The thread lasts for as long as the program does, and there is one for each such program, so no more than the processes that
+/// the system lets this user have. It ends with nothing done where this process waits for that child by another way first.
+private func waitOnAThreadOfItsOwn(for pid: pid_t) {
+  Thread {
+    // a signal that this thread handles cuts the wait short
+    while waitpid(pid, nil, 0) == -1, errno == EINTR {}
+  }.start()
 }
 
 /// Ends the groups a program started beside its own. Where its own is to be ended too, that is done first, but for those
@@ -805,18 +777,6 @@ private func end(_ groups: Set<pid_t>, within seconds: Int) {
       left = looks.groupsNotFoundEnded(among: left.filter { kill(-$0, 0) == 0 })
     }
     if left.isEmpty { return }
-  }
-}
-
-/// Its words as they were given to `slotsTaken`.
-@discardableResult
-private func forget(_ pid: pid_t) -> String? {
-  startedByTheLooks.withLock { $0[pid] = nil }
-  return slotsTaken.withLock { known in
-    for slot in 0..<programSlots where pidOfTheProgram(in: slot) == pid {
-      unsafe programs[slot].number.store(0, ordering: .sequentiallyConsistent)
-    }
-    return known.removeValue(forKey: pid)
   }
 }
 
@@ -842,68 +802,89 @@ private let programSlots = 256
 /// What a signal handler reads of a program started and not yet waited for.
 private struct ProgramSlot: ~Copyable {
   /// 0 where the slot is free, and below 0 for a program that was sent a signal to end.
-  let number = Atomic<pid_t>(0)
+  // one-owner: signal-handler: the handler of the four signals reads which program to signal, and marks the one that it has asked to end
+  private let number = Atomic<pid_t>(0)
   /// Not to be asked to end at the first signal. Written while the slot is free, before the number, and left as it is
   /// when the slot is given up: it says something only of the program whose number was read before it.
-  let isOfTheCleanup = Atomic<Bool>(false)
+  // one-owner: signal-handler: the handler of the first signal reads whether it is to leave the program alone
+  private let isOfTheCleanup = Atomic<Bool>(false)
+
+  var isFree: Bool { number.load(ordering: .sequentiallyConsistent) == 0 }
+
+  /// By a start alone, which holds `oneStartAtATime`, of a slot that is free.
+  func take(for pid: pid_t, isOfTheCleanup isMarked: Bool) {
+    // before the number: another thread's handler that finds the number reads what this says of it
+    isOfTheCleanup.store(isMarked, ordering: .sequentiallyConsistent)
+    number.store(pid, ordering: .sequentiallyConsistent)
+  }
+
+  func free(whereItHolds pid: pid_t) {
+    for held in [pid, -pid] {
+      _ = number.compareExchange(expected: held, desired: 0, ordering: .sequentiallyConsistent)
+    }
+  }
+
+  /// Sends it the signal where it holds the slot, unless it was sent one this way before: the handler, a start under way on
+  /// another thread as the signal came, `askToEnd()` and the end of one let go of may each ask it to end, and one that
+  /// handles signals as this library does would end at once at a second, its cleanup undone.
+  func signalOnce(_ signal: Int32, to pid: pid_t) {
+    let (isMarked, _) = number.compareExchange(
+      expected: pid, desired: -pid, ordering: .sequentiallyConsistent)
+    if isMarked { _ = Foundation.kill(-pid, signal) }
+  }
+
+  /// From a signal handler, at the first signal.
+  func signalOnceWhereItIsTheWorks(_ signal: Int32) {
+    // the number first: a slot may be given up and taken meanwhile, and the mark is then that of a later program, for
+    // which this number no longer stands there
+    let pid = number.load(ordering: .sequentiallyConsistent)
+    if pid > 0, !isOfTheCleanup.load(ordering: .sequentiallyConsistent) {
+      signalOnce(signal, to: pid)
+    }
+  }
+
+  /// From a signal handler.
+  func kill() {
+    let pid = abs(number.load(ordering: .sequentiallyConsistent))
+    if pid > 0 { _ = Foundation.kill(-pid, SIGKILL) }
+  }
 }
 
 /// A block made once, as a signal handler may not allocate. The handler asks each program of the work's to end, as a
-/// signal sent to this process alone would leave them running. Every thread that takes or frees a slot holds
-/// `slotsTaken`, which the handler never takes.
+/// signal sent to this process alone would leave them running. A slot is taken by a start that holds `oneStartAtATime`, and
+/// given up by the one that holds its program, which waits for nothing.
 private nonisolated(unsafe) let programs: UnsafeMutablePointer<ProgramSlot> = {
   let block = UnsafeMutablePointer<ProgramSlot>.allocate(capacity: programSlots)
   for slot in 0..<programSlots { unsafe (block + slot).initialize(to: ProgramSlot()) }
   return unsafe block
 }()
 
-/// 0 where none is.
-private func pidOfTheProgram(in slot: Int) -> pid_t {
-  abs(unsafe programs[slot].number.load(ordering: .sequentiallyConsistent))
-}
-
-/// The first words of each program that holds a slot, as it is named when a signal ends it.
-private let slotsTaken = Mutex<[pid_t: String]>([:])
-
-/// What each program that `askToEnd()` asked had started as it first did, and what each look of `endAfterWhatItStarted()`
-/// found that none before had: what starts one may have ended by the next look, which then does not find it. Not beside
-/// what `slotsTaken` holds: a start holds that until the system has made its program, which may take as long as a pipe
-/// with a name has no other end, and neither an ask nor the SIGTERM of one let go of waits for another thread's start.
-private let startedByTheLooks = Mutex<[pid_t: [ProcessRow]]>([:])
+/// Held by a start from its look for a free slot until its program is in it, which is as long as the system takes to make the
+/// program: a pipe with a name among its files holds that until its other end is opened. Two starts at once would find the same
+/// slot free, and one would take the raised score for this process's own and leave it with that. It guards no value: what is
+/// known of a program is held by its `Running`. It is a lock, as a start is made in a `defer` or a `deinit` and on threads that
+/// have no task, where no owner can be waited for.
+// one-owner: outside-the-process: this process's own score for the kernel's choice out of memory, one for the whole process, which a start raises, makes its program under and writes back
+private let oneStartAtATime = Mutex<Void>(())
 
 func makeProgramSlots() { _ = unsafe programs }
 
 /// From a signal handler: a word read of each slot, and a call to the system.
 func killPrograms() {
-  for slot in 0..<programSlots {
-    let pid = pidOfTheProgram(in: slot)
-    if pid > 0 { kill(-pid, SIGKILL) }
-  }
+  for slot in 0..<programSlots { unsafe programs[slot].kill() }
 }
 
 /// From a signal handler, as `killPrograms`: at the first signal, by what `signalThatAsksToEnd` gives for it.
 func signalTheWorksProgramsOnce(_ signal: Int32) {
-  for slot in 0..<programSlots {
-    // the number first: a slot may be given up and taken meanwhile, and the mark is then that of a later program, for
-    // which this number no longer stands there
-    let pid = unsafe programs[slot].number.load(ordering: .sequentiallyConsistent)
-    if pid > 0, unsafe !programs[slot].isOfTheCleanup.load(ordering: .sequentiallyConsistent) {
-      signalOnce(signal, to: pid, in: slot)
-    }
-  }
+  for slot in 0..<programSlots { unsafe programs[slot].signalOnceWhereItIsTheWorks(signal) }
 }
 
 private func signalOnce(_ signal: Int32, to pid: pid_t) {
-  for slot in 0..<programSlots { signalOnce(signal, to: pid, in: slot) }
+  for slot in 0..<programSlots { unsafe programs[slot].signalOnce(signal, to: pid) }
 }
 
-/// Sends it the signal where it holds the slot, unless it was sent one this way before: the handler, a start under way on
-/// another thread as the signal came, `askToEnd()` and the end of one let go of may each ask it to end, and one that
-/// handles signals as this library does would end at once at a second, its cleanup undone.
-private func signalOnce(_ signal: Int32, to pid: pid_t, in slot: Int) {
-  let (isMarked, _) = unsafe programs[slot].number.compareExchange(
-    expected: pid, desired: -pid, ordering: .sequentiallyConsistent)
-  if isMarked { kill(-pid, signal) }
+private func freeTheSlot(of pid: pid_t) {
+  for slot in 0..<programSlots { unsafe programs[slot].free(whereItHolds: pid) }
 }
 
 /// Starts a program by `start`. On Linux, out of memory, the kernel kills the process whose score is highest, and a

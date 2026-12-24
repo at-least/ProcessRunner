@@ -6,7 +6,7 @@ import Synchronization
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a
 /// file to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for
 /// `ignored-by-itself`, its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with
-/// for `during-a-start`, `during-a-start-of-the-cleanup`, `asked-to-end-during-another-start`,
+/// for `during-a-start`, `during-a-start-of-the-cleanup`, `asked-to-end-during-another-start`, `let-go-during-another-start`,
 /// `ended-after-what-it-started-during-another-start`, `starts-one-as-another-thread-takes-the-last-files`,
 /// `starts-one-whose-score-cannot-be-written-back` and
 /// `starts-a-script-of-no-interpreter-whose-first-pipe-has-no-other-end-left` (`.input` and `.output` follow it), for
@@ -29,9 +29,7 @@ import Synchronization
 /// path of the folder it prints into, to the second word with `.folder` after it. The third of
 /// `attempts-one-that-sends-the-signal` is the script in perl of its program, which is given the second. The third of
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
-/// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it. That of
-/// `holds-back-the-end-of-the-program-of-another-place` is start or end, which it gives on to
-/// `goes-on-past-a-killed-program-that-is-not-over`, the other place.
+/// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`,
 /// `starts-env-with-its-own-variables-after-a-change` (its variable CHANGE names that), `changes-a-variable-named-by-one-letter`,
@@ -594,8 +592,8 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     }
     let ptrace = unsafe unsafeBitCast(found, to: Ptrace.self)
     let other = try Running(
-      [CommandLine.arguments[0], "goes-on-past-a-killed-program-that-is-not-over", file]
-        + words.dropFirst(2), output: .ofThisProcess, errors: .ofThisProcess)
+      [CommandLine.arguments[0], "goes-on-past-a-killed-program-that-is-not-over", file],
+      output: .ofThisProcess, errors: .ofThisProcess)
     try untilItsFileHoldsText()
     guard let program = pid_t(try String(contentsOfFile: file, encoding: .utf8)) else {
       throw Refused("\(file) holds no number of a program")
@@ -679,9 +677,6 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
   func goOnPastAKilledProgramThatIsNotOver() throws {
     let program = try Running(
       ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 0)
-    let another = try Running(
-      ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess,
-      endingWithin: secondsThatOnlyAFaultTakes)
     let pid = program.pid
     try Data("\(pid)".utf8).write(to: URL(fileURLWithPath: file), options: .atomic)
     try waitForTheFile("\(file).may-end") {
@@ -691,19 +686,14 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     _ = consume program
     print("it was given 10 seconds to be over: \(ContinuousClock.now - began >= .seconds(10))")
     try Data().write(to: URL(fileURLWithPath: "\(file).let-go"))
+    // nothing of the library is called from here on
     try waitForTheFile("\(file).is-over") {
       FileManager.default.fileExists(atPath: "\(file).is-over")
     }
-    var next: Running?
-    switch words.dropFirst(2).first ?? "" {
-    case "start":
-      next = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
-    case "end": _ = consume another
-    case let other: throw Refused("the third word of \(place) is \(other): give start or end")
+    try waitForTheFile("the number of the program that is over") {
+      kill(pid, 0) == -1 && errno == ESRCH
     }
-    let waited = waitpid(pid, nil, WNOHANG)
-    print("it was waited for by then: \(waited == -1 && errno == ECHILD)")
-    _ = consume next
+    print("it was waited for with no further call")
   }
 #endif
 
@@ -1022,7 +1012,7 @@ func work() throws {
     try refuseIfInterrupted()
     _ = try program.wait()
   case "asked-to-end-before-the-signal", "asked-to-end-after-the-signal":
-    let program = try Running(
+    var program = try Running(
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: 1)
     try untilReady()
@@ -1073,13 +1063,19 @@ func work() throws {
     try program.endAfterWhatItStarted()
     otherEnded.wait()
   case "asked-to-end-during-another-start":
-    let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    var program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
     let (otherEnded, programEnded) = try holdAnotherStartUntilTheProgramHasEnded()
     program.askToEnd()
     while try program.howItEnded() == nil { usleep(10_000) }
     programEnded.signal()
     otherEnded.wait()
     print("the program ended with \(try program.wait())")
+  case "let-go-during-another-start":
+    let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    let (otherEnded, programEnded) = try holdAnotherStartUntilTheProgramHasEnded()
+    _ = consume program
+    programEnded.signal()
+    otherEnded.wait()
   case "asked-how-one-that-had-ended-did-after-the-signal":
     let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     while try program.howItEnded() == nil { usleep(10_000) }
@@ -1259,7 +1255,7 @@ func work() throws {
   case "ends-the-cleanups-program-that-ran-as-the-signal-came":
     let signal = try signalOfTheThirdWord()
     let call = try fourthWord()
-    let program = try Running(
+    var program = try Running(
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: secondsThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
     try untilReady()
@@ -1755,7 +1751,7 @@ func work() throws {
         throw error
       }
     case "asks-one-to-end-with-no-file-left-to-open":
-      let program = try Running(
+      var program = try Running(
         ["sh", "-c", "sleep 300 & wait"], output: .ofThisProcess, errors: .ofThisProcess,
         endingWithin: secondsThatOnlyAFaultTakes)
       // so that its number alone says that the processes could not be read

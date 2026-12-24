@@ -186,6 +186,14 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
 }
 
 /// The other start is held as in `anAskToEndDoesNotWaitForAnotherThreadsStart`.
+@Test func lettingGoOfAProgramDoesNotWaitForAnotherThreadsStart() throws {
+  let (end, lines, _) = try signalled(in: "let-go-during-another-start")
+  #expect(end == .exited(0))
+  #expect(
+    lines == ["it ended during the other start", "the work went on", "cleaned up"], "\(lines)")
+}
+
+/// The other start is held as in `anAskToEndDoesNotWaitForAnotherThreadsStart`.
 @Test func anEndAfterWhatAProgramStartedAsksItWithNoWaitForAnotherThreadsStart() throws {
   let (end, lines, _) = try signalled(in: "ended-after-what-it-started-during-another-start")
   #expect(end == .exited(0))

@@ -182,6 +182,7 @@ func processesNow() throws(ProcessesNotRead) -> [ProcessRow] {
 private nonisolated(unsafe) let rowsAtTheSignal: UnsafeMutablePointer<ProcessRow> =
   .allocate(capacity: rowsOfATable)
 /// Below 0 where they could not be read: the system's number of its error, negated.
+// one-owner: signal-handler: the handler of the first signal writes it once it has read the processes, which other threads read after
 private let countAtTheSignal = Atomic<Int>(0)
 
 /// Then what the programs had started is known no more where they ended at once as they were asked to.
