@@ -36,8 +36,8 @@ public func run(
   ).wait(stoppingAfter: bound)
   guard end == .exited(0) else {
     throw Refused(
-      "\(Running.firstWords(of: words)) ended with \(end)"
-        + whereItsWordsAre(after: end, output: output, errors: errors),
+      "\(Running.firstWords(of: words)) ended with "
+        + end.followed(by: whereItsWordsAre(output: output, errors: errors), or: nil),
       end: end)
   }
 }
@@ -50,12 +50,8 @@ private func refuseNoTime(_ bound: Duration, for words: [String]) throws(Refused
       + "program may run for, or start it by Running and end it now by end()")
 }
 
-/// Nothing where its errors went to this process's own, as they stand above the refusal then, and nothing of a program
-/// stopped, whose end says its mend.
-private func whereItsWordsAre(
-  after end: End, output: OutputDestination, errors: OutputDestination
-) -> String {
-  if case .stoppedByThisProcess = end { return "" }
+/// Nothing where its errors went to this process's own, as they stand above the refusal then.
+private func whereItsWordsAre(output: OutputDestination, errors: OutputDestination) -> String {
   let files = filesAsTheProgramHasThem(
     StepOfAStart.all(input: "/dev/null", output: output, errors: errors, folder: nil))
   guard let errors = files.first(where: { $0.file.use == .errors })?.path else { return "" }
@@ -287,8 +283,9 @@ public func answer(
       try printed.refuseWhatIsPastItsBound(after: said)
       throw Refused(
         (said.map { "\($0)\n" } ?? "") + "\(Running.firstWords(of: words)) ended with "
-          + (said == nil
-            ? end.followed(by: "; it printed no text", or: "It printed no text") : "\(end)"),
+          + end.followed(
+            by: said == nil ? "; it printed no text" : "",
+            or: said == nil ? "It printed no text" : nil),
         end: end)
     }
     try printed.refuseWhatIsPastItsBound()
@@ -459,12 +456,14 @@ struct NotReadBack: Error {
     _ path: String, _ notRead: FileNotRead, printedBy words: [String],
     whichEndedWith itsEnd: End, end: End?
   ) {
-    description =
-      "\(Running.firstWords(of: words)) ended with "
-      + itsEnd.followed(by: ", but what it printed", or: "What it printed")
-      + " cannot be read from \(path): \(unsafe String(cString: strerror(notRead.error))): what mends it is not known "
+    let causeAndMend =
+      "cannot be read from \(path): \(unsafe String(cString: strerror(notRead.error))): what mends it is not known "
       + "here. Look at the disk that holds the temporary folder, as with df -h "
       + "\(quotedForAShell(FileManager.default.temporaryDirectory.path)), and at what the system's log says of it"
+    description =
+      "\(Running.firstWords(of: words)) ended with "
+      + itsEnd.followed(
+        by: ", but what it printed \(causeAndMend)", or: "What it printed \(causeAndMend)")
     self.end = end
   }
 }
@@ -495,25 +494,25 @@ private func inScratch<Made>(
   do {
     try removeScratch(folder)
   } catch {
-    var saidFirst = ""
+    let isLeft =
+      "\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): \(readingAndRemoving(folder))"
+    var said = isLeft
     var refused: Refused?
     var end: End?
     switch made {
     case .failure(let first):
-      saidFirst = "\(first); and "
+      said = "\(first); and \(isLeft)"
       refused = first as? Refused
       end = refused?.end
     case .success(let (_, endToSay)):
       if let endToSay {
-        saidFirst =
-          "\(Running.firstWords(of: words)) ended with \(endToSay.followed(by: "; and ", or: ""))"
+        said =
+          "\(Running.firstWords(of: words)) ended with \(endToSay.followed(by: "; and \(isLeft)", or: isLeft))"
         end = onlyAStop(endToSay)
       }
     }
     throw Refused(
-      "\(saidFirst)\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): "
-        + readingAndRemoving(folder),
-      end: end, mayStillRun: refused?.mayStillRun, notOnThePath: refused?.notOnThePath)
+      said, end: end, mayStillRun: refused?.mayStillRun, notOnThePath: refused?.notOnThePath)
   }
   return try made.get().made
 }

@@ -228,7 +228,11 @@ public struct Running: ~Copyable, Sendable {
     guard let left = ended.mayStillRun else { return own }
     let kill = ended.isKilled ? "\(Stop.saidOfTheKill(of: "It")). " : ""
     throw Refused(
-      "\(words) had ended with \(own) before this call sent it anything, and what it had left was to be ended too. \(kill)\(left)",
+      "\(words) had ended with "
+        + own.followed(
+          by:
+            " before this call sent it anything, and what it had left was to be ended too. \(kill)\(left)",
+          or: nil),
       end: own,
       mayStillRun: left)
   }

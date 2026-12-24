@@ -245,6 +245,20 @@ func withoutTheKillOfOneThatHadItsTimeToEnd(
   return text.replacing(time.output.0, with: "").replacing(kill, with: "")
 }
 
+/// What a refusal says last of a program that a SIGKILL ended which the library did not send.
+let saidOfASIGKILL: String = {
+  let whoSentIt = ". This library did not send that SIGKILL, and who did is not known here"
+  #if os(Linux)
+    return whoSentIt
+      + ". Where memory runs out the kernel sends one, and to what this library starts before most others: grep oom_kill "
+      + "/proc/vmstat shows how many processes it has killed so since the system started. 0 says that it was not so, and a "
+      + "number that grows as the program is run again and ends so again that it most likely was. The kernel's log names each "
+      + "process that it killed so, which most systems show to root alone"
+  #else
+    return whoSentIt
+  #endif
+}()
+
 let limitOfOpenFiles =
   ". Close files that this process holds open, or raise its limit of open files (ulimit -n)"
 

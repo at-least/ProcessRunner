@@ -14,6 +14,7 @@ private let looks = [
   "df -[hi] \(path)",
   "file \(path)",
   "fuser -v \(path)",
+  "grep oom_kill /proc/vmstat",
   "head -n 1 \(path)",
   "ls -(?:l|ld|lO) \(path)(?: \(path))*",
   "lsattr \(path)",

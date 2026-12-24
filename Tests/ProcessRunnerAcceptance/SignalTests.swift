@@ -28,7 +28,9 @@ private func signalled(
 private func sayTheKillAfter(signal: Int32, _ lines: [String]) -> Bool {
   lines.last == "cleaned up"
     && lines.dropLast().last?.hasSuffix(saidOfTheKill(of: "")) == true
-    && lines.contains { $0.hasPrefix("refused: ended by signal \(signal). ") }
+    && lines.contains {
+      $0.hasPrefix("refused: this process was asked to end by \(End.signaled(signal)). ")
+    }
 }
 
 /// The program is sent the signal and waited for, then the process cleans up and ends by itself.
@@ -42,13 +44,16 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: Place) t
   // the program's words are a script of many lines
   #expect(lines.contains { $0.hasPrefix("ended sh -c ") }, "\(lines)")
   #expect(lines.contains { $0.hasSuffix("killed false, may still run: nothing") }, "\(lines)")
-  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+  #expect(
+    lines.suffix(2) == [
+      "refused: this process was asked to end by signal 2 (SIGINT)", "cleaned up",
+    ], "\(lines)")
 }
 
 @Test func aProcessThatGivesNoReportHandlesASignalTheSameAndTheLibraryPrintsNothing() throws {
   let (lines, file) = try signalled(in: .withNoReport(file: itsFile))
   #expect(file == "forwarded\n")
-  #expect(lines == ["refused: ended by signal 2", "cleaned up"])
+  #expect(lines == ["refused: this process was asked to end by signal 2 (SIGINT)", "cleaned up"])
 }
 
 /// The place gives one before it starts anything, as every place does, and then another.
@@ -85,7 +90,9 @@ func aReportIsToldTheSignalThatCameWhoSentItAndTheNumberOfTheProgramThatEnded(si
   let text = try withoutTheKillOfOneThatHadItsTimeToEnd(
     try textInOneLog(of: try testProgram(in: .inTheWaitOfRun), endingWith: .exited(128 + SIGINT)),
     of: sendingSIGINTToItsParent)
-  #expect(text.hasSuffix("\nrefused: ended by signal 2\ncleaned up"), "\(text)")
+  #expect(
+    text.hasSuffix("\nrefused: this process was asked to end by signal 2 (SIGINT)\ncleaned up"),
+    "\(text)")
 }
 
 /// Before the wait throws, one of no time too. It would run for `secondsThatAProgramRuns`, and its start gives it 1 to end. That is not how
@@ -121,7 +128,9 @@ func aProgramThatIgnoresTheSignalAndCleansUpAtSIGTERMHasDoneSo(signal: SignalToE
   #expect(file == "cleaned\n")
   #expect(lines.contains { $0.hasSuffix("killed false, may still run: nothing") }, "\(lines)")
   #expect(
-    lines.suffix(2) == ["refused: ended by signal \(signal.number)", "cleaned up"], "\(lines)")
+    lines.suffix(2) == [
+      "refused: this process was asked to end by \(End.signaled(signal.number))", "cleaned up",
+    ], "\(lines)")
 }
 
 /// A program of an interactive bash is sent SIGHUP twice as its terminal is closed, and one after a SIGINT where that is
@@ -139,7 +148,9 @@ func aSIGHUPAfterTheFirstSignalLeavesTheProgramAndThisProcessToCleanUp(first: Si
   #expect(ofTheReport == ["came first", "programs signaled first"], "\(lines)")
   #expect(lines.contains { $0.hasSuffix("killed false, may still run: nothing") }, "\(lines)")
   #expect(
-    lines.suffix(2) == ["refused: ended by signal \(first.number)", "cleaned up"], "\(lines)")
+    lines.suffix(2) == [
+      "refused: this process was asked to end by \(End.signaled(first.number))", "cleaned up",
+    ], "\(lines)")
 }
 
 /// The program goes on at each signal, so it is killed: what it was sent before that is in the file.
@@ -198,7 +209,8 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Pla
     in: .askedToEndDuringAnotherStart(file: itsFile), endingWith: .exited(0))
   #expect(
     lines == [
-      "it ended during the other start", "the program ended with signal 15", "the work went on",
+      "it ended during the other start", "the program ended with signal 15 (SIGTERM)",
+      "the work went on",
       "cleaned up",
     ], "\(lines)")
 }
@@ -224,7 +236,10 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Pla
   let (lines, _) = try signalled(in: .askedHowItEndedAfterTheSignal(file: itsFile))
   try #require(lines.count == 8, "\(lines)")
   #expect(
-    lines[2...3] == ["asked how it ended: ended by signal 2", "it runs after that: true"],
+    lines[2...3] == [
+      "asked how it ended: this process was asked to end by signal 2 (SIGINT)",
+      "it runs after that: true",
+    ],
     "\(lines)")
   #expect(lines[4].hasSuffix("killed true, may still run: nothing"), "\(lines)")
   #expect(
@@ -234,7 +249,10 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Pla
 /// The end of the program is the signal's then, as for a wait.
 @Test func afterASignalTheLookAtAProgramThatHadEndedByItselfThrowsToo() throws {
   let (lines, _) = try signalled(in: .askedHowOneThatHadEndedDidAfterTheSignal)
-  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+  #expect(
+    lines.suffix(2) == [
+      "refused: this process was asked to end by signal 2 (SIGINT)", "cleaned up",
+    ], "\(lines)")
 }
 
 /// The first starts nothing, and the second is of the cleanup's: neither has anything to stop for.
@@ -254,7 +272,10 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Pla
   // the thread of the signal says that the programs were asked only after the look may go on
   let others = lines.filter { $0 != "programs signaled first" }
   #expect(others.prefix(3) == ["came first", "came is over", "it threw"], "\(lines)")
-  #expect(others.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+  #expect(
+    others.suffix(2) == [
+      "refused: this process was asked to end by signal 2 (SIGINT)", "cleaned up",
+    ], "\(lines)")
 }
 
 @Test func theLookAtAProgramOfTheCleanupGivesItsEndAfterASignal() throws {
@@ -279,7 +300,10 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Pla
 ])
 func aSignalThatComesWhileAProgramIsBeingEndedEndsTheWaitToo(place: Place) throws {
   let (lines, _) = try signalled(in: place)
-  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+  #expect(
+    lines.suffix(2) == [
+      "refused: this process was asked to end by signal 2 (SIGINT)", "cleaned up",
+    ], "\(lines)")
 }
 
 /// As above, where what the program had started is over, if there was any, and it is asked itself: the signal comes after the last look at
@@ -288,7 +312,9 @@ func aSignalThatComesWhileAProgramIsBeingEndedEndsTheWaitToo(place: Place) throw
   let text = try textWithTheFirstTimeToEnd(
     in: { .asOneIsAskedAfterWhatItStarted(file: itsFile, secondsToEnd: $0) },
     byWhichTheProgram: "had ended as it was asked", endingWith: .exited(128 + SIGINT))
-  #expect(text.hasSuffix("\nrefused: ended by signal 2\ncleaned up"), "\(text)")
+  #expect(
+    text.hasSuffix("\nrefused: this process was asked to end by signal 2 (SIGINT)\ncleaned up"),
+    "\(text)")
 }
 
 /// The program uses this library, and asks what it started by the signal. A SIGTERM of this process's beside that would be the
@@ -299,7 +325,10 @@ func anEndAfterWhatAProgramStartedLeavesThatToTheProgramOnceASignalHasCome(when:
   let (lines, file) = try signalled(
     in: .endsOneAfterWhatItStartedAsASignalComes(file: itsFile, when: when))
   #expect(file == "INT\n")
-  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+  #expect(
+    lines.suffix(2) == [
+      "refused: this process was asked to end by signal 2 (SIGINT)", "cleaned up",
+    ], "\(lines)")
 }
 
 /// So that a cleanup meets nothing still writing in what it removes.
@@ -337,7 +366,8 @@ func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(p
   #expect(
     lines.dropFirst(2) == [
       "ended sleep \(secondsThatAProgramRuns) with an end not known, killed false, may still run: \(isSentNothingMore(leftBy: pid))",
-      "refused: ended by signal 2. \(isSentNothingMore(leftBy: pid))", "cleaned up",
+      "refused: this process was asked to end by signal 2 (SIGINT). \(isSentNothingMore(leftBy: pid))",
+      "cleaned up",
     ], "\(lines)")
 }
 
@@ -360,7 +390,8 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
     // nothing else tells that it runs on
     let pid = try #require(
       Int32(text.firstMatch(of: /its number is ([0-9]+)\n/)?.output.1 ?? ""), "\(text)")
-    let refused = "ended by signal 2. \(isSentNothingMore(leftBy: pid))"
+    let refused =
+      "this process was asked to end by signal 2 (SIGINT). \(isSentNothingMore(leftBy: pid))"
     // the program's words are a script of its own
     #expect(
       text.replacing(/\nended sh -c (?s:.+?) with an end/, with: "\nended PROGRAM with an end")
@@ -421,7 +452,9 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
         endingWith: .exited(128 + SIGINT))
       #expect(
         text.contains(" with exit status 0, killed false, may still run: nothing\n"), "\(text)")
-      #expect(text.hasSuffix("\nrefused: ended by signal 2\ncleaned up"), "\(text)")
+      #expect(
+        text.hasSuffix("\nrefused: this process was asked to end by signal 2 (SIGINT)\ncleaned up"),
+        "\(text)")
     }
   }
 
@@ -448,7 +481,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
     #expect(
       lines.suffix(3) == [
         causeGiven,
-        "refused: ended by signal 2. \(whatItStartedIsNotKnown(of: try programNotKnown(in: lines)))",
+        "refused: this process was asked to end by signal 2 (SIGINT). \(whatItStartedIsNotKnown(of: try programNotKnown(in: lines)))",
         "cleaned up",
       ], "\(lines)")
   }
@@ -467,7 +500,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
     #expect(
       lines.suffix(3) == [
         "why the processes were not read: \"no file was left to open as the signal came\"",
-        "refused: sleep \(secondsThatAProgramRuns) had ended with signal 2 before this call sent it anything, and what it had left was to be ended too. "
+        "refused: sleep \(secondsThatAProgramRuns) had ended with signal 2 (SIGINT) before this call sent it anything, and what it had left was to be ended too. "
           + whatItStartedIsNotKnown(of: pid, when: " as the signal came"), "cleaned up",
       ], "\(lines)")
   }
@@ -487,7 +520,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
       switch call {
       case .killThenEndWhatItStarted:
         [
-          "refused: sleep \(secondsThatAProgramRuns) had ended with signal 2 before this call sent it anything, and what it had left was to be ended too. "
+          "refused: sleep \(secondsThatAProgramRuns) had ended with signal 2 (SIGINT) before this call sent it anything, and what it had left was to be ended too. "
             + notKnown
         ]
       case .processes:
@@ -509,7 +542,8 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
     let (lines, _) = try signalled(in: .noFileLeftToOpen)
     #expect(
       lines.contains {
-        $0.hasPrefix("refused: ended by signal 2. What the program ")
+        $0.hasPrefix(
+          "refused: this process was asked to end by signal 2 (SIGINT). What the program ")
           && $0.contains("may still run")
       }, "\(lines)")
     #expect(lines.contains("\(causeGiven.dropLast()) as the signal came\""), "\(lines)")
@@ -527,8 +561,8 @@ func aProgramOfTheWorksIsAskedToEndAtASignalThatComesDuringItsStart(
   #expect(
     lines.dropFirst(2) == [
       "the start's program was ended by signal \(sent)",
-      "ended sleep \(secondsThatAProgramRuns) with signal \(sent), killed false, may still run: nothing",
-      "refused: ended by signal \(signal.number)",
+      "ended sleep \(secondsThatAProgramRuns) with \(End.signaled(sent)), killed false, may still run: nothing",
+      "refused: this process was asked to end by \(End.signaled(signal.number))",
       "cleaned up",
     ], "\(lines)")
 }
@@ -565,11 +599,11 @@ func atASignalAProgramOfTheWorksIsAskedToEndAndOneOfTheCleanupRunsToItsEnd(
   #expect(
     lines == [
       "came first", "programs signaled first",
-      "ended sleep \(secondsThatAProgramRuns) with signal \(signal.number), killed false, may still run: nothing",
-      "the work's wait threw: ended by signal \(signal.number)",
+      "ended sleep \(secondsThatAProgramRuns) with \(End.signaled(signal.number)), killed false, may still run: nothing",
+      "the work's wait threw: this process was asked to end by \(End.signaled(signal.number))",
     ] + looks + [
       "the cleanup's program ended with exit status 4",
-      "refused: ended by signal \(signal.number): true was not started, as no work is begun after a signal",
+      "refused: this process was asked to end by \(End.signaled(signal.number)): true was not started, as no work is begun after a signal",
       "cleaned up",
     ], "\(lines)")
 }
@@ -640,7 +674,10 @@ func aStartOfTheWorksThrowsAfterASignalAndStartsNothing(place: Place) throws {
   #expect(file == nil)
   #expect(lines.count == 4, "\(lines)")
   #expect(lines.prefix(2) == ["came first", "programs signaled first"], "\(lines)")
-  #expect(lines.contains { $0.hasPrefix("refused: ended by signal 15: ") }, "\(lines)")
+  #expect(
+    lines.contains {
+      $0.hasPrefix("refused: this process was asked to end by signal 15 (SIGTERM): ")
+    }, "\(lines)")
   #expect(lines.last == "cleaned up", "\(lines)")
 }
 
@@ -651,7 +688,7 @@ func aStartOfTheWorksThrowsAfterASignalAndStartsNothing(place: Place) throws {
     in: .manyWordsRefusedAfterASignal, endingWith: .exited(128 + SIGTERM))
   #expect(
     lines.dropFirst(2) == [
-      "refused: ended by signal 15: echo 1 2 3 4 5 6 7 8 9 10 11 and 2 more words was not started, as no "
+      "refused: this process was asked to end by signal 15 (SIGTERM): echo 1 2 3 4 5 6 7 8 9 10 11 and 2 more words was not started, as no "
         + "work is begun after a signal",
       "cleaned up",
     ], "\(lines)")
@@ -678,7 +715,10 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: Place) throws {
   let others = lines.filter { $0 != "programs signaled first" }
   #expect(others.count == 3, "\(lines)")
   #expect(others.first == "came first", "\(lines)")
-  #expect(others.contains { $0.hasPrefix("refused: ended by signal 2: ") }, "\(lines)")
+  #expect(
+    others.contains {
+      $0.hasPrefix("refused: this process was asked to end by signal 2 (SIGINT): ")
+    }, "\(lines)")
   #expect(others.last == "cleaned up", "\(lines)")
 }
 
@@ -690,7 +730,10 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: Place) throws {
       Place.refusedAsTheSignalComesWithNoFileLeftToOpen(file: itsFile),
       " was not started, as no work is begun after a signal"
     ),
-    (.asksAsTheSignalComesWithNoFileLeftToOpen, "refused: ended by signal 2"),
+    (
+      .asksAsTheSignalComesWithNoFileLeftToOpen,
+      "refused: this process was asked to end by signal 2 (SIGINT)"
+    ),
   ])
   func aRefusalAsASignalIsBeingHandledSaysThatWhatTheProgramsStartedMayRunOn(
     place: Place, before: String
@@ -699,7 +742,7 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: Place) throws {
     #expect(file == nil)
     #expect(
       lines.contains {
-        $0.hasPrefix("refused: ended by signal 2")
+        $0.hasPrefix("refused: this process was asked to end by signal 2 (SIGINT)")
           && $0.contains(
             "\(before). What the programs had started in groups of their own may still run, which is not known, as the system's "
               + "processes could not be read as the signal came (no file was left to open): look for it with ps -eo pid,ppid,pgid,args, by "
@@ -727,7 +770,7 @@ func aCallAfterASignalWithNoFileLeftIsRefusedForTheSignalAndNotForTheFiles(call:
   #expect(
     lines == [
       "came first", "programs signaled first", "the end of its refusal: none", noCauseGiven,
-      "refused: ended by signal 2: echo printed was not started, as no work is begun after a signal",
+      "refused: this process was asked to end by signal 2 (SIGINT): echo printed was not started, as no work is begun after a signal",
       "cleaned up",
     ], "\(lines)")
 }
@@ -735,7 +778,7 @@ func aCallAfterASignalWithNoFileLeftIsRefusedForTheSignalAndNotForTheFiles(call:
 /// Its end is not taken for one the work goes on after.
 @Test func aProgramThatEndsAsASignalComesEndsItsWaitAsAnyTheSignalEnded() throws {
   let (lines, _) = try signalled(in: .endsAsTheSignalComes)
-  #expect(lines.contains("refused: ended by signal 2"), "\(lines)")
+  #expect(lines.contains("refused: this process was asked to end by signal 2 (SIGINT)"), "\(lines)")
 }
 
 /// The signal is another thread's, which goes on to ask the programs to end only once the cleanup's program is ready: that
@@ -755,7 +798,7 @@ func aCallAfterASignalWithNoFileLeftIsRefusedForTheSignalAndNotForTheFiles(call:
 @Test(arguments: [
   (
     Place.startsInTheEndedOfItsReport(file: itsFile),
-    "ended was refused: ended by signal 2: sh -c echo ran > ",
+    "ended was refused: this process was asked to end by signal 2 (SIGINT): sh -c echo ran > ",
     String?.none
   ),
   (.startsInTheEndedOfItsReportAsCleanup(file: itsFile), "ended started its program", "ran\n"),
@@ -768,10 +811,13 @@ func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
   try #require(lines.count == 6, "\(lines)")
   #expect(
     lines[2]
-      == "ended sleep \(secondsThatAProgramRuns) with signal 2, killed false, may still run: nothing"
+      == "ended sleep \(secondsThatAProgramRuns) with signal 2 (SIGINT), killed false, may still run: nothing"
   )
   #expect(lines[3].hasPrefix(said), "\(lines)")
-  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+  #expect(
+    lines.suffix(2) == [
+      "refused: this process was asked to end by signal 2 (SIGINT)", "cleaned up",
+    ], "\(lines)")
 }
 
 /// As any does before a signal: the process it leaves, a server the cleanup started, is neither waited for nor ended.
@@ -855,13 +901,19 @@ func aSecondSignalLeavesTheFolderOfWhatWasPrintedAndWhatTheProgramStartedInAnoth
 @Test func aSignalBetweenProgramsIsRefusedByTheWorkThatAsks() throws {
   let (lines, _) = try signalled(in: .betweenPrograms, endingWith: .exited(128 + SIGTERM))
   #expect(
-    lines == ["came first", "programs signaled first", "refused: ended by signal 15", "cleaned up"])
+    lines == [
+      "came first", "programs signaled first",
+      "refused: this process was asked to end by signal 15 (SIGTERM)", "cleaned up",
+    ])
 }
 
 @Test func aReaderGoneAfterASignalDoesNotCutTheCleanupShort() throws {
   let (lines, _) = try signalled(in: .readerGone, endingWith: .exited(128 + SIGTERM))
   #expect(
-    lines == ["came first", "programs signaled first", "refused: ended by signal 15", "cleaned up"])
+    lines == [
+      "came first", "programs signaled first",
+      "refused: this process was asked to end by signal 15 (SIGTERM)", "cleaned up",
+    ])
 }
 
 @Test func aReaderGoneAfterASignalEndsNoProgramOfTheCleanup() throws {
@@ -925,7 +977,7 @@ func aSignalTheProcessIgnoredItselfStartsAtItsDefaultInAProgram(
   signal: SignalWhoseDefaultLeavesNoCore, number: Int32
 ) throws {
   let text = try textInOneLog(of: try testProgram(in: .ignoredByItself(signal: signal)))
-  #expect(text == "the program ended with signal \(number)\nthe work went on\ncleaned up")
+  #expect(text == "the program ended with \(End.signaled(number))\nthe work went on\ncleaned up")
 }
 
 /// A process that ignores SIGPIPE reads the error of its write instead: one that comes ends neither its program nor its
@@ -948,7 +1000,10 @@ func aSignalOtherThanSIGPIPEIsTakenThoughTheProcessIgnoredItItself(signal: Signa
   let text = try textInOneLog(
     of: try testProgram(in: .raisesASignalItIgnoredItself(signal: signal)),
     endingWith: .exited(128 + signal.number))
-  #expect(text.hasSuffix("refused: ended by signal \(signal.number)\ncleaned up"), "\(text)")
+  #expect(
+    text.hasSuffix(
+      "refused: this process was asked to end by \(End.signaled(signal.number))\ncleaned up"),
+    "\(text)")
 }
 
 /// What a refusal says of a signal that has a handler.

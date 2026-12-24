@@ -599,7 +599,7 @@ func aSignalIsToldAlsoWhereTheFolderOfAnAttemptCannotBeRemoved() throws {
     let deepIn = text.firstMatch(of: /Permission denied( \(.+?\))?:/)?.output.1 ?? ""
     #expect(
       text.hasSuffix(
-        "\nrefused: ended by signal 2; and \(cannotBeRemoved(left, "Permission denied\(deepIn)"))\ncleaned up"
+        "\nrefused: this process was asked to end by signal 2 (SIGINT); and \(cannotBeRemoved(left, "Permission denied\(deepIn)"))\ncleaned up"
       ), "\(text)")
   }
 }
@@ -959,7 +959,8 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
     )
     #expect(
       refused("echo out; kill -KILL $$", .file(output), .file(output))
-        == "sh -c echo out; kill -KILL $$ ended with signal 9; its output and its errors went to \(output)"
+        == "sh -c echo out; kill -KILL $$ ended with signal 9 (SIGKILL); its output and its errors went to \(output)"
+        + saidOfASIGKILL
     )
     #expect(
       refused("exit 3", .file(output), nowhere)
@@ -1006,4 +1007,39 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
       == "sh -c echo; exit 3 ended with exit status 3; it printed no text")
   #expect(
     refusal { _ = try answer(["false"]) } == "false ended with exit status 1; it printed no text")
+}
+
+/// As the shell of this system names each: many a number is another signal's on macOS than on Linux.
+@Test func anEndByASignalNamesIt() throws {
+  let named = try answer([
+    "bash", "-c",
+    #"for number in $(seq 1 31); do echo "signal $number (SIG$(kill -l "$number"))"; done"#,
+  ])
+  #expect(
+    named.split(separator: "\n").map(String.init) == (Int32(1)...31).map { "\(End.signaled($0))" })
+  // a real-time one of Linux's has no name
+  #expect("\(End.signaled(40))" == "signal 40")
+}
+
+/// Whatever else the refusal is of, as none but it says how the program ended. The end alone does not say it: a `SignalReport` is given
+/// one of a program that this library itself has killed too.
+@Test func eachRefusalOfAProgramThatASIGKILLEndedSaysThatTheLibraryDidNotSendIt() throws {
+  let (silent, noText) = ("kill -KILL $$", #"printf '\377'; kill -KILL $$"#)
+  #expect(
+    refusal { _ = try answer(["sh", "-c", silent]) }
+      == "sh -c \(silent) ended with signal 9 (SIGKILL); it printed no text\(saidOfASIGKILL)")
+  #expect(
+    refusal { _ = try answer(["sh", "-c", "echo said >&2; \(silent)"]) }
+      == "said\nsh -c echo said >&2; \(silent) ended with signal 9 (SIGKILL)\(saidOfASIGKILL)")
+  let ofAnotherCause = try #require(refusal { _ = try attempt(["sh", "-c", noText]) })
+  #expect(
+    ofAnotherCause.hasPrefix(
+      "sh -c \(noText) ended with signal 9 (SIGKILL), but its output is no UTF-8: "),
+    "\(ofAnotherCause)")
+  #expect(ofAnotherCause.hasSuffix(saidOfASIGKILL), "\(ofAnotherCause)")
+  // no other signal comes of memory that runs out
+  #expect(
+    refusal { try run(["sh", "-c", "kill -TERM $$"], output: nowhere, errors: .ofThisProcess) }
+      == "sh -c kill -TERM $$ ended with signal 15 (SIGTERM)")
+  #expect("\(try attempt(["sh", "-c", silent]).end)" == "signal 9 (SIGKILL)")
 }

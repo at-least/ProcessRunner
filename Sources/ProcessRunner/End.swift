@@ -1,3 +1,5 @@
+import Foundation
+
 /// How a program ended. A signal's number is never read as an exit status.
 ///
 /// Its description says all that is to be said of it: whoever writes `"\(end)"` and nothing else has told what may still run too.
@@ -11,16 +13,38 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
   public var description: String {
     switch self {
     case .exited(let status): "exit status \(status)"
-    case .signaled(let signal): "signal \(signal)"
+    case .signaled(let signal): signalInWords(signal)
     case .stoppedByThisProcess(let stop): "\(stop)"
     }
   }
 
-  /// What a refusal says behind the end of a program. The words of a stop are several sentences.
-  func followed(by more: String, or itsOwnSentence: String) -> String {
-    if case .stoppedByThisProcess = self { "\(self). \(itsOwnSentence)" } else { "\(self)\(more)" }
+  /// As each refusal says it, with what that says behind it. The words of a stop are several sentences: behind those stands
+  /// `itsOwnSentence`, where there is one. Of a SIGKILL it says last where that may come from, which `description` leaves out: a
+  /// `SignalReport` is given such an end of a program that this library itself has killed too.
+  func followed(by more: String, or itsOwnSentence: String?) -> String {
+    switch self {
+    case .stoppedByThisProcess: "\(self)\(itsOwnSentence.map { ". \($0)" } ?? "")"
+    case .signaled(SIGKILL): "\(self)\(more). \(whereASIGKILLMayComeFrom)"
+    case .signaled, .exited: "\(self)\(more)"
+    }
   }
 }
+
+private let whoSentTheSIGKILL =
+  "This library did not send that SIGKILL, and who did is not known here"
+
+#if os(Linux)
+  // the count is the whole system's, a container's too, and every user may read it, where most systems show the kernel's log to
+  // root alone. It names no process, so one look that finds more than 0 tells nothing of this program
+  private let whereASIGKILLMayComeFrom =
+    whoSentTheSIGKILL
+    + ". Where memory runs out the kernel sends one, and to what this library starts before most others: "
+    + "grep oom_kill /proc/vmstat shows how many processes it has killed so since the system started. 0 says that it was not "
+    + "so, and a number that grows as the program is run again and ends so again that it most likely was. The kernel's log "
+    + "names each process that it killed so, which most systems show to root alone"
+#else
+  private let whereASIGKILLMayComeFrom = whoSentTheSIGKILL
+#endif
 
 extension End {
   // These are here for the compiler's words alone. A pattern on a case that is itself unavailable compiles, so none of them is a

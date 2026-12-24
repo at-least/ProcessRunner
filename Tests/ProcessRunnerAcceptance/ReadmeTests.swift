@@ -32,7 +32,9 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     let own = "\(folder)/own"
     let text = try textInOneLog(
       of: try testProgram(in: .readmesCleanup(folder: own)), endingWith: .exited(128 + SIGTERM))
-    #expect(text.contains("refused: ended by signal 15: touch "), "\(text)")
+    #expect(
+      text.contains("refused: this process was asked to end by signal 15 (SIGTERM): touch "),
+      "\(text)")
     #expect(!FileManager.default.fileExists(atPath: own), "\(text)")
   }
 }

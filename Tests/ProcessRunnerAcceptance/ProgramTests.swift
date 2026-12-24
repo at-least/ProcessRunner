@@ -2659,7 +2659,8 @@ private let runningInAGroupOfItsOwn =
       // a refusal after a signal is of nothing that is to be mended
       let said =
         when == .afterASignal
-        ? "refused: ended by signal 2. " + whatItStartedIsNotKnown(of: "\(numbers[0])")
+        ? "refused: this process was asked to end by signal 2 (SIGINT). "
+          + whatItStartedIsNotKnown(of: "\(numbers[0])")
         : "it ended with \(stoppedByItsCaller). \(whatItStartedIsNotKnown(of: "\(numbers[0])"))\(limitOfOpenFiles)\nthe work went on"
       #expect(text.hasSuffix("\n\(causeGiven)\n\(said)\ncleaned up"), "\(text)")
     }
@@ -2676,7 +2677,8 @@ private let runningInAGroupOfItsOwn =
   ) throws {
     let text = try textInOneLog(
       of: try testProgram(in: .endsOneThatHadEndedWithNoFileLeftToOpen(call: call, how: how)))
-    let itsEnd = how == .onceItWasAskedWithFilesLeftToOpenThen ? "signal 15" : "exit status 0"
+    let itsEnd =
+      how == .onceItWasAskedWithFilesLeftToOpenThen ? "signal 15 (SIGTERM)" : "exit status 0"
     #expect(text == "it ended with \(itsEnd)\nthe work went on\ncleaned up")
   }
 
@@ -2693,7 +2695,7 @@ private let runningInAGroupOfItsOwn =
       text.firstMatch(of: /What the program ([0-9]+) had/)?.output.1, "\(text)")
     #expect(
       text
-        == "its end is given: signal 15\n\(causeGiven)\nrefused: sleep \(secondsThatAProgramRuns) had ended with signal 15 before this call sent it anything, and what it "
+        == "its end is given: signal 15 (SIGTERM)\n\(causeGiven)\nrefused: sleep \(secondsThatAProgramRuns) had ended with signal 15 (SIGTERM) before this call sent it anything, and what it "
         + "had left was to be ended too. \(whatItStartedIsNotKnown(of: pid))\(limitOfOpenFiles)\ncleaned up"
     )
   }
@@ -2711,7 +2713,7 @@ private let runningInAGroupOfItsOwn =
       text
         == "its number is \(pid)\nasked what it runs as: what the program \(pid) had started cannot be named"
         + notLookedFor
-        + "\nit ended with signal 15\nthe work went on\ncleaned up")
+        + "\nit ended with signal 15 (SIGTERM)\nthe work went on\ncleaned up")
   }
 
   /// The program is ended as ever, and what it started in a group of its own runs on, which each says by its end.
@@ -2890,7 +2892,7 @@ private let runningInAGroupOfItsOwn =
           "its end is given: exit status 4\nrefused: PROGRAM had ended with exit status 4 before this call sent it anything, and what it had "
             + "left was to be ended too. \(saidOfTheKill(of: "It")). \(mayStillRun)"
         case .afterASignal:
-          "its end is given: nil\nrefused: ended by signal 2. PROGRAM, \(saidOfTheKill(of: "").dropFirst(2)). \(mayStillRun)"
+          "its end is given: nil\nrefused: this process was asked to end by signal 2 (SIGINT). PROGRAM, \(saidOfTheKill(of: "").dropFirst(2)). \(mayStillRun)"
         case .anotherGroup, .anotherGroupOfAnotherUser:
           "it ended with \(past)\(isAskedAlone)\(saidOfItsBound). \(mayStillRun)\nthe work went on"
         }
@@ -3073,7 +3075,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
         end =
           call == .waitAfterASignal
           ? "came first\nprograms signaled first\nended \(program) with an end not known, killed true, may still run: \(isThere)\n"
-            + "the program \(pid) is refused: ended by signal 2. \(saidOfTheKill(of: program)). \(isThere)\n"
+            + "the program \(pid) is refused: this process was asked to end by signal 2 (SIGINT). \(saidOfTheKill(of: program)). \(isThere)\n"
           : "the program \(pid) ended with its stop by its caller: \(isKilled). \(isThere); and what"
             + "\(whatItStartedIsNotKnown(of: pid).dropFirst("What".count))\(limitOfOpenFiles)\n"
       }

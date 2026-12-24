@@ -77,7 +77,8 @@ public func refuseIfInterrupted() throws(Refused) {
 /// With `words` for a start alone: those of the program it did not start, for a cleanup that prints the refusal to say
 /// what it left undone. With `mayStillRun` of a program that was ended for the signal, and its first words where it was `killed`:
 /// with no `mayStillRun` it is of the programs of the work's that ran as the signal came, where the handler could not read what
-/// they had started. Its words leave out what mends that the processes could not be read, which the value has.
+/// they had started. Its first words are of this process, as those of a program's refusal are of the program, which a signal may have
+/// ended too. Its words leave out what mends that the processes could not be read, which the value has.
 func refusalOfTheSignal(
   toStart words: [String]? = nil, killed: String? = nil, mayStillRun ofOne: MayStillRun? = nil
 ) -> Refused {
@@ -93,7 +94,7 @@ func refusalOfTheSignal(
     }
   let kill = killed.map { ". \(Stop.saidOfTheKill(of: $0))" } ?? ""
   return Refused(
-    "ended by signal \(signal)\(notStarted)\(kill)\(mayStillRun.map { ". \($0.withoutTheMend)" } ?? "")",
+    "this process was asked to end by \(signalInWords(signal))\(notStarted)\(kill)\(mayStillRun.map { ". \($0.withoutTheMend)" } ?? "")",
     mayStillRun: mayStillRun)
 }
 
@@ -246,11 +247,6 @@ let signalsNotIgnoredWhenThisProcessBegan: sigset_t = {
   return set
 }()
 
-/// The names by which a refusal says them.
-private let namesOfSignalsThatEnd = [
-  SIGINT: "SIGINT", SIGTERM: "SIGTERM", SIGHUP: "SIGHUP", SIGPIPE: "SIGPIPE",
-]
-
 /// Whether the system calls a function of this process at the signal, which it does not where that is at its default or ignored.
 private func hasAHandler(_ signal: Int32) -> Bool {
   var now = sigaction()
@@ -274,7 +270,7 @@ private func takeTheSignals() throws(Refused) {
     unsafe sigismember(&notIgnored, signal) == 1
       && !(signal == SIGPIPE && signalIsIgnoredNow(SIGPIPE) == 1)
   }
-  let handled = toTake.filter(hasAHandler).compactMap { namesOfSignalsThatEnd[$0] }
+  let handled = toTake.filter(hasAHandler).compactMap { namesOfSignals[$0] }
   if !handled.isEmpty {
     throw Refused(
       "this process has a handler for \(handled.joined(separator: " and for ")) already, its own or one that a library in it has set, "

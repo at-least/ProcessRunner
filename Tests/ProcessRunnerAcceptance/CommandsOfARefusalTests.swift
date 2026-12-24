@@ -18,6 +18,7 @@ enum TextWithCommands: String, CaseIterable {
   #if os(Linux)
     // macOS runs no script by another one, and says of it what it does of a file that names no program
     case ofScriptsThatNameEachOther
+    case ofAProgramThatASIGKILLEnded
     case ofAProgramThatIsHeldOpenForWriting
     case ofAnOutputThatIsAProgramThatRuns
   #else
@@ -103,6 +104,9 @@ enum TextWithCommands: String, CaseIterable {
         let text = try #require(
           refusal { try run(["\(folder)/one"], output: nowhere, errors: nowhere) })
         try look(text, [["-rwx", "\(folder)/one"], ["\(folder)/one", "script"], ["execve(2)"]])
+      case .ofAProgramThatASIGKILLEnded:
+        // not by the words of an sh -c, which the refusal names, and which would be taken for a command of it
+        try look(try refusalOfAScript(holding: "#!/bin/sh\nkill -KILL $$\n"), [["oom_kill "]])
       case .ofAProgramThatIsHeldOpenForWriting:
         try makeFileThatRuns(tool, holding: "#!/bin/sh\n")
         let held = unsafe open(tool, O_WRONLY | O_CLOEXEC)
