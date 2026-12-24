@@ -173,8 +173,8 @@ public struct Running: ~Copyable, Sendable {
     }
     handleSignals()
     let steps = StepOfAStart.all(input: input, output: output, errors: errors, folder: folder)
+    try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: environment.given)
     let variables = environment.variables
-    try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: variables)
     var actions = unsafe emptyFileActions()
     var results = unsafe [prepare(&actions, toDo: steps)]
     defer { unsafe posix_spawn_file_actions_destroy(&actions) }
@@ -242,7 +242,7 @@ public struct Running: ~Copyable, Sendable {
       // one named with a "/" is looked for on no PATH
       guard
         let path = first.bytesHold("/")
-          ? "" : variables.first(where: { $0.key.bytesAre("PATH") })?.value
+          ? "" : variables.value(of: "PATH")
       else {
         throw Refused(
           "the variables it starts with hold no PATH to look for \(first) on: add one, as \"PATH\": "
@@ -256,7 +256,8 @@ public struct Running: ~Copyable, Sendable {
         notOnThePath: (error as? Refused)?.notOnThePath)
     }
     let argv = unsafe words.map { unsafe strdup($0) } + [nil]
-    let envp = unsafe variables.map { unsafe strdup("\($0)=\($1)") } + [nil]
+    let envp =
+      unsafe variables.map { unsafe strdup($0.entry.map { CChar(bitPattern: $0) } + [0]) } + [nil]
     defer {
       for unsafe pointer in unsafe argv + envp {
         unsafe free(pointer)
@@ -892,7 +893,8 @@ private func found(_ program: String, on path: String, startingIn folder: String
 /// closed folder, starts nothing: give `Running` the name there.
 public func programOnPath(_ program: String, path: String? = nil) throws -> String {
   // one named with a "/" is looked for on no PATH
-  guard let path = program.bytesHold("/") ? "" : path ?? environmentOfThisProcess["PATH"] else {
+  guard let path = program.bytesHold("/") ? "" : path ?? variablesOfThisProcess().value(of: "PATH")
+  else {
     throw Refused(
       "this process has no PATH to look for \(program) on: give one, as in path: \"/usr/local/bin:/usr/bin:/bin\""
     )

@@ -335,16 +335,15 @@ func aVariableWhoseNameHoldsAnEqualsSignIsRefusedWithAMendThatLosesNoPartOfItsVa
       + "of it: \(giveItAName)")
 }
 
-/// Whoever starts a process may give it an entry with nothing before its "=", and one with no "=" at all: nobody who starts
-/// a program from there has written it. A program has the first as this process does, also where it is handed on by `.only`.
-@Test func aProcessThatWasGivenAVariableOfNoNameStartsItsProgramsWithIt() throws {
+/// What a place of the test program prints, in a process that was started with these entries as its variables: no start of
+/// the library's gives one that is no UTF-8, that stands there twice or that has no "=". Whoever starts a process may.
+private func printed(by place: String, startedWith entries: [[UInt8]]) throws -> [UInt8] {
   try inFolder { folder in
     let program = try besideTheTests("signalled-program")
     let output = "\(folder)/output"
-    let words = unsafe [strdup(program), strdup("starts-env-with-its-own-variables"), nil]
-    let variables = unsafe [
-      strdup("=odd=1"), strdup("no equals sign"), strdup("PATH=/usr/bin:/bin"), nil,
-    ]
+    let words = unsafe [strdup(program), strdup(place), nil]
+    let variables =
+      unsafe entries.map { unsafe strdup($0.map { CChar(bitPattern: $0) } + [0]) } + [nil]
     defer { for unsafe text in unsafe words + variables { unsafe free(text) } }
     #if canImport(Darwin)
       var actions: posix_spawn_file_actions_t?
@@ -357,12 +356,60 @@ func aVariableWhoseNameHoldsAnEqualsSignIsRefusedWithAMendThatLosesNoPartOfItsVa
     var pid = pid_t()
     try #require(unsafe posix_spawn(&pid, program, &actions, nil, words, variables) == 0)
     try #require(waitpid(pid, nil, 0) == pid)
-    let text = try String(contentsOfFile: output, encoding: .utf8)
-    #expect(
-      text
-        == "with its own: =odd=1\nwith A over them: =odd=1 A=1\nwith those alone: =odd=1\nthe work went on\ncleaned up\n"
-    )
+    return Array(try Data(contentsOf: URL(fileURLWithPath: output)))
   }
+}
+
+/// Whoever starts a process may give it an entry with nothing before its "=", and nobody who starts a program from there
+/// has written it. A program has it as this process does, also where it is handed on by `.only`.
+@Test func aProcessThatWasGivenAVariableOfNoNameStartsItsProgramsWithIt() throws {
+  let printed = try printed(
+    by: "starts-env-with-its-own-variables",
+    startedWith: ["=odd=1", "no equals sign", "PATH=/usr/bin:/bin"].map { Array($0.utf8) })
+  #expect(
+    String(decoding: printed, as: UTF8.self)
+      == "with its own: =odd=1\nwith A over them: =odd=1 A=1\nwith those alone: =odd=1\nthe work went on\ncleaned up\n"
+  )
+}
+
+/// The first is a name and a value in Latin-1, whose byte E9 is an "é" there and no UTF-8.
+private let entriesThatNoStringHolds: [[UInt8]] = [
+  Array("LATIN".utf8) + [0xe9] + Array("=caf".utf8) + [0xe9], Array("TWICE=first".utf8),
+  Array("TWICE=second".utf8), Array("no equals sign".utf8), Array("=of no name".utf8),
+]
+
+/// `env` prints each entry as it was given it. The library changes those alone that the start names, by the whole name, and
+/// sorts them: one of no name first, and one with no "=" by its own bytes. A program is looked for on the first PATH, as the
+/// place does for the one that cleans up.
+@Test(arguments: [
+  (change: "none", given: [String](), leftOut: [Int]()),
+  (change: "adds-TWICE", given: ["TWICE=given"], leftOut: [1, 2]),
+  (change: "leaves-TWICE-out", given: [], leftOut: [1, 2]),
+  (change: "leaves-LATIN-out", given: [], leftOut: []),
+])
+func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
+  change: String, given: [String], leftOut: [Int]
+) throws {
+  let printed = try printed(
+    by: "starts-env-with-its-own-variables-after-a-change",
+    startedWith: entriesThatNoStringHolds + [
+      Array("PATH=/usr/bin:/bin".utf8), Array("PATH=/no-such-folder-of-the-tests".utf8),
+      Array("CHANGE=\(change)".utf8),
+    ])
+  let kept = entriesThatNoStringHolds.indices.filter { !leftOut.contains($0) }
+    .map { entriesThatNoStringHolds[$0] }
+  let byTheirNames =
+    kept.filter { $0.first == UInt8(ascii: "=") }
+    + kept.filter { $0.starts(with: "LATIN".utf8) }
+    + (kept.filter { $0.starts(with: "TWICE".utf8) } + given.map { Array($0.utf8) })
+    + kept.filter { $0.starts(with: "no".utf8) }
+  // the C library or the system may have added others of its own to them
+  let ofTheTest = printed.split(separator: UInt8(ascii: "\n")).map(Array.init).filter { line in
+    ["=", "LATIN", "TWICE", "no "].contains { line.starts(with: $0.utf8) }
+  }
+  let text = String(decoding: printed, as: UTF8.self)
+  #expect(ofTheTest == byTheirNames, "\(text)")
+  #expect(text.hasSuffix("the work went on\ncleaned up\n"), "\(text)")
 }
 
 // MARK: sorted

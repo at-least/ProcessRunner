@@ -3,6 +3,14 @@ import Testing
 
 @testable import ProcessRunner
 
+#if canImport(Darwin)
+  /// No public header declares them, and where they are not found the variables of this process are read with no lock.
+  @Test(arguments: ["environ_lock_np", "environ_unlock_np"])
+  func macOSHasTheLockThatSetenvHolds(name: String) {
+    #expect(unsafe dlsym(dlopen(nil, RTLD_NOW), name) != nil)
+  }
+#endif
+
 /// None is made a path from the root, as the folder that it is read in may have none.
 @Test func aProgramsCandidatesFollowThePATHAndEachIsAsTheSystemReadsItInTheFolderItStartsIn() {
   #expect(candidates("tool/x", on: "/two") == ["tool/x"])

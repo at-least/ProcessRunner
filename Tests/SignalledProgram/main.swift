@@ -29,7 +29,8 @@ import SignalsAtTheStart
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
-/// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`, `changes-a-variable-named-by-one-letter`,
+/// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`,
+/// `starts-env-with-its-own-variables-after-a-change` (its variable CHANGE names that), `changes-a-variable-named-by-one-letter`,
 /// `answers-with-a-letter-of-many-marks`, `reads-a-path-of-a-letter-of-many-marks`, `starts-one-in-the-folder-it-runs-in-by-its-path` and
 /// `ends-one-where-proc-holds-no-process` take none too; with an empty folder as its second word, the last has that as the
 /// root, where no /proc is.
@@ -1305,6 +1306,18 @@ func work() throws {
     print("with its own: \(try shown(.ofThisProcess()))")
     print("with A over them: \(try shown(.ofThisProcess(adding: ["A": "1"])))")
     print("with those alone: \(try shown(.only(ProcessInfo.processInfo.environment)))")
+  case "starts-env-with-its-own-variables-after-a-change":
+    let environment: ProgramEnvironment
+    switch ProcessInfo.processInfo.environment["CHANGE"] ?? "" {
+    case "none": environment = .ofThisProcess()
+    case "adds-TWICE": environment = .ofThisProcess(adding: ["TWICE": "given"])
+    case "leaves-TWICE-out": environment = .ofThisProcess(leavingOut: ["TWICE"])
+    // the beginning of a name alone
+    case "leaves-LATIN-out": environment = .ofThisProcess(leavingOut: ["LATIN"])
+    case let other: throw Refused("the variable CHANGE is \(other): name a case of this switch")
+    }
+    try run(
+      ["/usr/bin/env"], environment: environment, output: .ofThisProcess, errors: .ofThisProcess)
   case "changes-a-variable-named-by-one-letter":
     func shown(_ environment: ProgramEnvironment) throws -> String {
       try answer(["/usr/bin/env"], environment: environment).split(separator: "\n")

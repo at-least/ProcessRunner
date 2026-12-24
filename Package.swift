@@ -16,7 +16,8 @@ let package = Package(
   products: [.library(name: "ProcessRunner", targets: ["ProcessRunner"])],
   targets: [
     .target(
-      name: "ProcessRunner", dependencies: ["ProcessTable", "SignalsAtTheStart"],
+      name: "ProcessRunner",
+      dependencies: ["ProcessTable", "SignalsAtTheStart", "VariablesOfThisProcess"],
       swiftSettings: strict + [.treatWarning("ExplicitSendable", as: .error)]
     ),
     // the signals ignored when the process began, read before main, whether one is ignored now, whether the ends of
@@ -25,6 +26,9 @@ let package = Package(
     // the processes that run, read in the signal handler too, where Swift's runtime may allocate or take a lock, and how
     // a child ended, which Swift names otherwise on macOS than on Linux
     .target(name: "ProcessTable"),
+    // the variables of this process as the system holds them: Foundation changes those that are no UTF-8, gives one of each
+    // name and leaves out those with no "="
+    .target(name: "VariablesOfThisProcess"),
     // README.md's first example, which a test compares with it
     .executableTarget(
       name: "example", dependencies: ["ProcessRunner"], path: "Tests/Example",

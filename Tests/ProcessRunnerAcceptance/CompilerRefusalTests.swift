@@ -14,7 +14,7 @@ private func compilersErrors(
 ) throws -> (errors: [[String]], text: String) {
   try inFolder { folder in
     var words = ["swiftc", "-typecheck", "-module-name", "ProcessRunner", "-swift-version", "6"]
-    for target in ["ProcessTable", "SignalsAtTheStart"] {
+    for target in ["ProcessTable", "SignalsAtTheStart", "VariablesOfThisProcess"] {
       let map = "\(folder)/\(target)"
       try FileManager.default.createDirectory(atPath: map, withIntermediateDirectories: false)
       let header = sources.appending(path: "\(target)/include/\(target).h").path

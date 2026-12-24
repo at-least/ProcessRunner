@@ -39,9 +39,9 @@ func refuseToEmptyTheInput(
 }
 
 /// The system ends each word, path and variable at a NUL, and would take what stands before it for the whole. It ends the
-/// name of a variable at its first "=" too, and knows none of no name.
+/// name of a variable at its first "=" too, and knows none of no name. `variables` are those that the caller wrote.
 func refuseWhatTheSystemReadsAsAnother(
-  words: [String], steps: [StepOfAStart], variables: [(key: String, value: String)]
+  words: [String], steps: [StepOfAStart], variables: [(name: String, value: String)]
 ) throws(Refused) {
   for (index, word) in words.enumerated() {
     if let read = word.bytesBeforeANUL {
@@ -68,8 +68,14 @@ func refuseWhatTheSystemReadsAsAnother(
     }
   }
   for (name, value) in variables {
-    // who started this process may have given it one of no name, and no start is refused for what its caller did not write
-    if name.isEmpty || name.bytesHold("="), environmentOfThisProcess[name] != value {
+    // who started this process may have given it one of no name, which `.only` hands on as Foundation gives it, and no start is
+    // refused for what its caller did not write
+    let isOfThisProcess =
+      name.isEmpty
+      && variablesOfThisProcess().contains { own in
+        own.name?.isEmpty == true && own.value?.bytesAre(value) == true
+      }
+    if name.isEmpty || name.bytesHold("="), !isOfThisProcess {
       throw refusalOfAName(name, givenWith: value, before: words)
     }
     if let read = name.bytesBeforeANUL {
