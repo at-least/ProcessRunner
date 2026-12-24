@@ -19,6 +19,11 @@ func textInOneLog(
       "it ended with \(end), and is to end with \(wanted). It printed: \(text)",
       sourceLocation: sourceLocation)
   }
+  // for each test of a place, as many look for some lines alone
+  if text.contains("\(Place.missesASignalItNeeds)") {
+    Issue.record(
+      "\(words.last ?? ""): \(Place.missesASignalItNeeds)", sourceLocation: sourceLocation)
+  }
   return text
 }
 

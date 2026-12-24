@@ -36,6 +36,18 @@ let isHandledSlowly =
   default: false
   }
 
+/// For the handler, which says of a signal that came that the place does not name it: one that the program sends is raised by nothing
+/// here. Made here, as the handler may not allocate, nor make a static value of another module.
+let missesASignalItNeeds = Place.missesASignalItNeeds
+/// Each of `signalsItNeeds` as the bit of its number, made here for the same.
+let signalsItNeedsAsBits = place.signalsItNeeds.reduce(Int32(0)) { $0 | (1 << $1.number) }
+
+/// In the signal handler, by the system alone, by each report that a place gives. Of the one place that gives none,
+/// `withNoReport`, nothing says it.
+func sayWhereThePlaceMisses(_ signal: Int32) {
+  if signalsItNeedsAsBits & (1 << signal) == 0 { write(missesASignalItNeeds) }
+}
+
 /// Whether the handler says that `came` is over.
 let isItsEndToldInTheHandler =
   if case .askedHowItEndedAsTheSignalComes = place { true } else { false }
@@ -104,8 +116,9 @@ let isReportGiven = if case .withNoReport = place { false } else { true }
 if isReportGiven {
   unsafe setSignalReport(
     SignalReport(
-      came: { _, isFirst, _ in
+      came: { signal, isFirst, _ in
         write(isFirst ? "came first\n" : "came again\n")
+        sayWhereThePlaceMisses(signal)
         if isHandledSlowly { usleep(500_000) }
         if let path = unsafe pathOfReady { unsafe holdUntilTheProgramIsReady(whichWrites: path) }
         #if os(Linux)
@@ -148,6 +161,7 @@ func giveASecondReport() {
         #endif
         senderOfTheSignal.store(sender ?? -1, ordering: .sequentiallyConsistent)
         write("came to the second\n")
+        sayWhereThePlaceMisses(signal)
       },
       programsSignaled: { signal, _ in
         signalOfTheProgramsSignaled.store(signal, ordering: .sequentiallyConsistent)
@@ -309,29 +323,28 @@ func untilItHoldsText(_ file: String) throws {
   }
 }
 
-/// For each place that needs SIGINT, raised here or sent by the program it starts: where it is not taken, the place would
-/// wait for it, as `.group` until the test stops it, or end with nothing said of a signal that never came.
-func refuseWhereSIGINTIsNotTaken() throws { try refuseWhereIsNotTaken(SIGINT, named: "SIGINT") }
-
-func refuseWhereIsNotTaken(_ signal: Int32, named name: String) throws {
-  guard signalWasIgnoredWhenTheProcessBegan(signal) == 0 else {
+/// Asked once, for every place, before it starts anything: where a signal that it needs is not taken, the place would wait for it, as
+/// `.group` until the test stops it, or end with nothing said of a signal that never came. One that is ignored would be left so
+/// whatever the library does, too, and is ignored in each program.
+func refuseWhereASignalThatThePlaceNeedsIsNotTaken() throws {
+  for signal in place.signalsItNeeds where signalWasIgnoredWhenTheProcessBegan(signal.number) != 0 {
     throw Refused(
-      "\(name) was ignored as this process began, so the library does not take it. nohup leaves SIGHUP (\(SIGHUP)) so, and "
-        + "a shell without job control SIGINT (\(SIGINT)) for what it starts by &: start the tests in the foreground, and "
+      "SIG\(signal.rawValue) was ignored as this process began, so the library does not take it. nohup leaves SIGHUP (\(SIGHUP)) so, "
+        + "and a shell without job control SIGINT (\(SIGINT)) for what it starts by &: start the tests in the foreground, and "
         + "not by nohup. systemd leaves SIGPIPE (\(SIGPIPE)) so for a service: write IgnoreSIGPIPE=no in its unit. "
         + "Otherwise what started this process ignored it: look there."
     )
   }
 }
 
-/// On the thread that calls it, which goes on once the signal is handled.
-func raiseSIGINT() throws {
-  try refuseWhereSIGINTIsNotTaken()
-  raise(SIGINT)
-}
-
-func refuseWhereIsNotTaken(_ signal: SignalToEnd) throws {
-  try refuseWhereIsNotTaken(signal.number, named: "SIG\(signal.rawValue)")
+/// On the thread that calls it, which goes on once the signal is handled. Every signal that a place raises is raised by this, which
+/// ends the process at one that the place does not say it needs: nothing else would tell that `signalsItNeeds` lacks it.
+func raiseSignal(_ signal: SignalToEnd) {
+  guard place.signalsItNeeds.contains(signal) else {
+    fatalError(
+      "\(place) raises SIG\(signal.rawValue): add it to that place in Place.signalsItNeeds")
+  }
+  raise(signal.number)
 }
 
 /// Raises the signal once `isTime` says so, on a thread of its own, which alone takes it: the main thread, that starts
@@ -340,8 +353,7 @@ func interruptOnAThreadOfItsOwn(
   by signal: SignalToEnd = .int,
   when isTime: @escaping @Sendable () -> Bool = { true },
   then after: @escaping @Sendable () -> Void = {}
-) throws {
-  try refuseWhereIsNotTaken(signal)
+) {
   let number = signal.number
   var raised = sigset_t()
   unsafe sigemptyset(&raised)
@@ -353,7 +365,7 @@ func interruptOnAThreadOfItsOwn(
     unsafe sigaddset(&raised, number)
     unsafe pthread_sigmask(SIG_UNBLOCK, &raised, nil)
     while !isTime() { usleep(1_000) }
-    raise(number)
+    raiseSignal(signal)
     after()
   }.start()
 }
@@ -411,11 +423,10 @@ func holdAnotherStartUntilTheProgramHasEnded(beside file: String) throws -> (
 func signalDuringTheStartOfAProgramOfFiles(beside file: String, by signal: SignalToEnd) throws -> (
   input: String, output: String
 ) {
-  try refuseWhereIsNotTaken(signal)
   let (input, output) = try pipesOfAStart(beside: file)
   try handleSignals()
   let isHandled = DispatchSemaphore(value: 0)
-  try interruptOnAThreadOfItsOwn(
+  interruptOnAThreadOfItsOwn(
     by: signal,
     when: { unsafe open(input, O_WRONLY | O_NONBLOCK) != -1 },
     then: { isHandled.signal() })
@@ -623,7 +634,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
   try handleSignals()
   try withNoFileLeftToOpen {
     let handlerReturned = DispatchSemaphore(value: 0)
-    try interruptOnAThreadOfItsOwn(then: { handlerReturned.signal() })
+    interruptOnAThreadOfItsOwn(then: { handlerReturned.signal() })
     defer { handlerReturned.wait() }
     while interruptingSignal == nil { usleep(1_000) }
     try work()
@@ -738,7 +749,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
       letItEnd = try holdAtItsEnd(process)
     }
     defer { letItEnd() }
-    if which == .afterASignal { try raiseSIGINT() }
+    if which == .afterASignal { raiseSignal(.int) }
     if which == .ofOneThatHadEnded { try holdUntilItHasEnded(program.pid) }
     do {
       let end =
@@ -875,7 +886,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
       defer { letFilesBeOpened() }
       print("the program \(pid) ended with \(try program.end())")
     case .waitAfterASignal:
-      try raiseSIGINT()
+      raiseSignal(.int)
       do {
         print("it ended with \(try program.wait(stoppingAfter: timeThatOnlyAFaultTakes))")
       } catch { print("the program \(pid) is refused: \(error)") }
@@ -1007,29 +1018,25 @@ func nameAPathReadInThisFolder(of use: PathReadInItsFolder) throws {
 func work() throws {
   switch place {
   case .inAWait(let file), .withNoReport(let file):
-    try refuseWhereSIGINTIsNotTaken()
     _ = try Running(
       ["sh", "-c", trapping, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes
     ).wait(stoppingAfter: programTimeBound)
   case .inTheWaitOfRun:
-    try refuseWhereSIGINTIsNotTaken()
     try run(
       ["sh", "-c", "kill -INT $PPID; exec sleep \(secondsThatAProgramRuns)"],
       output: .ofThisProcess,
       errors: .ofThisProcess)
   case .attemptsOneThatSendsTheSignal(let file, let script):
-    try refuseWhereSIGINTIsNotTaken()
     print("it gave \(try attempt(["perl", "-e", script, file]))")
   case .looksForAProgramAndWaitsWithNoBoundAfterTheSignal:
     let program = try Running(
       ["sh", "-c", "exit 4"], output: .ofThisProcess, errors: .ofThisProcess,
       atASignal: .runsAsCleanup)
-    try raiseSIGINT()
+    raiseSignal(.int)
     print("it is \(try programOnPath("sh", environment: .only(["PATH": "/bin"])))")
     say(try program.waitWithNoBound())
   case .givesASecondReport(let signal):
-    try refuseWhereIsNotTaken(signal)
     giveASecondReport()
     // the shell sends it by itself, and starts no other process for that
     let program = try Running(
@@ -1054,42 +1061,38 @@ func work() throws {
       ["sh", "-c", trapping, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes)
     try untilReady(beside: file)
-    try raiseSIGINT()
+    raiseSignal(.int)
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .beforeAWaitWithNoBound(let file):
     let program = try Running(
       ["sh", "-c", trapping, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes)
     try untilReady(beside: file)
-    try raiseSIGINT()
+    raiseSignal(.int)
     _ = try program.waitWithNoBound()
   case .beforeAWaitForOneThatIgnoresTheSignal(let file, let signal):
-    try refuseWhereIsNotTaken(signal)
     let program = try Running(
       ["sh", "-c", ignoringTheSignalAndCleaningUpAtSIGTERM, "sh", file, signal.rawValue],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
     try untilReady(beside: file)
-    raise(signal.number)
+    raiseSignal(signal)
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .beforeAWaitForOneThatWritesItsSignals(let file, let signal):
-    try refuseWhereIsNotTaken(signal)
     let program = try Running(
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: .seconds(1))
     try untilReady(beside: file)
-    raise(signal.number)
+    raiseSignal(signal)
     // a second one sent while the first still waits would be taken as one with it, where both are the same
     try untilItHoldsText(file)
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .beforeAWaitAsTheTerminalIsClosed(let file, let first):
-    try refuseWhereIsNotTaken(first)
-    try refuseWhereIsNotTaken(.hup)
     let program = try Running(
       ["sh", "-c", cleaningUpOnceAFileIsThere, "sh", file], output: .ofThisProcess,
       errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
     try untilReady(beside: file)
-    raise(first.number)
-    raise(SIGHUP)
+    raiseSignal(first)
+    raiseSignal(.hup)
     try letItEnd(beside: file)
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .ignored(let file), .ignoredInAWaitOfNoTime(let file):
@@ -1100,14 +1103,13 @@ func work() throws {
       ],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .seconds(1))
     try untilReady(beside: file)
-    try raiseSIGINT()
+    raiseSignal(.int)
     if case .ignored = place {
       _ = try program.wait(stoppingAfter: programTimeBound)
     } else {
       _ = try program.wait(upTo: .zero)
     }
   case .group(let file):
-    try refuseWhereSIGINTIsNotTaken()
     // a process it leaves behind writes half a second after it
     let late = """
       sh -c ': > "$1.ready"
@@ -1122,7 +1124,6 @@ func work() throws {
       endingWithin: timeThatOnlyAFaultTakes
     ).wait(stoppingAfter: programTimeBound)
   case .otherGroup(let file):
-    try refuseWhereSIGINTIsNotTaken()
     // the program ignores the signal, so it still runs as the wait looks at what it started
     let script = """
       trap '' INT
@@ -1149,7 +1150,7 @@ func work() throws {
       endingWithin: timeThatOnlyAFaultTakes)
     try untilReady(beside: file)
     let pid = id_t(program.pid)
-    try raiseSIGINT()
+    raiseSignal(.int)
     // the wait begins once the program has ended, which is not waited for yet
     var end = unsafe siginfo_t()
     guard unsafe waitid(P_PID, pid, &end, WEXITED | WNOWAIT) == 0 else {
@@ -1160,13 +1161,13 @@ func work() throws {
     let program = try Running(
       sleeping, output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes)
-    try raiseSIGINT()
+    raiseSignal(.int)
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .waitedForElsewhere, .waitedForElsewhereAndEndedAfterWhatItStarted,
     .waitedForElsewhereAndKilledFirst:
     let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
     let pid = program.pid
-    try raiseSIGINT()
+    raiseSignal(.int)
     // as a process that waits for every child of its own does
     guard waitpid(pid, nil, 0) == pid else {
       throw Refused("cannot wait for \(pid): \(errno)")
@@ -1189,8 +1190,8 @@ func work() throws {
       throw Refused("cannot wait for \(program.pid): \(errno)")
     }
     print("its number is \(program.pid)")
-    try raiseSIGINT()
-    if case .twoSignalsComeAfterOneWasWaitedForElsewhere = place { raise(SIGINT) }
+    raiseSignal(.int)
+    if case .twoSignalsComeAfterOneWasWaitedForElsewhere = place { raiseSignal(.int) }
     func sayWhetherItIsSentNothingMore(_ error: any Error) {
       print(
         "it is sent nothing any more: \((error as? Refused)?.mayStillRun?.isEndTakenElsewhere == true)"
@@ -1215,9 +1216,9 @@ func work() throws {
       // it is waited for by the library alone, once the wait below ends it
       while kill(pid, 0) == 0 || errno != ESRCH { usleep(1_000) }
       do { try untilItHoldsText(file) } catch { print("what it left was sent nothing: \(error)") }
-      raise(SIGINT)
+      raiseSignal(.int)
     }.start()
-    try raiseSIGINT()
+    raiseSignal(.int)
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .aSignalComesAsWhatAKilledOneLeftIsEnded(let file):
     // what it started is asked by nobody else before its time to end is over
@@ -1229,10 +1230,10 @@ func work() throws {
     Thread {
       // it is waited for by the library alone, as the call below ends it
       while kill(pid, 0) == 0 || errno != ESRCH { usleep(1_000) }
-      raise(SIGINT)
+      raiseSignal(.int)
       do {
         try untilItHoldsText(file)
-        raise(SIGINT)
+        raiseSignal(.int)
       } catch {
         print("what it left was sent nothing: \(error)")
         exit(1)
@@ -1246,7 +1247,6 @@ func work() throws {
       endingWithin: timeThatOnlyAFaultTakes
     ).wait(stoppingAfter: programTimeBound)
   case .endsOneAfterWhatItStartedAsASignalComes(let file, let when):
-    try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       [CommandLine.arguments[0]] + (try Place.runsOneThatWritesItsSignals(file: file).words),
       output: .file("/dev/null"), errors: .file("/dev/null"),
@@ -1254,7 +1254,7 @@ func work() throws {
     try untilReady(beside: file)
     // on this thread, and until the program has asked the one it started
     func signalComes() {
-      raise(SIGINT)
+      raiseSignal(.int)
       do { try untilItHoldsText(file) } catch { print("it was sent nothing: \(error)") }
       Thread {
         // for one that the library sends it too: a machine that is held for so long just there hides that fault, and fails
@@ -1275,11 +1275,11 @@ func work() throws {
     }
   case .noFileLeftToOpen:
     let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
-    try withNoFileLeftToOpen { try raiseSIGINT() }
+    try withNoFileLeftToOpen { raiseSignal(.int) }
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .killedFirstAfterASignalWithNoFileLeftToOpen:
     let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
-    try withNoFileLeftToOpen { try raiseSIGINT() }
+    try withNoFileLeftToOpen { raiseSignal(.int) }
     try holdUntilItHasEnded(program.pid)
     say(try program.killThenEndWhatItStarted())
   case .refusedAfterASignalWithStillNoFileLeftToOpen(let call):
@@ -1291,7 +1291,7 @@ func work() throws {
     let letFilesBeOpened = try leaveNoFileToOpen()
     // the cleanup's program opens files again
     defer { letFilesBeOpened() }
-    try raiseSIGINT()
+    raiseSignal(.int)
     switch call {
     case .killThenEndWhatItStarted:
       try holdUntilItHasEnded(program.pid)
@@ -1305,7 +1305,7 @@ func work() throws {
       ["sh", "-c", cleaningUp, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes)
     try untilReady(beside: file)
-    try raiseSIGINT()
+    raiseSignal(.int)
     try refuseIfInterrupted()
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .askedToEndBeforeTheSignal(let file), .askedToEndAfterTheSignal(let file):
@@ -1314,10 +1314,10 @@ func work() throws {
       endingWithin: .seconds(1))
     try untilReady(beside: file)
     let isAskedFirst = if case .askedToEndBeforeTheSignal = place { true } else { false }
-    if isAskedFirst { program.askToEnd() } else { try raiseSIGINT() }
+    if isAskedFirst { program.askToEnd() } else { raiseSignal(.int) }
     // two signals that wait at once are taken in the order of their numbers, not in that they were sent in
     try untilItHoldsText(file)
-    if isAskedFirst { try raiseSIGINT() } else { program.askToEnd() }
+    if isAskedFirst { raiseSignal(.int) } else { program.askToEnd() }
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .askedHowItEndedAfterTheSignal(let file):
     let program = try Running(
@@ -1327,7 +1327,7 @@ func work() throws {
       ],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .seconds(1))
     try untilReady(beside: file)
-    try raiseSIGINT()
+    raiseSignal(.int)
     do {
       print("asked how it ended: \(String(describing: try program.howItEnded()))")
     } catch {
@@ -1341,7 +1341,7 @@ func work() throws {
     print("the program has ended")
   case .askedHowItEndedAsTheSignalComes:
     let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
-    try interruptOnAThreadOfItsOwn()
+    interruptOnAThreadOfItsOwn()
     while interruptingSignal == nil { usleep(1_000) }
     do {
       print("it gave \(String(describing: try program.howItEnded()))")
@@ -1380,11 +1380,11 @@ func work() throws {
   case .askedHowOneThatHadEndedDidAfterTheSignal:
     let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     while try program.howItEnded() == nil { usleep(10_000) }
-    try raiseSIGINT()
+    raiseSignal(.int)
     _ = try program.howItEnded()
   case .askedHowTheCleanupsProgramEnded(let file):
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     let program = try Running(
       [
         "sh", "-c",
@@ -1403,14 +1403,13 @@ func work() throws {
     }
   case .letGoInTheCleanup(let file):
     try handleSignals()
-    try raiseSIGINT()
+    raiseSignal(.int)
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
     try untilReady(beside: file)
     _ = consume program
   case .asOneLetGoOfEnds(let file):
-    try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes)
@@ -1418,14 +1417,12 @@ func work() throws {
     _ = consume program
     try refuseIfInterrupted()
   case .asOnePastItsTimeEnds(let file):
-    try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes)
     try untilReady(beside: file)
     _ = try program.end()
   case .asOneEndsAfterWhatItStarted(let file):
-    try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess,
       // it is asked only once these are over, so more would make the test as much longer. It has as many then to send the
@@ -1447,61 +1444,61 @@ func work() throws {
     try sayWhatEndedThenWait(for: program)
   case .runningRefusedAfterASignal(let file):
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     _ = try Running(writing(to: file), output: .ofThisProcess, errors: .ofThisProcess).wait(
       stoppingAfter: programTimeBound)
   case .runRefusedAfterASignal(let file):
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     try run(writing(to: file), output: .ofThisProcess, errors: .ofThisProcess)
   case .attemptRefusedAfterASignal(let file):
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     _ = try attempt(writing(to: file))
   case .answerRefusedAfterASignal(let file):
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     _ = try answer(writing(to: file))
   case .runningInTheCleanup(let file):
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     _ = try Running(
       writing(to: file), output: .ofThisProcess, errors: .ofThisProcess, atASignal: .runsAsCleanup
     ).wait(stoppingAfter: programTimeBound)
   case .runInTheCleanup(let file):
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     try run(
       writing(to: file), output: .ofThisProcess, errors: .ofThisProcess,
       stoppingAfter: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case .attemptInTheCleanup(let file):
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     _ = try attempt(
       writing(to: file), stoppingAfter: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case .answerInTheCleanup(let file):
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     _ = try answer(
       writing(to: file), stoppingAfter: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case .manyWordsRefusedAfterASignal:
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     try run(["echo"] + (1...13).map(String.init), output: .ofThisProcess, errors: .ofThisProcess)
   case .readmesCleanup(let folder):
     try doThenRemove(folder) {
       try run(["mkdir", folder], output: .ofThisProcess, errors: .ofThisProcess)
-      raise(SIGTERM)
+      raiseSignal(.term)
       try run(["touch", "\(folder)/written"], output: .ofThisProcess, errors: .ofThisProcess)
     }
   case .noSuchProgramAfterASignal:
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     _ = try Running(["no-such-program"], output: .ofThisProcess, errors: .ofThisProcess).wait(
       stoppingAfter: programTimeBound)
   case .refusedAsTheSignalComes(let file):
     try handleSignals()
-    try interruptOnAThreadOfItsOwn()
+    interruptOnAThreadOfItsOwn()
     while interruptingSignal == nil { usleep(1_000) }
     _ = try Running(writing(to: file), output: .ofThisProcess, errors: .ofThisProcess).wait(
       stoppingAfter: programTimeBound)
@@ -1516,13 +1513,13 @@ func work() throws {
     let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     // so that its end is its own, and not the signal's
     while try program.howItEnded() == nil { usleep(10_000) }
-    try interruptOnAThreadOfItsOwn()
+    interruptOnAThreadOfItsOwn()
     while interruptingSignal == nil { usleep(1_000) }
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .cleanupAsTheSignalComes(let file):
     try handleSignals()
     let handlerReturned = DispatchSemaphore(value: 0)
-    try interruptOnAThreadOfItsOwn(then: { handlerReturned.signal() })
+    interruptOnAThreadOfItsOwn(then: { handlerReturned.signal() })
     while interruptingSignal == nil { usleep(1_000) }
     let program = try Running(
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
@@ -1531,7 +1528,6 @@ func work() throws {
     try letItEnd(beside: file)
     print("the cleanup's program ended with \(try program.wait(stoppingAfter: programTimeBound))")
   case .oneOfEachKindRunsAsTheSignalComes(let file, let signal, let look):
-    try refuseWhereIsNotTaken(signal)
     let ofTheCleanup = try Running(
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       atASignal: .runsAsCleanup)
@@ -1539,7 +1535,7 @@ func work() throws {
       sleeping, output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes)
     try untilReady(beside: file)
-    raise(signal.number)
+    raiseSignal(signal)
     do {
       print("the work's program ended with \(try ofTheWork.wait(stoppingAfter: programTimeBound))")
     } catch {
@@ -1558,7 +1554,6 @@ func work() throws {
     )
     try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
   case .endsTheCleanupsProgramThatRanAsTheSignalCame(let file, let signal, let call):
-    try refuseWhereIsNotTaken(signal)
     var program = try Running(
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
@@ -1568,7 +1563,7 @@ func work() throws {
       // two signals that wait at once are taken in the order of their numbers, not in that they were sent in
       try untilItHoldsText(file)
     }
-    raise(signal.number)
+    raiseSignal(signal)
     letItEndOnceItHoldsText(file)
     switch call {
     case .letGo: _ = consume program
@@ -1586,18 +1581,16 @@ func work() throws {
       print("the cleanup's program ended with \(try program.end())")
     }
   case .endsTheCleanupsProgramAfterWhatItStarted(let file):
-    try refuseWhereSIGINTIsNotTaken()
     let program = try Running(
       ["perl", "-e", startingAnotherGroup, writingItsSignals, file], output: .ofThisProcess,
       errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
     try untilReady(beside: file)
-    try raiseSIGINT()
+    raiseSignal(.int)
     letItEndOnceItHoldsText(file)
     _ = try program.endWhatItStartedThenItself()
     let sent = try? String(contentsOfFile: "\(file).itself", encoding: .utf8)
     print("the program itself was sent: \(sent ?? "nothing")")
   case .theCleanupsProgramEndsByItselfAndLeavesAnotherGroup(let file):
-    try refuseWhereSIGINTIsNotTaken()
     let script = """
       perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
         exec("sleep", "\(secondsThatAProgramRuns)")' "$1" &
@@ -1607,12 +1600,11 @@ func work() throws {
       ["sh", "-c", script, "sh", file], output: .file("/dev/null"), errors: .file("/dev/null"),
       endingWithin: .seconds(1), atASignal: .runsAsCleanup)
     try untilItHoldsText(file)
-    try raiseSIGINT()
+    raiseSignal(.int)
     try letItEnd(beside: file)
     while try program.howItEnded() == nil { usleep(10_000) }
     _ = consume program
   case .theWorksProgramRunsWhereOneOfTheCleanupsDid(let file):
-    try refuseWhereSIGINTIsNotTaken()
     // no other program runs, so the next one is held in the slot that this one leaves
     try run(
       ["true"], output: .ofThisProcess, errors: .ofThisProcess,
@@ -1621,13 +1613,11 @@ func work() throws {
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: .seconds(1))
     try untilReady(beside: file)
-    try raiseSIGINT()
+    raiseSignal(.int)
     // by the handler, as nothing has let go of it yet
     try untilItHoldsText(file)
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .twiceAsTheCleanupsProgramRuns(let file, let first, let second):
-    try refuseWhereIsNotTaken(first)
-    try refuseWhereIsNotTaken(second)
     // it ignores both, so that only what kills it ends it before its `secondsThatAProgramRuns`, which are more than the test waits
     let program = try Running(
       [
@@ -1637,12 +1627,12 @@ func work() throws {
       output: .ofThisProcess, errors: .ofThisProcess, atASignal: .runsAsCleanup)
     try untilItHoldsText(file)
     // the first is handled as this returns
-    raise(first.number)
-    raise(second.number)
+    raiseSignal(first)
+    raiseSignal(second)
     print("the cleanup's program ended with \(try program.wait(stoppingAfter: programTimeBound))")
   case .cleanupLeavesAProgram(let file):
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     let end = try Running(
       ["sh", "-c", #"sleep \#(secondsThatAProgramRuns) & echo $! > "$1""#, "sh", file],
       output: .file("/dev/null"),
@@ -1650,8 +1640,6 @@ func work() throws {
     ).wait(stoppingAfter: programTimeBound)
     print("the cleanup's program ended with \(end)")
   case .twice(let file, let first, let second):
-    try refuseWhereIsNotTaken(first)
-    try refuseWhereIsNotTaken(second)
     // it sends the second once it is asked to end for the first: two that wait at once are taken in the order of their
     // numbers, or as one. It goes on after that until it is killed, or for `secondsThatAProgramRuns`, which are more than the test
     // waits for this process: one that ended as this process is gone would pass for one that was killed. In perl, as a
@@ -1671,7 +1659,6 @@ func work() throws {
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes
     ).wait(stoppingAfter: programTimeBound)
   case .twiceAsATextIsPrinted(let file, let call, let writingItsFolder):
-    try refuseWhereSIGINTIsNotTaken()
     // it sends the second once it is asked to end for the first, as the program of `twice` does
     let script =
       writingItsFolder + #"""
@@ -1693,33 +1680,27 @@ func work() throws {
     print("it gave \(try call.texts(of: ["perl", "-e", script, file]))")
   case .betweenPrograms:
     try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
-    raise(SIGTERM)
+    raiseSignal(.term)
     try refuseIfInterrupted()
   case .readerGone:
-    // where it is ignored nothing is raised, and the place would end as it does where the library is right
-    try refuseWhereIsNotTaken(.pipe)
     // no program has been started, which would do it
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     // each line written after the reader is gone raises one
-    raise(SIGPIPE)
+    raiseSignal(.pipe)
     try refuseIfInterrupted()
   case .readerGoneInTheCleanup(let file):
-    // as in .readerGone
-    try refuseWhereIsNotTaken(.pipe)
     try handleSignals()
-    raise(SIGTERM)
+    raiseSignal(.term)
     let program = try Running(
       runningUntilItIsLetEnd(beside: file), output: .ofThisProcess, errors: .ofThisProcess,
       atASignal: .runsAsCleanup)
-    raise(SIGPIPE)
+    raiseSignal(.pipe)
     try letItEnd(beside: file)
     print("the cleanup's program ended with \(try program.wait(stoppingAfter: programTimeBound))")
   case .readerGoneWhereItsSignalWasIgnoredBeforeHandleSignals(let file),
     .readerGoneWhereItsSignalWasIgnoredBeforeTheFirstStart(let file),
     .readerGoneWhereItsSignalWasIgnoredAfterTheFirstStart(let file):
-    // it would be left ignored whatever the library does with one this process ignores itself
-    try refuseWhereIsNotTaken(.pipe)
     if case .readerGoneWhereItsSignalWasIgnoredAfterTheFirstStart = place {
       try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     }
@@ -1727,16 +1708,14 @@ func work() throws {
     if case .readerGoneWhereItsSignalWasIgnoredBeforeHandleSignals = place { try handleSignals() }
     let program = try Running(
       runningUntilItIsLetEnd(beside: file), output: .ofThisProcess, errors: .ofThisProcess)
-    raise(SIGPIPE)
+    raiseSignal(.pipe)
     try letItEnd(beside: file)
     let end = try program.wait(stoppingAfter: programTimeBound)
     print("the program ended with \(end), interrupted \(interruptingSignal != nil)")
   case .raisesASignalItIgnoredItself(let ignored):
-    let number = ignored.number
-    try refuseWhereIsNotTaken(number, named: "signal \(number)")
-    _ = signal(number, SIG_IGN)
+    _ = signal(ignored.number, SIG_IGN)
     let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
-    raise(number)
+    raiseSignal(ignored)
     _ = try program.wait(stoppingAfter: .seconds(5))
   case .ignoredFromTheStart(let file, let signal):
     // the program sends it to this process, then to itself, and says so after
@@ -1752,8 +1731,6 @@ func work() throws {
     }
     print("its program ended with \(try attempt(["sh", "-c", "exit 3"]).end)")
   case .ignoredByItself(let ignored):
-    // one ignored as this process began is ignored in the program too, which would go on
-    if ignored == .pipe { try refuseWhereIsNotTaken(.pipe) }
     // before the first start, which leaves SIGPIPE ignored in this process then
     _ = signal(ignored == .pipe ? SIGPIPE : SIGUSR1, SIG_IGN)
     let (end, _) = try attemptInOneLog([
@@ -1951,14 +1928,14 @@ func work() throws {
   case .printsAfterASignalWithNoFileLeftToOpen(let call):
     // no start has taken the signals before this
     try handleSignals()
-    try raiseSIGINT()
+    raiseSignal(.int)
     try withNoFileLeftToOpen { try sayWhat(call, givesOf: ["echo", "printed"]) }
   #if os(Linux)
     case .waitedForElsewhereAsItIsKilledFirst:
       let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
       print("its number is \(program.pid)")
       let handlerReturned = DispatchSemaphore(value: 0)
-      try interruptOnAThreadOfItsOwn(then: { handlerReturned.signal() })
+      interruptOnAThreadOfItsOwn(then: { handlerReturned.signal() })
       // the call may go on before the handler has written all that it says
       defer { handlerReturned.wait() }
       while interruptingSignal == nil { usleep(1_000) }
@@ -2034,7 +2011,7 @@ func work() throws {
       let program = try startOneThatStartsAnotherGroup(writingTo: file)
       switch when {
       case .fromTheFirstLook: break
-      case .afterASignal: try raiseSIGINT()
+      case .afterASignal: raiseSignal(.int)
       }
       let letFilesBeOpened = try leaveNoFileToOpen()
       defer { letFilesBeOpened() }
@@ -2129,7 +2106,7 @@ func work() throws {
       let program = try Running(
         sleeping, output: .ofThisProcess, errors: .ofThisProcess,
         endingWithin: timeThatOnlyAFaultTakes)
-      try raiseSIGINT()
+      raiseSignal(.int)
       let letFilesBeOpened = try leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       _ = try program.wait(stoppingAfter: programTimeBound)
@@ -2224,7 +2201,7 @@ func work() throws {
       }
       // a child of this process by now, which leaves it as it is
       try holdUntilItHasEnded(child)
-      try raiseSIGINT()
+      raiseSignal(.int)
       _ = try program.wait(stoppingAfter: programTimeBound)
     case .runsOnAsItsMainThreadHasEnded(let file):
       _ = signal(SIGTERM, SIG_IGN)
@@ -2268,6 +2245,7 @@ default: isDoneWithNoFileLeftToOpen = false
 }
 
 do {
+  try refuseWhereASignalThatThePlaceNeedsIsNotTaken()
   try work()
 } catch {
   if isDoneWithNoFileLeftToOpen { sayWhyTheProcessesWereNotRead(error) }

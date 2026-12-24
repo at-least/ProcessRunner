@@ -203,6 +203,99 @@ public enum Place: Codable, Sendable {
   case startsEnvWithItsOwnVariablesAfterAChange(ChangeOfItsVariables)
   case changesAVariableNamedByOneLetter
 
+  /// The signals that the place raises or has its program send, and that the library is to take. The test program refuses to begin
+  /// where one of them was ignored as it began. With no `default`, so that a case that is added says it too; and one that a
+  /// place raises, or that comes to it, and that is missing here fails each test of the place.
+  public var signalsItNeeds: [SignalToEnd] {
+    switch self {
+    case .inAWait, .withNoReport, .inTheWaitOfRun, .attemptsOneThatSendsTheSignal,
+      .looksForAProgramAndWaitsWithNoBoundAfterTheSignal, .beforeAWait, .beforeAWaitWithNoBound,
+      .ignored, .ignoredInAWaitOfNoTime, .group, .otherGroup, .otherGroupOfOneThatEndsAtOnce,
+      .startsInTheEndedOfItsReport, .startsInTheEndedOfItsReportAsCleanup,
+      .endsOneAfterWhatItStartedAsASignalComes, .letGoAfterTheSignal, .askedToEndBeforeTheSignal,
+      .askedToEndAfterTheSignal, .askedHowItEndedAfterTheSignal, .askedHowItEndedAsTheSignalComes,
+      .askedHowOneThatHadEndedDidAfterTheSignal, .asOneLetGoOfEnds, .asOnePastItsTimeEnds,
+      .asOneEndsAfterWhatItStarted, .endsAsTheSignalComes, .twiceAsATextIsPrinted,
+      .aSecondSignalComesAsWhatOneLeftIsEnded, .aSignalComesAsWhatAKilledOneLeftIsEnded,
+      .refusedAsTheSignalComes, .letGoInTheCleanup, .cleanupAsTheSignalComes,
+      .endsTheCleanupsProgramAfterWhatItStarted,
+      .theCleanupsProgramEndsByItselfAndLeavesAnotherGroup,
+      .theWorksProgramRunsWhereOneOfTheCleanupsDid, .waitedForElsewhere,
+      .waitedForElsewhereAndEndedAfterWhatItStarted, .waitedForElsewhereAndKilledFirst,
+      .aSignalComesAfterOneWasWaitedForElsewhere, .twoSignalsComeAfterOneWasWaitedForElsewhere,
+      .noFileLeftToOpen, .killedFirstAfterASignalWithNoFileLeftToOpen,
+      .refusedAfterASignalWithStillNoFileLeftToOpen, .refusedAsTheSignalComesWithNoFileLeftToOpen,
+      .asksAsTheSignalComesWithNoFileLeftToOpen, .printsAfterASignalWithNoFileLeftToOpen:
+      return [.int]
+    case .betweenPrograms, .runningRefusedAfterASignal, .runRefusedAfterASignal,
+      .attemptRefusedAfterASignal, .answerRefusedAfterASignal, .manyWordsRefusedAfterASignal,
+      .noSuchProgramAfterASignal, .runningInTheCleanup, .runInTheCleanup, .attemptInTheCleanup,
+      .answerInTheCleanup, .readmesCleanup, .askedHowTheCleanupsProgramEnded,
+      .cleanupLeavesAProgram:
+      return [.term]
+    // by the place that starts it: that sends it the one, and the library the other
+    case .runsOneThatWritesItsSignals: return [.int, .term]
+    case .givesASecondReport(let signal), .beforeAWaitForOneThatIgnoresTheSignal(_, let signal),
+      .beforeAWaitForOneThatWritesItsSignals(_, let signal), .duringAStart(_, let signal),
+      .duringAStartOfTheCleanup(_, let signal),
+      .oneOfEachKindRunsAsTheSignalComes(_, let signal, _),
+      .endsTheCleanupsProgramThatRanAsTheSignalCame(_, let signal, _),
+      // it ignores that itself then, so what it does is seen only where nobody did before
+      .raisesASignalItIgnoredItself(let signal):
+      return [signal]
+    case .beforeAWaitAsTheTerminalIsClosed(_, let first): return [first, .hup]
+    case .twice(_, let first, let second), .twiceAsTheCleanupsProgramRuns(_, let first, let second):
+      return [first, second]
+    case .readerGone, .readerGoneInTheCleanup: return [.term, .pipe]
+    case .readerGoneWhereItsSignalWasIgnoredBeforeHandleSignals,
+      .readerGoneWhereItsSignalWasIgnoredBeforeTheFirstStart,
+      .readerGoneWhereItsSignalWasIgnoredAfterTheFirstStart:
+      return [.pipe]
+    // its program sends it to itself, and would go on
+    case .ignoredByItself(let signal): return signal == .pipe ? [.pipe] : []
+    // it is to be ignored
+    case .ignoredFromTheStart: return []
+    case .startedWithSIGCHLDIgnored, .endedAfterWhatItStartedDuringAnotherStart,
+      .askedToEndDuringAnotherStart, .letGoDuringAnotherStart, .printsWithFewFilesLeftToOpen,
+      .endsOneAfterAChildThatItDoesNotWaitFor, .anotherThreadHoldsAStream, .itsErrorsAreBuffered,
+      .writesIntoTheOutputsOfThisProcess, .writesIntoFilesAndEndsWithAnotherStatusThan0,
+      .namesFilesInItsOwnFolderForAProgramInAnother, .startsOneInTheFolderItRunsInByItsPath,
+      .namesAPathThatIsReadInTheFolderItRunsIn,
+      .startsAScriptOfNoInterpreterWhoseFirstPipeHasNoOtherEndLeft, .saysWhoLocks,
+      .saysItsPeakOfMemory, .answersWithALetterOfManyMarks, .readsAPathOfALetterOfManyMarks,
+      .givesWhatOnePrintedPastItsBoundThatHasEnded, .cannotReadBackWhatItsProgramPrinted,
+      .startsEnvWithItsOwnVariables, .startsEnvWithItsOwnVariablesAfterAChange,
+      .changesAVariableNamedByOneLetter:
+      return []
+    #if os(Linux)
+      case .endsOneThatLeftAnEndedProcessInItsGroup, .waitedForElsewhereAsItIsKilledFirst,
+        .noFileLeftToOpenAfterTheSignal:
+        return [.int]
+      case .endsOneAfterWhatItStartedWithNoFileLeftToOpen(_, let when):
+        return when == .afterASignal ? [.int] : []
+      case .endsOneOfWhichAProcessCannotBeEnded(_, let which):
+        return which == .afterASignal ? [.int] : []
+      // the second starts the first, which raises it
+      case .goesOnPastAKilledProgramThatIsNotOver(_, let call),
+        .holdsBackTheEndOfTheProgramOfAnotherPlace(_, let call):
+        return call == .waitAfterASignal ? [.int] : []
+      case .endsOneWithNoFileLeftToOpen, .endsOneAfterWhatItStartedUntilNoFileIsLeftToOpen,
+        .endsOneThatHadEndedWithNoFileLeftToOpen, .asksOneToEndWithNoFileLeftToOpen,
+        .asksOneWithNoFileLeftToOpenAndEndsItOnceThereIs, .asksOneAgainOnceFilesCanBeOpened,
+        .attemptsTwoAtOnceWithFewFilesLeftToOpen, .startsOneAsAnotherThreadTakesTheLastFiles,
+        .letsGoOfOneThatLeavesWhatNobodyWaitsFor, .endsOneWhereProcHoldsNoProcess,
+        .runsOnAsItsMainThreadHasEnded, .givesATextThatIsMadeShorterAsItIsRead,
+        .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed,
+        .startsOneWhoseScoreCannotBeWrittenBack:
+        return []
+    #endif
+    }
+  }
+
+  /// What the test program prints of a signal that came and is missing in `signalsItNeeds`.
+  public static let missesASignalItNeeds: StaticString =
+    "a signal came that Place.signalsItNeeds does not have for this place: add it there\n"
+
   /// The word that the test program is started with for this place, behind its own path.
   public var words: [String] {
     get throws {

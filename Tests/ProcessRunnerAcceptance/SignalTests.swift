@@ -873,60 +873,30 @@ func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: S
   }
 }
 
-private let placesThatNeedSIGINT: [Place] = [
-  .letGoAfterTheSignal(file: itsFile), .letGoInTheCleanup(file: itsFile),
-  .refusedAsTheSignalComes(file: itsFile), .group(file: itsFile),
-  .printsAfterASignalWithNoFileLeftToOpen(call: .attempt), .inAWait(file: itsFile),
-  .givesASecondReport(signal: .int), .inTheWaitOfRun,
-  .attemptsOneThatSendsTheSignal(file: itsFile, script: "exit 0"), .withNoReport(file: itsFile),
-  .otherGroup(file: itsFile), .twice(file: itsFile, first: .int, second: .int),
-  .asOneLetGoOfEnds(file: itsFile), .asOnePastItsTimeEnds(file: itsFile),
-  .asOneEndsAfterWhatItStarted(file: itsFile), .cleanupAsTheSignalComes(file: itsFile),
-  .duringAStartOfTheCleanup(file: itsFile, signal: .int),
-  .oneOfEachKindRunsAsTheSignalComes(file: itsFile, signal: .int, look: .wait),
-  .endsTheCleanupsProgramThatRanAsTheSignalCame(file: itsFile, signal: .int, by: .letGo),
-  .endsTheCleanupsProgramAfterWhatItStarted(file: itsFile),
-  .theCleanupsProgramEndsByItselfAndLeavesAnotherGroup(file: itsFile),
-  .theWorksProgramRunsWhereOneOfTheCleanupsDid(file: itsFile),
-  .twiceAsTheCleanupsProgramRuns(file: itsFile, first: .int, second: .int),
-]
+/// One place of each way that a signal comes to one: raised on another thread, for each signal, sent by the program that the place
+/// starts, two of them, with no report, raised by a process that ignored it itself, and sent by a program to itself. The test
+/// program asks `signalsItNeeds` at one line for every place, and says in each test of a place where that lacks a signal, so none more
+/// has to stand here.
+private let placesThatNeedASignal: [(place: Place, signal: SignalToEnd)] =
+  (SignalToEnd.allCases.map { Place.duringAStart(file: itsFile, signal: $0) } + [
+    .givesASecondReport(signal: .hup), .twice(file: itsFile, first: .int, second: .term),
+    .withNoReport(file: itsFile), .raisesASignalItIgnoredItself(signal: .hup),
+    .ignoredByItself(signal: .pipe),
+  ]).flatMap { (place: Place) in place.signalsItNeeds.map { (place, $0) } }
 
-private let placesThatNeedSIGPIPE: [Place] = [
-  .readerGoneWhereItsSignalWasIgnoredBeforeHandleSignals(file: itsFile),
-  .readerGoneWhereItsSignalWasIgnoredBeforeTheFirstStart(file: itsFile),
-  .readerGoneWhereItsSignalWasIgnoredAfterTheFirstStart(file: itsFile), .readerGone,
-  .readerGoneInTheCleanup(file: itsFile), .ignoredByItself(signal: .pipe),
-]
-
-private func placesThatNeed(_ signal: SignalToEnd) -> [Place] {
-  [
-    .beforeAWaitForOneThatIgnoresTheSignal(file: itsFile, signal: signal),
-    .beforeAWaitForOneThatWritesItsSignals(file: itsFile, signal: signal),
-    .duringAStart(file: itsFile, signal: signal),
-  ]
-}
-
-/// By the signal that each needs, and by what the refusal names it.
-private let placesThatNeedASignal: [(place: Place, signal: SignalToEnd, said: String)] =
-  placesThatNeedSIGINT.map { ($0, .int, "SIGINT") }
-  + (placesThatNeedSIGPIPE + placesThatNeed(.pipe)).map { ($0, .pipe, "SIGPIPE") }
-  + (placesThatNeed(.hup) + [.beforeAWaitAsTheTerminalIsClosed(file: itsFile, first: .hup)])
-  .map { ($0, .hup, "SIGHUP") }
-  + [(.raisesASignalItIgnoredItself(signal: .hup), .hup, "signal \(SIGHUP)")]
-
-/// The library takes no such signal, so a place of the test program that needs it ends and says why, and neither waits
-/// for it nor passes with none taken: raised on the thread that starts the programs, raised on another, sent by the
-/// program, raised by a process that ignored it itself, sent by a program to itself.
+/// The library takes no such signal, so a place of the test program that needs it ends and says why before it starts anything, and
+/// neither waits for it nor passes with none taken.
 @Test(arguments: placesThatNeedASignal)
 func aPlaceThatNeedsASignalRefusesWhereThatWasIgnoredWhenItsProcessBegan(
-  place: Place, signal: SignalToEnd, said: String
+  place: Place, signal: SignalToEnd
 ) throws {
   try inFolder { folder in
     let text = try textInOneLog(
       of: ["sh", "-c", "trap '' \(signal.rawValue); exec \"$@\"", "sh"]
         + (try testProgram(in: place)), in: folder)
-    // the shell that letGoAfterTheSignal started may say, before the refusal, that its sleep was ended
-    #expect(text.contains("refused: \(said) was ignored as this process began, "), "\(text)")
+    #expect(
+      text.hasPrefix("refused: SIG\(signal.rawValue) was ignored as this process began, "),
+      "\(text)")
     #expect(
       text.hasSuffix(
         "Otherwise what started this process ignored it: look there.\ncleaned up"), "\(text)")
