@@ -35,7 +35,8 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   public let mayStillRun: MayStillRun?
   /// Where the cause is that the program was found in no folder of the PATH, for a caller that knows how it is installed there. So it is
   /// nil where a folder holds it as a file that this process may not run: that wants the right to run, which the description says how to
-  /// give, and "install it" would send its reader away from that. Nil too where there was no PATH to look on.
+  /// give, and "install it" would send its reader away from that. It is there where what hindered the look is a folder that this process
+  /// may not enter or a link to nothing, which the description names. Nil too where there was no PATH to look on.
   public let notOnThePath: NotOnThePath?
 
   @available(

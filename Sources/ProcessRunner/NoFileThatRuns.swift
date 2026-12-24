@@ -46,16 +46,34 @@ enum NoFileThatRuns {
     case .isNotThere: "is not there: \(another)"
     case .hasAFileInThePlaceOfAFolder:
       "cannot be there, as a file stands where that path has a folder: \(another)"
-    case .linksToWhatIsNotThere: "is a link to what is not there: make that, or \(another)"
+    case .linksToWhatIsNotThere: "\(isALinkToNothing), or \(another)"
     case .isAFolder: "is a folder, not a file: \(another)"
     case .isADeviceAPipeOrASocket:
       "is a device, a pipe or a socket, not a file that runs: \(another)"
     case .mayNotBeRunByThisProcess:
       "is a file that this process may not run: \(lettingThisProcessRun([path])); or \(another)"
     case .isBehindAClosedFolder(let folder):
-      "cannot be looked at, as \(whoMayEnter(folder)), or \(another)"
+      "\(isBehind(folder)), or \(another)"
     case .cannotBeLookedAt(let error):
       "cannot be looked at: \(unsafe String(cString: strerror(error))): \(another)"
+    }
+  }
+
+  /// Behind the name of a file for which a folder of the PATH was looked through: what hindered the look, or what stands there and names
+  /// nothing. Nil where the folder holds no file of the name, and for one without the right to run, of which the refusal tells otherwise.
+  /// The words for a folder, a pipe or a device of the name are left out, as nobody meant that as the program.
+  func saidOnThePath(of path: String) -> String? {
+    switch self {
+    case .linksToWhatIsNotThere: isALinkToNothing
+    case .isBehindAClosedFolder(let folder): isBehind(folder) + whereTheCommandsAreRun(path)
+    // no folder holds a file whose name is too long for the system
+    case .cannotBeLookedAt(ENAMETOOLONG): nil
+    case .cannotBeLookedAt(let error):
+      "cannot be looked at: \(unsafe String(cString: strerror(error))): see what stands there (ls -ld \(quotedForAShell(path)) shows it)"
+        + whereTheCommandsAreRun(path)
+    case .isNotThere, .hasAFileInThePlaceOfAFolder, .isAFolder, .isADeviceAPipeOrASocket,
+      .mayNotBeRunByThisProcess:
+      nil
     }
   }
 
@@ -70,10 +88,12 @@ enum NoFileThatRuns {
   }
 }
 
-private func whoMayEnter(_ folder: String) -> String {
+private let isALinkToNothing = "is a link to what is not there: make that"
+
+private func isBehind(_ folder: String) -> String {
   let folder = fromTheRoot(folder)
   return
-    "this process may not enter \(folder): give it the right to (ls -ld \(quotedForAShell(folder)) shows who has it)"
+    "cannot be looked at, as this process may not enter \(folder): give it the right to (ls -ld \(quotedForAShell(folder)) shows who has it)"
 }
 
 /// The files are regular ones that this process may not run. Which of the causes it is of is not looked at: a file on such a disk

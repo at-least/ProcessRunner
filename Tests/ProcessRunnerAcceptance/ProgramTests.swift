@@ -769,6 +769,55 @@ func aProgramNamedByItsPathIsRefusedWithWhatIsFoundThere(found: FoundAtThePathOf
   }
 }
 
+/// "Install it" is wrong where the program may be in a folder that this process may not enter, or where a link to it is left.
+@Test(.enabled(if: isNotRoot, "root may enter every folder"))
+func aProgramThatIsOnNoPathThatCanBeLookedAtIsRefusedWithWhatHinderedTheLook() throws {
+  try inFolder { folder in
+    let closed = "\(folder)/closed one"
+    defer { unsafe chmod(closed, 0o700) }
+    try run(
+      [
+        "sh", "-c",
+        #"cd "$1" && mkdir "closed one" linked looped noright && ln -s gone linked/tool && ln -s tool looped/tool && "#
+          + #": > noright/tool && chmod 0 "closed one""#,
+        "sh", folder,
+      ], output: nowhere, errors: .ofThisProcess)
+    let ofClosed =
+      "\(closed)/tool cannot be looked at, as this process may not enter \(closed): give it the right to "
+      + "(ls -ld \(quoted(closed)) shows who has it)"
+    let ofLinked = "\(folder)/linked/tool is a link to what is not there: make that"
+    let ofLooped =
+      "\(folder)/looped/tool cannot be looked at: Too many levels of symbolic links: see what stands there "
+      + "(ls -ld \(folder)/looped/tool shows it)"
+    for (path, told) in [
+      ("\(closed):/usr/bin", ofClosed), ("\(folder)/linked", ofLinked),
+      ("\(folder)/looped", ofLooped),
+      ("\(closed):\(folder)/linked:\(closed)", "\(ofClosed). \(ofLinked)"),
+    ] {
+      let refused = #expect(throws: Refused.self) {
+        try programOnPath("tool", environment: .only(["PATH": path]))
+      }
+      #expect(
+        refused?.description
+          == "no folder of the PATH holds tool as a file that this process may run (\(path)). \(told). "
+          + "Or install tool in a folder of the PATH, or add its folder to the PATH")
+      #expect(refused?.notOnThePath?.path == path)
+    }
+    let beside = #expect(throws: Refused.self) {
+      try programOnPath(
+        "tool", environment: .only(["PATH": "\(folder)/linked:\(folder)/noright"]))
+    }
+    #expect(beside?.description.contains(". \(folder)/noright/tool is there and was") == true)
+    #expect(beside?.description.contains(". \(ofLinked). Or install") == true)
+    #expect(beside?.notOnThePath == nil)
+    // a name that no folder can hold is told of as one that none holds
+    let long = String(repeating: "a", count: 300)
+    #expect(
+      refusal { _ = try programOnPath(long, environment: .only(["PATH": "/usr/bin"])) }?.hasSuffix(
+        " (/usr/bin): install it, or add its folder to the PATH") == true)
+  }
+}
+
 /// Its answer is of use only where it is the file that a start with the same words runs, and its refusal that of the start.
 @Test func aProgramLookedForIsTheOneThatAStartWithTheSameFolderAndVariablesRuns() throws {
   try inFolder { folder in

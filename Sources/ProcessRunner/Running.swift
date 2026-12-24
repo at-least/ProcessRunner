@@ -1236,23 +1236,38 @@ private func found(
     let another = "give the path of a file that this process may run"
     throw Refused("\(shownFile) \(why.said(of: file, orGive: another))\(howItIsRead)")
   }
+  // the PATH may name a folder twice
+  var seen: [String] = []
   var passedOver: [String] = []
-  for case (let file, .mayNotBeRunByThisProcess) in notRun
-  where !passedOver.contains(where: file.bytesAre) {
-    passedOver.append(file)
+  var toldOf: [String] = []
+  for (file, why) in notRun where !seen.contains(where: file.bytesAre) {
+    seen.append(file)
+    if case .mayNotBeRunByThisProcess = why {
+      passedOver.append(file)
+    } else if let said = why.saidOnThePath(of: file) {
+      toldOf.append("\(file) \(said)")
+    }
   }
-  if passedOver.isEmpty {
+  // a file that may not be run is there, and "not found" would send the reader away from its rights
+  let notOnThePath =
+    passedOver.isEmpty ? Refused.NotOnThePath(program: program, path: path) : nil
+  if passedOver.isEmpty, toldOf.isEmpty {
     throw Refused(
       "no folder of the PATH holds \(shown) (\(path)): install it, or add its folder to the PATH",
-      notOnThePath: Refused.NotOnThePath(program: program, path: path))
+      notOnThePath: notOnThePath)
   }
-  let (are, were, them) =
-    passedOver.count == 1 ? ("is", "was", "it") : ("are", "were", "them")
+  if !passedOver.isEmpty {
+    let (are, were, them) =
+      passedOver.count == 1 ? ("is", "was", "it") : ("are", "were", "them")
+    toldOf.insert(
+      "\(passedOver.joined(separator: " and ")) \(are) there and \(were) passed over, as this process may not run \(them): "
+        + lettingThisProcessRun(passedOver) + passedOver.map(whereTheCommandsAreRun).joined(),
+      at: 0)
+  }
   throw Refused(
     "no folder of the PATH holds \(shown) as a file that this process may run (\(path)). "
-      + "\(passedOver.joined(separator: " and ")) \(are) there and \(were) passed over, as this process may not run \(them): "
-      + "\(lettingThisProcessRun(passedOver)). Or install \(shown) in a folder of the PATH, or add its folder to the PATH"
-      + passedOver.map(whereTheCommandsAreRun).joined())
+      + "\(toldOf.joined(separator: ". ")). Or install \(shown) in a folder of the PATH, or add its folder to the PATH",
+    notOnThePath: notOnThePath)
 }
 
 /// The path from the root of the file that `Running` starts for a program of that name with the same `in:` and `environment:`,
