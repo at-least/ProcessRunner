@@ -541,8 +541,7 @@ func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommands(isAnA
   }
 }
 
-/// The attempt gives nothing but the refusal, so that says how the program ended as well, and gives the stop as its end. Perl may not
-/// have begun by a bound that is short, and nothing is refused then: a longer one follows.
+/// The attempt gives nothing but the refusal, so that says how the program ended as well, and gives the stop as its end.
 @Test(.enabled(if: isNotRoot, "root may remove what is in every folder"))
 func anAttemptPastItsBoundWhoseFolderCannotBeRemovedSaysThatItWasStopped() throws {
   try inFolder { folder in
@@ -555,21 +554,20 @@ func anAttemptPastItsBoundWhoseFolderCannotBeRemovedSaysThatItWasStopped() throw
         exec("sleep", "\#(secondsThatAProgramRuns)");
         """#
     let words = ["perl", "-e", closing, named]
-    var bound = 1
-    var refused: Refused?
-    while refused == nil, bound <= 64 {
+    let (refused, bound) = try withTheFirstBound(byWhichTheProgram: "had closed its folder") {
+      bound -> (Refused, Duration)? in
       do {
-        _ = try attempt(words, stoppingAfter: .seconds(bound))
-        bound *= 2
-      } catch { refused = try #require(error as? Refused) }
+        _ = try attempt(words, stoppingAfter: bound)
+        return nil
+      } catch { return (try #require(error as? Refused), bound) }
     }
     let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
-    guard case .stoppedByThisProcess(let stop) = refused?.end else {
-      Issue.record("the end is \(String(describing: refused?.end))")
+    guard case .stoppedByThisProcess(let stop) = refused.end else {
+      Issue.record("the end is \(String(describing: refused.end))")
       return
     }
-    #expect(stop.after == .seconds(bound))
-    let said = "\(try #require(refused))"
+    #expect(stop.after == bound)
+    let said = "\(refused)"
     #expect(
       said.hasPrefix(
         "\(Running.firstWords(of: words)) ended with \(End.stoppedByThisProcess(stop)). /"),

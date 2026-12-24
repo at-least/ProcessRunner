@@ -76,6 +76,21 @@ func waitForFile(_ path: String) throws {
   }
 }
 
+/// What `work` gives with the first bound by which its program had come to what the test looks at: it gives nil where the program
+/// was stopped before that. The bound begins with the program's start, so no wait can make the order of the two certain, and a
+/// machine that is held needs a longer one. A test whose program does not come to it within the longest fails.
+func withTheFirstBound<Made>(
+  byWhichTheProgram hasCome: String, _ work: (Duration) throws -> Made?
+) throws -> Made {
+  let bounds = [1, 2, 4, 8, 16, 32, 64].map { Duration.seconds($0) }
+  for bound in bounds {
+    if let made = try work(bound) { return made }
+  }
+  throw Refused(
+    "no program \(hasCome) before it was stopped, with a bound of \(bounds.map { "\($0)" }.joined(separator: ", ")): look at "
+      + "what it does before that")
+}
+
 /// Its end once it has one, or nil where it still runs after `timeThatOnlyAFaultTakes`.
 func endOnceThere(of program: borrowing Running) throws -> End? {
   let limit = ContinuousClock.now + timeThatOnlyAFaultTakes

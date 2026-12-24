@@ -1257,8 +1257,7 @@ func whetherAProgramWasKilledIsToldByEachCallThatEndsIt(call: String) throws {
   }
 }
 
-/// The bound begins with the program's start, so a machine that is held may have it stopped before it has printed. The
-/// file says whether it had: what it printed by then is what has to be given.
+/// The file says that it had printed by the time it was stopped.
 @Test(arguments: [true, false])
 func anAttemptGivesWhatAProgramStoppedPastItsBoundPrinted(isInOneLog: Bool) throws {
   try inFolder { folder in
@@ -1268,25 +1267,22 @@ func anAttemptGivesWhatAProgramStoppedPastItsBoundPrinted(isInOneLog: Bool) thro
       #"echo before; echo warning >&2; : > "$1"; exec sleep \#(secondsThatAProgramRuns)"#, "sh",
       printed,
     ]
-    let began = ContinuousClock.now
-    let end: End
-    let texts: [String]
-    if isInOneLog {
-      let attempted = try attemptInOneLog(words, stoppingAfter: .seconds(1))
-      (end, texts) = (attempted.end, [attempted.log])
-    } else {
-      let attempted = try attempt(words, stoppingAfter: .seconds(1))
-      (end, texts) = (attempted.end, [attempted.output, attempted.errors])
+    let texts = try withTheFirstBound(byWhichTheProgram: "had printed") { bound -> [String]? in
+      let began = ContinuousClock.now
+      let end: End
+      let texts: [String]
+      if isInOneLog {
+        let attempted = try attemptInOneLog(words, stoppingAfter: bound)
+        (end, texts) = (attempted.end, [attempted.log])
+      } else {
+        let attempted = try attempt(words, stoppingAfter: bound)
+        (end, texts) = (attempted.end, [attempted.output, attempted.errors])
+      }
+      #expect(ContinuousClock.now - began >= bound)
+      #expect(boundThatStopped(end) == bound)
+      return FileManager.default.fileExists(atPath: printed) ? texts : nil
     }
-    #expect(ContinuousClock.now - began >= .seconds(1))
-    #expect(boundThatStopped(end) == .seconds(1))
-    if FileManager.default.fileExists(atPath: printed) {
-      #expect(texts == (isInOneLog ? ["before\nwarning"] : ["before", "warning"]))
-    } else {
-      print(
-        "\(#function): the program was stopped before it had printed, so whether its text is given was not looked at"
-      )
-    }
+    #expect(texts == (isInOneLog ? ["before\nwarning"] : ["before", "warning"]))
   }
 }
 
@@ -1683,8 +1679,7 @@ func anOutputThatIsNoUTF8IsRefusedWithThePlaceOfItsFirstSuchByte(
   #expect(refused?.end == nil)
 }
 
-/// It was stopped, which nothing else tells the caller then. On a machine that is held it may be stopped before it has printed:
-/// the file says whether it had.
+/// It was stopped, which nothing else tells the caller then. The file says that it had printed by then.
 @Test func anOutputThatIsNoUTF8OfAProgramStoppedForItsTimeIsRefusedWithTheStop() throws {
   try inFolder { folder in
     let printed = "\(folder)/printed"
@@ -1692,16 +1687,13 @@ func anOutputThatIsNoUTF8IsRefusedWithThePlaceOfItsFirstSuchByte(
       "perl", "-e",
       #"syswrite STDOUT, "\xff"; open(F, ">$ARGV[0]"); sleep \#(secondsThatAProgramRuns)"#, printed,
     ]
-    let given = Result { try attempt(words, stoppingAfter: .seconds(1)) }
-    guard FileManager.default.fileExists(atPath: printed) else {
-      print(
-        "\(#function): the program was stopped before it had printed, so its refusal was not looked at"
-      )
-      return
+    let (given, bound) = try withTheFirstBound(byWhichTheProgram: "had printed") { bound in
+      let given = Result { try attempt(words, stoppingAfter: bound) }
+      return FileManager.default.fileExists(atPath: printed) ? (given, bound) : nil
     }
     let refused = #expect(throws: Refused.self) { try given.get() }
     let error = try #require(refused)
-    #expect(boundThatStopped(error.end) == .seconds(1))
+    #expect(boundThatStopped(error.end) == bound)
     #expect(
       error.description.contains(
         ". Its output is no UTF-8: the first byte that is of no character is byte 1 of 1, 0xff: "),
@@ -2730,27 +2722,28 @@ private let runningInAGroupOfItsOwn =
   }
 
   /// Something that the program left running makes the file shorter in the midst of the read, as the place says. On a machine
-  /// that is held it may come too late, once all was read: the file says which it was.
+  /// that is held it may come too late, once all was read, which the file says: it is tried again then, and a test that it never
+  /// came in time for fails.
   @Test(arguments: CallThatGivesText.allCases)
   func aTextThatIsMadeShorterAsTheCallReadsItIsRefused(call: CallThatGivesText) throws {
-    try inFolder { folder in
-      let file = "\(folder)/file"
-      let text = try textInOneLog(
-        of: try testProgram(in: .givesATextThatIsMadeShorterAsItIsRead(file: file, call: call)))
-      try waitForFile(file)
-      guard try String(contentsOfFile: file, encoding: .utf8) == "in time" else {
-        print(
-          "\(#function): all was read before the file was made shorter: its refusal was not looked at"
-        )
-        return
+    for _ in 1...10 {
+      let isRefused = try inFolder { folder in
+        let file = "\(folder)/file"
+        let text = try textInOneLog(
+          of: try testProgram(in: .givesATextThatIsMadeShorterAsItIsRead(file: file, call: call)))
+        try waitForFile(file)
+        guard try String(contentsOfFile: file, encoding: .utf8) == "in time" else { return false }
+        let held =
+          call == .attemptInOneLog
+          ? "but its output and its errors together held 62914560 bytes as it ended, and hold "
+          : "but its output held 62914560 bytes as it ended, and holds "
+        #expect(text.hasPrefix("refused: perl -e "), "\(text.prefix(300))")
+        #expect(text.contains(" ended with exit status 0, \(held)"), "\(text.suffix(800))")
+        return true
       }
-      let held =
-        call == .attemptInOneLog
-        ? "but its output and its errors together held 62914560 bytes as it ended, and hold "
-        : "but its output held 62914560 bytes as it ended, and holds "
-      #expect(text.hasPrefix("refused: perl -e "), "\(text.prefix(300))")
-      #expect(text.contains(" ended with exit status 0, \(held)"), "\(text.suffix(800))")
+      if isRefused { return }
     }
+    Issue.record("in each of 10 tries all was read before the file was made shorter")
   }
 
   /// As a program does that has closed its input: what it opens next has the number 0, and the program's file is not to be that.
