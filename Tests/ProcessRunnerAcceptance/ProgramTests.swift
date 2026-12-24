@@ -127,9 +127,8 @@ private func isReadInAFolderWithNoPath(whereThatIsThere mend: String) -> String 
     + "folder that is there. Where it is still there, \(mend). Or, in the code of this call, give a path from the root"
 }
 
-/// Also of one that is there and may not be run, or is a folder.
-private func isNoFileThatRuns(_ path: String) -> String {
-  "\(path) is no file that runs: its path "
+private func isNotThere(_ path: String) -> String {
+  "\(path) is not there: give the path of a file that this process may run. Its path "
     + isReadInAFolderWithNoPath(
       whereThatIsThere: "\(path) has to name a file that this process may run")
 }
@@ -155,11 +154,11 @@ private func notOpened(_ path: String, as use: String) -> String {
 private let refusalsInARemovedFolder: [(use: PathReadInItsFolder, refusal: String)] = [
   (
     .program,
-    "cannot start ./tool: \(isNoFileThatRuns("./tool"))"
+    "cannot start ./tool: \(isNotThere("./tool"))"
   ),
   (
     .programOfBin,
-    "cannot start bin/sh -c exit 0: \(isNoFileThatRuns("bin/sh"))"
+    "cannot start bin/sh -c exit 0: \(isNotThere("bin/sh"))"
   ),
   (.programOfAPATHThatHoldsNone, "\(endingAtOnce): \(notOnThePath("bin"))"),
   (.emptyPATH, "\(endingAtOnce): \(notOnThePath(""))"),
@@ -244,11 +243,11 @@ private let saidInAFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] 
   (.programOfAPATHThatHoldsNone, "refused: \(endingAtOnce): \(notOnThePath("bin"))"),
   (
     .programOfBin,
-    "refused: cannot start bin/sh -c exit 0: \(isNoFileThatRuns("bin/sh"))"
+    "refused: cannot start bin/sh -c exit 0: \(isNotThere("bin/sh"))"
   ),
   (
     .noProgramInAFolder,
-    "refused: cannot start ./none: \(isNoFileThatRuns("folder/./none"))"
+    "refused: cannot start ./none: \(isNotThere("folder/./none"))"
   ),
   (
     .programOfNoInterpreter,
@@ -593,8 +592,8 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
       try run(["./bin/none"], in: "\(folder)/sub", output: .ofThisProcess, errors: .ofThisProcess)
     } throws: {
       "\($0)"
-        == "cannot start ./bin/none: \(folder)/sub/./bin/none, ./bin/none read in the folder it starts in, is no "
-        + "file that runs: give its path from that folder, or from the root"
+        == "cannot start ./bin/none: \(folder)/sub/./bin/none, ./bin/none read in the folder it starts in, is not "
+        + "there: give its path from that folder, or from the root"
     }
   }
 }
@@ -615,6 +614,105 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
       "\($0)"
         == "no folder of the PATH holds only-here (/usr/bin:/bin): install it, or add its folder to the PATH"
     }
+  }
+}
+
+/// What a start finds at the path of a program that is no file which runs, and what its refusal says of it.
+enum FoundAtThePathOfAProgram: String, CaseIterable {
+  case nothing, aLinkToNothing, aFolder, aPipe, aFileWithNoRightToRun,
+    aFileInAFolderThatMayNotBeEntered
+
+  func make(at path: String) throws {
+    let words: [String] =
+      switch self {
+      case .nothing: ["true"]
+      case .aLinkToNothing: ["ln", "-s", "none", path]
+      case .aFolder: ["mkdir", path]
+      case .aPipe: ["mkfifo", path]
+      case .aFileWithNoRightToRun: ["touch", path]
+      case .aFileInAFolderThatMayNotBeEntered:
+        ["sh", "-c", #"touch "$1" && chmod 0 "$(dirname "$1")""#, "sh", path]
+      }
+    try run(words, output: nowhere, errors: .ofThisProcess)
+  }
+
+  func said(at path: String, orGive another: String) -> String {
+    switch self {
+    case .nothing: "is not there: \(another)"
+    case .aLinkToNothing: "is a link to what is not there: make that, or \(another)"
+    case .aFolder: "is a folder, not a file: \(another)"
+    case .aPipe: "is a device, a pipe or a socket, not a file that runs: \(another)"
+    case .aFileWithNoRightToRun:
+      "is a file that this process may not run: chmod +x \(quoted(path)), run as its owner or as root, lets this process run it, "
+        + "unless its disk is mounted to run nothing (noexec); or \(another)"
+    case .aFileInAFolderThatMayNotBeEntered:
+      "cannot be looked at, as this process may not enter a folder above it: give it the right to, or \(another)"
+    }
+  }
+}
+
+@Test(arguments: FoundAtThePathOfAProgram.allCases)
+func aProgramNamedByItsPathIsRefusedWithWhatIsFoundThere(found: FoundAtThePathOfAProgram) throws {
+  if found == .aFileInAFolderThatMayNotBeEntered, !isNotRoot {
+    try sayAndCancel("root may enter every folder", inTheCase: "\(#function), \(found)") {
+      try Test.cancel("\($0)")
+    }
+  }
+  try inFolder { folder in
+    try run(["mkdir", "\(folder)/its"], output: nowhere, errors: .ofThisProcess)
+    defer { unsafe chmod("\(folder)/its", 0o700) }
+    let path = "\(folder)/its/a tool"
+    try found.make(at: path)
+    #expect(
+      refusal { try run([path], output: nowhere, errors: nowhere) }
+        == "cannot start \(path): \(path) "
+        + found.said(at: path, orGive: "give the path of a file that this process may run"))
+    let byItsFolder = "\(folder)/./its/a tool"
+    #expect(
+      refusal { try run(["./its/a tool"], in: folder, output: nowhere, errors: nowhere) }
+        == "cannot start ./its/a tool: \(byItsFolder), ./its/a tool read in the folder it starts in, "
+        + found.said(at: byItsFolder, orGive: "give its path from that folder, or from the root"))
+  }
+}
+
+/// Such a file is most often one whose right to run was forgotten, and "install it" sends its reader away from that. A folder of the
+/// name is not told of: nobody meant it as the program.
+@Test func aProgramThatIsOnThePathWithNoRightToRunIsRefusedWithItsFile() throws {
+  try inFolder { folder in
+    for name in ["one", "two", "three/tool"] {
+      try run(["mkdir", "-p", "\(folder)/\(name)"], output: nowhere, errors: .ofThisProcess)
+    }
+    let one = "\(folder)/one/tool"
+    let two = "\(folder)/two/tool"
+    try Data().write(to: URL(fileURLWithPath: one))
+    func refused(on path: String) -> Refused? {
+      #expect(throws: Refused.self) {
+        try run(["tool"], environment: .only(["PATH": path]), output: nowhere, errors: nowhere)
+      }
+    }
+    func start(_ path: String) -> String {
+      "cannot start tool: no folder of the PATH holds tool as a file that this process may run (\(path)). "
+    }
+    let end = ". Or install tool in a folder of the PATH, or add its folder to the PATH"
+    let path = "\(folder)/one:\(folder)/three:\(folder)/two:\(folder)/one"
+    let ofOne = refused(on: path)
+    #expect(
+      ofOne?.description
+        == start(path)
+        + "\(one) is there and was passed over, as this process may not run it: chmod +x \(quoted(one)), run as "
+        + "its owner or as root, lets this process run it, unless its disk is mounted to run nothing (noexec)\(end)"
+    )
+    #expect(ofOne?.notOnThePath?.path == path)
+    try Data().write(to: URL(fileURLWithPath: two))
+    #expect(
+      refused(on: path)?.description
+        == start(path)
+        + "\(one) and \(two) are there and were passed over, as this process may not run them: chmod +x "
+        + "\(quoted(one)) \(quoted(two)), run as their owner or as root, lets this process run them, unless their disk is "
+        + "mounted to run nothing (noexec)\(end)")
+    // what the refusal gives to write mends it
+    try makeFileThatRuns(two, holding: "#!/bin/sh\necho two\n")
+    #expect(try answer(["tool"], environment: .only(["PATH": path])) == "two")
   }
 }
 
@@ -788,10 +886,11 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
       .contains("no PATH to look for \(shown("")) on: ") == true)
   #expect(
     refusal { _ = try programOnPath("/\(name)") }
-      == "\(shown("/")) is no file that runs: give the path of one")
+      == "\(shown("/")) cannot be looked at: File name too long: give the path of a file that this process may run"
+  )
   #expect(
     refusal { _ = try programOnPath("./\(name)", in: "/usr") }
-      == "\(shown("/usr/./")), \(shown("./")) read in the folder it starts in, is no file that runs: give its path from that folder, or "
+      == "\(shown("/usr/./")), \(shown("./")) read in the folder it starts in, cannot be looked at: File name too long: give its path from that folder, or "
       + "from the root")
   // one that is shown whole says no length
   let whole = String(repeating: "\u{e9}", count: 200)

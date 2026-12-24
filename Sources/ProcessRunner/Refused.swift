@@ -33,7 +33,8 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   ///
   /// For a caller that knows of the signal already and says nothing of the refusal: it says this.
   public let mayStillRun: MayStillRun?
-  /// Where the cause is that no folder of the PATH holds the program, for a caller that knows how it is installed there.
+  /// Where the cause is that no folder of the PATH holds the program as a file that this process may run, for a caller that knows how
+  /// it is installed there. The description names each file that is there and was passed over for its rights.
   /// Nil where there was no PATH to look on.
   public let notOnThePath: NotOnThePath?
 

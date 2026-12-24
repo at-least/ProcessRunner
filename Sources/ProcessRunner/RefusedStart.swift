@@ -380,7 +380,7 @@ func readInAFolderWithNoPath(_ path: String, whereThatIsThere mend: String) -> S
 
 /// Behind a mend of another cause whose commands name such a path: who runs them is in another folder. Nothing for any other
 /// path.
-private func whereTheCommandsAreRun(_ path: String) -> String {
+func whereTheCommandsAreRun(_ path: String) -> String {
   if path.bytesBegin(with: "/") { return "" }
   return
     ". The path \(path) is read in the folder that this process runs in, of which the system gives no path: run these "

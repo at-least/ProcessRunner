@@ -1203,34 +1203,53 @@ private func refuseWhereThatIsNoFolder(_ folder: String) throws(Refused) {
 private func found(
   _ program: String, on path: String, startingIn folder: String?
 ) throws(Refused) -> String {
+  // a folder of the program's name is passed over, as the system passes over it, and so is a file that may not be run, which the
+  // refusal names
+  var notRun: [(file: String, why: NoFileThatRuns)] = []
   for file in candidates(program, on: path) {
-    let here = asReadHere(file, in: folder)
-    // a folder of the program's name is passed over, as the system passes over it
-    if isRegularFile(here),
-      FileManager.default.isExecutableFile(atPath: here)
-    {
-      return file
-    }
+    guard let why = NoFileThatRuns(at: asReadHere(file, in: folder)) else { return file }
+    notRun.append((fromTheRoot(file, in: folder), why))
   }
   let shown = Running.firstWords(of: [program])
-  if program.bytesBegin(with: "/") {
-    throw Refused("\(shown) is no file that runs: give the path of one")
-  }
-  if program.bytesHold("/") {
-    let file = fromTheRoot(program, in: folder)
+  // one named with a "/" is the one candidate
+  if program.bytesHold("/"), let (file, why) = notRun.first {
     let shownFile = Running.firstWords(of: [file])
-    if let read = readInAFolderWithNoPath(
-      file, whereThatIsThere: "\(shownFile) has to name a file that this process may run")
-    {
-      throw Refused("\(shownFile) is no file that runs: its path \(read)")
+    if !program.bytesBegin(with: "/"), file.bytesBegin(with: "/") {
+      let another = "give its path from that folder, or from the root"
+      throw Refused(
+        "\(shownFile), \(shown) read in the folder it starts in, \(why.said(of: file, orGive: another))"
+      )
     }
-    throw Refused(
-      "\(shownFile), \(shown) read in the folder it starts in, is no file that runs: give its path from that "
-        + "folder, or from the root")
+    let howItIsRead =
+      if case .mayNotBeRunByThisProcess = why {
+        whereTheCommandsAreRun(file)
+      } else {
+        readInAFolderWithNoPath(
+          file, whereThatIsThere: "\(shownFile) has to name a file that this process may run"
+        ).map { ". Its path \($0)" } ?? ""
+      }
+    let another = "give the path of a file that this process may run"
+    throw Refused("\(shownFile) \(why.said(of: file, orGive: another))\(howItIsRead)")
   }
+  var passedOver: [String] = []
+  for case (let file, .mayNotBeRunByThisProcess) in notRun
+  where !passedOver.contains(where: file.bytesAre) {
+    passedOver.append(file)
+  }
+  let notOnThePath = Refused.NotOnThePath(program: program, path: path)
+  if passedOver.isEmpty {
+    throw Refused(
+      "no folder of the PATH holds \(shown) (\(path)): install it, or add its folder to the PATH",
+      notOnThePath: notOnThePath)
+  }
+  let (are, were, them) =
+    passedOver.count == 1 ? ("is", "was", "it") : ("are", "were", "them")
   throw Refused(
-    "no folder of the PATH holds \(shown) (\(path)): install it, or add its folder to the PATH",
-    notOnThePath: Refused.NotOnThePath(program: program, path: path))
+    "no folder of the PATH holds \(shown) as a file that this process may run (\(path)). "
+      + "\(passedOver.joined(separator: " and ")) \(are) there and \(were) passed over, as this process may not run \(them): "
+      + "\(lettingThisProcessRun(passedOver)). Or install \(shown) in a folder of the PATH, or add its folder to the PATH"
+      + passedOver.map(whereTheCommandsAreRun).joined(),
+    notOnThePath: notOnThePath)
 }
 
 /// The path from the root of the file that `Running` starts for a program of that name with the same `in:` and `environment:`,
