@@ -52,6 +52,7 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     "try answer([\"true\"], \(dictionary))",
     "try answer([\"true\"], \(dictionary), \(marked))",
     "try Running([\"true\"], \(dictionary), \(toFiles))",
+    "try programOnPath(\"true\", \(dictionary))",
   ]
   let toWrite =
     "a dictionary does not say whether the program has this process's other variables too: write environment: "
@@ -129,8 +130,9 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     }
   }
   #expect(
-    originals.count == 7,
-    "Running and the two forms of run, attempt and answer take one: found \(originals)")
+    originals.count == 8,
+    "Running, programOnPath and the two forms of run, attempt and answer take one: found \(originals)"
+  )
   #expect(
     originals == copies,
     "\(fileOfTheRefusedCalls) holds a declaration for each, with the same parameters and defaults: write it so"

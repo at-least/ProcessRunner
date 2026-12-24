@@ -255,48 +255,12 @@ public struct Running: ~Copyable, Sendable {
           + "here. Look at this process's limit of open files (ulimit -n), which has to be above 3, and at the memory left "
           + "to it")
     }
-    if let folder {
-      if folder.isEmpty {
-        throw Refused(
-          "cannot start \(Self.firstWords(of: words)): the path of the folder it is to start in is empty. "
-            + "FileManager.default.currentDirectoryPath is empty where the system gives no path of the folder that this "
-            + "process runs in, as it was removed, its path is too long or, on macOS, a folder above it may not be entered, "
-            + "and most often such a path comes from there. Where it was removed, start this process in a folder that is "
-            + "there. Where it is still there, leave in: out, and the program starts in it. Or, in the code of this start, "
-            + "name one in in:"
-        )
-      }
-      var isFolder: ObjCBool = false
-      guard unsafe FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder),
-        isFolder.boolValue
-      else {
-        let mend =
-          readInAFolderWithNoPath(
-            fromTheRoot(folder), whereThatIsThere: "\(folder) has to name a folder"
-          ).map { "its path \($0) in in:" }
-          ?? "make it before this start, or name another in in:"
-        throw Refused(
-          "cannot start \(Self.firstWords(of: words)): the folder \(folder) it is to start in is not there or is no folder: "
-            + mend)
-      }
-    }
     let program: String
     do {
-      // one named with a "/" is looked for on no PATH
-      guard
-        let path = first.bytesHold("/")
-          ? "" : variables.value(of: "PATH")
-      else {
-        throw Refused(
-          "the variables it starts with hold no PATH to look for \(first) on: add one, as \"PATH\": "
-            + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and do not "
-            + "name it in leavingOut:, or name the program by its path from the root")
-      }
-      program = try found(first, on: path, startingIn: folder)
+      program = try fileThatStarts(for: first, in: folder, with: variables)
     } catch {
       throw Refused(
-        "cannot start \(Self.firstWords(of: words)): \(error)",
-        notOnThePath: (error as? Refused)?.notOnThePath)
+        "cannot start \(Self.firstWords(of: words)): \(error)", notOnThePath: error.notOnThePath)
     }
     let argv = unsafe words.map { unsafe strdup($0) } + [nil]
     let envp =
@@ -1012,8 +976,50 @@ func candidates(_ program: String, on path: String) -> [String] {
   }
 }
 
-private func found(_ program: String, on path: String, startingIn folder: String?) throws -> String
-{
+/// The file that a start of a program of that name in `folder` runs, with these variables: what `Running` starts and what
+/// `programOnPath` says. The path is as the system reads it in that folder.
+private func fileThatStarts(
+  for program: String, in folder: String?, with variables: [Variable]
+) throws(Refused) -> String {
+  if let folder { try refuseWhereThatIsNoFolder(folder) }
+  // one named with a "/" is looked for on no PATH
+  guard let path = program.bytesHold("/") ? "" : variables.value(of: "PATH") else {
+    throw Refused(
+      "the variables it starts with hold no PATH to look for \(program) on: add one, as \"PATH\": "
+        + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and do not "
+        + "name it in leavingOut:, or name the program by its path from the root")
+  }
+  return try found(program, on: path, startingIn: folder)
+}
+
+private func refuseWhereThatIsNoFolder(_ folder: String) throws(Refused) {
+  if folder.isEmpty {
+    throw Refused(
+      "the path of the folder it is to start in is empty. "
+        + "FileManager.default.currentDirectoryPath is empty where the system gives no path of the folder that this "
+        + "process runs in, as it was removed, its path is too long or, on macOS, a folder above it may not be entered, "
+        + "and most often such a path comes from there. Where it was removed, start this process in a folder that is "
+        + "there. Where it is still there, leave in: out, and the program starts in it. Or, in the code of this start, "
+        + "name one in in:"
+    )
+  }
+  var isFolder: ObjCBool = false
+  if unsafe FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder),
+    isFolder.boolValue
+  {
+    return
+  }
+  let mend =
+    readInAFolderWithNoPath(
+      fromTheRoot(folder), whereThatIsThere: "\(folder) has to name a folder"
+    ).map { "its path \($0) in in:" }
+    ?? "make it before this start, or name another in in:"
+  throw Refused("the folder \(folder) it is to start in is not there or is no folder: \(mend)")
+}
+
+private func found(
+  _ program: String, on path: String, startingIn folder: String?
+) throws(Refused) -> String {
   for file in candidates(program, on: path) {
     let here = asReadHere(file, in: folder)
     // a folder of the program's name is passed over, as the system passes over it
@@ -1042,23 +1048,33 @@ private func found(_ program: String, on path: String, startingIn folder: String
     notOnThePath: Refused.NotOnThePath(program: program, path: path))
 }
 
-/// The file `Running` starts for a program of that name where `path` is the PATH the program is given; with no `path`,
-/// where the program is given this process's own variables: refused where this process has no PATH then. A nil `path` is
-/// none given: `path: variables["PATH"]` of variables that hold none looks on this process's PATH, where `Running` given
-/// `.only(variables)` is refused. An entry of the PATH that is not from the root is read in this process's folder, where
-/// `Running` reads it in the one `in:` names. A `program` with a "/" is looked for on no PATH, and needs none. The path given
-/// is one from the root, but where the system gives this process no path of its folder, as it was removed, its path is too
-/// long or, on macOS, a folder above it may not be entered: "bin/sh" then, or "./sh" for an empty entry, which this process
-/// reads in that folder, and `Running` in the one `in:` names. Where a folder above this process's may not be entered, Linux
-/// gives a program found in this process's folder a path from the root all the same, and that path, which goes through the
-/// closed folder, starts nothing: give `Running` the name there.
-public func programOnPath(_ program: String, path: String? = nil) throws -> String {
-  // one named with a "/" is looked for on no PATH
-  guard let path = program.bytesHold("/") ? "" : path ?? variablesOfThisProcess().value(of: "PATH")
-  else {
-    throw Refused(
-      "this process has no PATH to look for \(program) on: give one, as in path: \"/usr/local/bin:/usr/bin:/bin\""
-    )
-  }
-  return fromTheRoot(try found(program, on: path, startingIn: nil))
+/// The path from the root of the file that `Running` starts for a program of that name with the same `in:` and `environment:`,
+/// looked for as a start looks for it: refused where that start would be, for the folder, the name, the variables or as no
+/// folder of their PATH holds the program. Nothing is started by it, and what else a start is refused for is not looked at, as a
+/// signal or the program's files.
+///
+/// A path that is not from the root stays so where the system gives this process no path of its own folder, as that was removed,
+/// its path is too long or, on macOS, a folder above it may not be entered: "bin/sh" then, or "./sh" for an empty entry of the
+/// PATH, behind `folder` where one is given, which this process reads in its own folder. Where a folder above this process's
+/// may not be entered, Linux gives a path from the root all the same, and that path, which goes through the closed folder,
+/// starts nothing: give `Running` the name there.
+public func programOnPath(
+  _ program: String, in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess()
+) throws(Refused) -> String {
+  try refuseWhatTheSystemReadsAsAnother(
+    words: [program], steps: folder.map { [.enters(folder: $0)] } ?? [],
+    variables: environment.given)
+  return fromTheRoot(
+    try fileThatStarts(for: program, in: folder, with: environment.variables), in: folder)
+}
+
+@available(
+  *, unavailable,
+  message: """
+    write environment: .ofThisProcess(adding: ["PATH": path]) in the place of path: path, or the in: and the environment: \
+    that the start is given
+    """
+)
+public func programOnPath(_ program: String, path: String?) throws -> String {
+  fatalError("unavailable")
 }

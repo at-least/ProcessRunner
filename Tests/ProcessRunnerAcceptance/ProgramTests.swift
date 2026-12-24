@@ -609,13 +609,55 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
       [
         "sh", "-c", #"printf '#!/bin/sh\n' > "$1"; chmod +x "$1""#, "sh", "\(folder)/only-here",
       ], output: .ofThisProcess, errors: .ofThisProcess)
-    #expect(try programOnPath("only-here", path: "/usr/bin:\(folder)") == "\(folder)/only-here")
+    func path(_ path: String) -> ProgramEnvironment { .ofThisProcess(adding: ["PATH": path]) }
+    #expect(
+      try programOnPath("only-here", environment: path("/usr/bin:\(folder)"))
+        == "\(folder)/only-here")
     #expect {
-      try programOnPath("only-here", path: "/usr/bin:/bin")
+      try programOnPath("only-here", environment: path("/usr/bin:/bin"))
     } throws: {
       "\($0)"
         == "no folder of the PATH holds only-here (/usr/bin:/bin): install it, or add its folder to the PATH"
     }
+  }
+}
+
+/// Its answer is of use only where it is the file that a start with the same words runs, and its refusal that of the start.
+@Test func aProgramLookedForIsTheOneThatAStartWithTheSameFolderAndVariablesRuns() throws {
+  try inFolder { folder in
+    for name in ["sub/bin", "bin"] {
+      try run(["mkdir", "-p", "\(folder)/\(name)"], output: nowhere, errors: .ofThisProcess)
+      try makeFileThatRuns("\(folder)/\(name)/tool", holding: "#!/bin/sh\necho \"$0\"\n")
+    }
+    let sub = "\(folder)/sub"
+    for (name, its, path) in [
+      ("tool", sub, "bin"), ("tool", folder, "bin:/usr/bin"), ("bin/tool", sub, "/usr/bin"),
+      ("tool", folder, "\(sub)/bin"),
+    ] {
+      let environment = ProgramEnvironment.only(["PATH": path])
+      let found = try programOnPath(name, in: its, environment: environment)
+      let started = try answer([name], in: its, environment: environment)
+      #expect(found == (started.hasPrefix("/") ? started : "\(its)/\(started)"))
+    }
+    let ofAStart: [(name: String, folder: String?, environment: ProgramEnvironment)] = [
+      ("tool", "\(folder)/none", .ofThisProcess()), ("tool", "", .ofThisProcess()),
+      ("tool", sub, .only(["PATH": "/usr/bin"])), ("tool", sub, .only([:])),
+      ("./none", sub, .ofThisProcess()),
+    ]
+    for (name, its, environment) in ofAStart {
+      let refused = #expect(throws: Refused.self) {
+        try programOnPath(name, in: its, environment: environment)
+      }
+      let start = #expect(throws: Refused.self) {
+        try run([name], in: its, environment: environment, output: nowhere, errors: nowhere)
+      }
+      #expect(start?.description == "cannot start \(name): \(refused?.description ?? "none")")
+      #expect(start?.notOnThePath == refused?.notOnThePath)
+    }
+    // the system would end the name there, and start another program
+    #expect(
+      refusal { _ = try programOnPath("tool\0x", in: sub) }
+        == refusal { try run(["tool\0x"], in: sub, output: nowhere, errors: nowhere) })
   }
 }
 
@@ -1315,7 +1357,9 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
         words, environment: .ofThisProcess(adding: ["PATH": path]), output: .ofThisProcess,
         errors: .ofThisProcess)
     },
-    #expect(throws: Refused.self) { try programOnPath(words[0], path: path) },
+    #expect(throws: Refused.self) {
+      try programOnPath(words[0], environment: .ofThisProcess(adding: ["PATH": path]))
+    },
   ] {
     #expect(refused?.notOnThePath?.program == words[0])
     #expect(refused?.notOnThePath?.path == path)
@@ -1366,9 +1410,10 @@ func aProgramNamedWithoutAPathIsRefusedWhereTheVariablesItStartsWithHoldNoPATH(
     #expect(refused?.notOnThePath == nil)
     #expect(
       refused?.description
-        == "this process has no PATH to look for sh on: give one, as in path: \"/usr/local/bin:/usr/bin:/bin\""
-    )
-    let onThePathGiven = try programOnPath("sh", path: "/bin")
+        == "the variables it starts with hold no PATH to look for sh on: add one, as \"PATH\": "
+        + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and do not name it in "
+        + "leavingOut:, or name the program by its path from the root")
+    let onThePathGiven = try programOnPath("sh", environment: .only(["PATH": "/bin"]))
     #expect(onThePathGiven == "/bin/sh")
     let byItsPath = try programOnPath("/bin/sh")
     #expect(byItsPath == "/bin/sh")

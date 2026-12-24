@@ -75,6 +75,17 @@ public func answer(
   stoppingAfter seconds: Int, atASignal: AtASignal
 ) throws -> String { fatalError("unavailable") }
 
+@available(
+  *, unavailable,
+  message: """
+    a dictionary does not say whether the program has this process's other variables too: write environment: \
+    .ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone
+    """
+)
+public func programOnPath(
+  _ program: String, in folder: String? = nil, environment: [String: String]
+) throws(Refused) -> String { fatalError("unavailable") }
+
 extension Running {
   @available(
     *, unavailable,
