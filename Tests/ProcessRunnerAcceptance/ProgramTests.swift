@@ -2774,11 +2774,12 @@ private let runningInAGroupOfItsOwn =
   }
 
   /// As a program does that has closed its input: what it opens next has the number 0, and the program's file is not to be that.
+  /// Another thread of this process may open something of its own meanwhile, which has that number then.
   @Test func theFileOfAProgramIsNotTheInputOfAProcessThatHasClosedItsOwn() async {
     await #expect(processExitsWith: .success) {
       close(0)
       let found = try attempt(["sh", "-c", "readlink /proc/$PPID/fd/0; :"])
-      #expect(found.output == "")
+      #expect(!found.output.contains("/process-runner-"), "\(found.output)")
     }
   }
 
