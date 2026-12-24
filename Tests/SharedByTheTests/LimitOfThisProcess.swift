@@ -11,11 +11,12 @@ public enum LimitOfThisProcess: Sendable {
   ///
   /// The soft one alone is put back, beside the hard one as it is read then: macOS lowers the hard limit of processes too as the soft
   /// one is lowered by a process of no root, from 6000 to 4000 on one machine, and refuses to such a process (EPERM) the hard
-  /// one that was there before.
+  /// one that was there before. Where the hard one is below the old soft one by then, that is refused as well, and the hard one is
+  /// what is put back: the most that the process may have.
   public func lower(to few: Int) throws -> @Sendable () throws -> Void {
     let before = try read().rlim_cur
     try set(rlim_t(few))
-    return { try set(before) }
+    return { try set(min(before, try read().rlim_max)) }
   }
 
   /// Does the work under the lowered limit, and puts it back also where the work throws.
