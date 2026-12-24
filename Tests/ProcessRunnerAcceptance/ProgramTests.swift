@@ -1567,15 +1567,58 @@ func aCallWithNoFileLeftForWhatItsProgramPrintsIsRefusedBeforeTheStart(call: Str
     let text = try saidWithFewFilesLeft(left, to: call, file: file)
     #expect(
       text
-        == "\(noCauseGiven)\nrefused: cannot start sh -c touch \"$1\"; echo printed sh \(file): Too many open files: no file is left to "
+        == "the end of its refusal: none\n\(noCauseGiven)\nrefused: cannot start sh -c touch \"$1\"; echo printed sh \(file): Too many open files: no file is left to "
         + "open. Close files that this process holds open, or raise its limit of open files (ulimit -n), before this start\ncleaned up"
     )
     #expect(!FileManager.default.fileExists(atPath: file))
   }
 }
 
-/// It may have ended by itself before its size was looked at: which of the two its end is hangs on the machine, and the call is
-/// refused for either.
+/// What is wrong is not that the program ended so, and a caller that reads the `end` alone would take it for a success. The place
+/// has the program end before the first look at what it has printed.
+@Test(arguments: CallThatGivesText.allCases)
+func noRefusalOfACallThatGivesATextHasExitStatus0AsItsEnd(call: CallThatGivesText) throws {
+  let text = try attemptInOneLog(
+    [
+      try besideTheTests("signalled-program"),
+      "gives-what-one-printed-past-its-bound-that-has-ended", "/dev/null", "\(call)", "0",
+    ], stoppingAfter: timeThatOnlyAFaultTakes
+  ).log
+  #expect(text.hasPrefix("the end of its refusal: none\nrefused: perl -e "), "\(text)")
+  #expect(
+    text.hasSuffix(
+      " 0 ended with exit status 0, but \(call.saidOfMore("output", held: 3000, than: 2000))\ncleaned up"
+    ),
+    "\(text)")
+  let noUTF8 = Result { try call.texts(of: ["perl", "-e", #"print "\xff""#]) }
+  if call != .attemptInOneLog {
+    let refused = #expect(throws: Refused.self) { try noUTF8.get() }
+    #expect(refused?.end == nil)
+  }
+}
+
+/// An `answer` is refused for that end in any case, and an attempt for what was printed alone.
+@Test(arguments: CallThatGivesText.allCases)
+func aProgramThatFailedPastItsBoundIsTheEndOfTheRefusalOfAnAnswerAlone(call: CallThatGivesText)
+  throws
+{
+  let text = try attemptInOneLog(
+    [
+      try besideTheTests("signalled-program"),
+      "gives-what-one-printed-past-its-bound-that-has-ended", "/dev/null", "\(call)", "3",
+    ], stoppingAfter: timeThatOnlyAFaultTakes
+  ).log
+  let end = call == .answer ? "exit status 3" : "none"
+  #expect(text.hasPrefix("the end of its refusal: \(end)\nrefused: perl -e "), "\(text)")
+  #expect(
+    text.hasSuffix(
+      " 3 ended with exit status 3, but \(call.saidOfMore("output", held: 3000, than: 2000))\ncleaned up"
+    ),
+    "\(text)")
+}
+
+/// It may have ended by itself before its size was looked at: which of the two hangs on the machine, and the call is refused for
+/// either.
 @Test(arguments: CallThatGivesText.allCases)
 func whatFillsTheBoundIsGivenWholeAndOneByteMoreIsRefused(call: CallThatGivesText) throws {
   let bound = 100_000
@@ -1587,7 +1630,7 @@ func whatFillsTheBoundIsGivenWholeAndOneByteMoreIsRefused(call: CallThatGivesTex
   }
   let error = try #require(refused)
   let held = call.saidOfMore("output", held: bound + 1, than: bound)
-  if error.end == .exited(0) {
+  if error.end == nil {
     #expect(
       error.description
         == "\(Running.firstWords(of: words(bound + 1))) ended with exit status 0, but \(held)")

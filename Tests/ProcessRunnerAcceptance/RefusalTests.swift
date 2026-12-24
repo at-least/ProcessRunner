@@ -815,11 +815,11 @@ func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
     let left = asTheLibraryWritesIt(itsFolder)
     // the script among them is of many lines
     let words = try #require(
-      text.firstMatch(of: /its words are ((?s:.+?))\nrefused:/)?.output.1, "\(text)")
+      text.firstMatch(of: /its words are ((?s:.+?))\nthe end of its refusal:/)?.output.1, "\(text)")
     let temporary = quoted(FileManager.default.temporaryDirectory.path)
     #expect(
       text
-        == "its words are \(words)\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
+        == "its words are \(words)\nthe end of its refusal: \(status == "0" ? "none" : "exit status \(status)")\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
         + "from \(left)/\(file): Bad file descriptor: what mends it is not known here. Look at the disk that holds the temporary "
         + "folder, as with df -h \(temporary), and at what the system's log says of it. The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")

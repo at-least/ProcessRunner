@@ -81,7 +81,10 @@ it is not known, as the system's processes could not be read, on Linux where no 
 more run than this library has room for. Print the end, as by `"\(end)"`, and all of that is said, with how to look for what is
 left. A `case .stoppedByThisProcess:` that prints words of its own leaves it out, unless it reads `mayStillRun`.
 
-`run` and `answer` throw a `Refused` for each end but exit status 0, with the same words and the `end`. A wait throws where a
+`run` and `answer` throw a `Refused` for each end but exit status 0, with the same words and the `end`. Where `attempt`,
+`attemptInOneLog` or `answer` throws for what the program printed, as for more than its bound, the `end` is there too where the
+program was stopped, and of `answer` where it failed by itself. It is never `.exited(0)`: a program that ended so did what it was
+to do, and what is wrong is another thing. A wait throws where a
 signal ended it (see [Signals](#signals)) and where your process took the program's end by another way, as by a wait for any
 child: the program's number may be another's then, so nothing more is sent to what it left, which runs on, and what is thrown
 says so, that of a signal too. `end()`, `endWhatItStartedThenItself()` and `killThenEndWhatItStarted()` throw too where the program

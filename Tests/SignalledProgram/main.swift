@@ -25,9 +25,11 @@ import Synchronization
 /// `lets-go-of-one-that-leaves-what-nobody-waits-for` is what the program does first in perl, as setpgrp(0, 0), or
 /// empty. That of `ends-one-with-no-file-left-to-open` and of `refused-after-a-signal-with-still-no-file-left-to-open`
 /// is the call that the place makes, as the `switch` of each names it. That of
-/// `gives-a-text-that-is-made-shorter-as-it-is-read`, of `prints-with-few-files-left-to-open` and of
-/// `cannot-read-back-what-its-program-printed` is attempt, attemptInOneLog or answer. The fourth of the second is how many
-/// files are left. That of the third is the exit status of its program; the fifth is a script in perl by which that writes
+/// `gives-what-one-printed-past-its-bound-that-has-ended`, of `gives-a-text-that-is-made-shorter-as-it-is-read`, of
+/// `prints-with-few-files-left-to-open` and of `cannot-read-back-what-its-program-printed` is attempt, attemptInOneLog or answer.
+/// The fourth of `prints-with-few-files-left-to-open` is how many files are left, and that of
+/// `gives-what-one-printed-past-its-bound-that-has-ended` and of `cannot-read-back-what-its-program-printed` is the exit status of
+/// its program. Of `cannot-read-back-what-its-program-printed` the fifth is a script in perl by which that writes
 /// the path of the folder it prints into, to the second word with `.folder` after it; and the sixth is the file there that it
 /// prints into, output or errors. The third of
 /// `attempts-one-that-sends-the-signal` is the script in perl of its program, which is given the second. The third of
@@ -625,17 +627,42 @@ private func haveTheDescriptorNotRead(of path: String) throws {
   close(another)
 }
 
-func sayWhatTheCallOfTheThirdWordGives(of itsWords: [String]) throws {
-  print("it gave \(try textsThatTheCallOfTheThirdWordGives(of: itsWords))")
+func sayWhatTheCallOfTheThirdWordGives(
+  of itsWords: [String], outputUpTo bytes: Int = programOutputBound
+) throws {
+  do {
+    print("it gave \(try textsThatTheCallOfTheThirdWordGives(of: itsWords, outputUpTo: bytes))")
+  } catch let refused as Refused {
+    print("the end of its refusal: \(refused.end.map { "\($0)" } ?? "none")")
+    throw refused
+  }
 }
 
-private func textsThatTheCallOfTheThirdWordGives(of itsWords: [String]) throws -> [String] {
+/// It has ended by itself, with the status of the fourth word, by the time that this process first looks at how much it has
+/// printed, which is 3000 bytes of the 2000 that it may: it holds this process before it prints (SIGSTOP), and leaves a process
+/// that lets it go on once the program has ended.
+func sayWhatIsGivenOfOnePastItsBoundThatHasEnded() throws {
+  let script = #"""
+    my ($own, $itself) = (getppid, $$);
+    sub holds { for (1 .. 6000) { return if `ps -o stat= -p $_[0]` =~ $_[1]; select undef, undef, undef, 0.01 } }
+    unless (fork) { holds($itself, qr/Z/); kill CONT => $own; exit 0 }
+    kill STOP => $own; holds($own, qr/T/);
+    syswrite STDOUT, "x" x 3000;
+    exit $ARGV[0];
+    """#
+  try sayWhatTheCallOfTheThirdWordGives(
+    of: ["perl", "-e", script, try fourthWord()], outputUpTo: 2000)
+}
+
+private func textsThatTheCallOfTheThirdWordGives(
+  of itsWords: [String], outputUpTo bytes: Int = programOutputBound
+) throws -> [String] {
   switch words.dropFirst(2).first ?? "" {
   case "attempt":
-    let (_, output, errors) = try attempt(itsWords)
+    let (_, output, errors) = try attempt(itsWords, outputUpTo: bytes)
     return [output, errors]
-  case "attemptInOneLog": return [try attemptInOneLog(itsWords).log]
-  case "answer": return [try answer(itsWords)]
+  case "attemptInOneLog": return [try attemptInOneLog(itsWords, outputUpTo: bytes).log]
+  case "answer": return [try answer(itsWords, outputUpTo: bytes)]
   case let other:
     throw Refused(
       "the third word of \(place) is \(other): give attempt, attemptInOneLog or answer")
@@ -1955,6 +1982,8 @@ func work() throws {
     case "gives-a-text-that-is-made-shorter-as-it-is-read":
       try giveATextThatIsMadeShorterAsItIsRead()
   #endif
+  case "gives-what-one-printed-past-its-bound-that-has-ended":
+    try sayWhatIsGivenOfOnePastItsBoundThatHasEnded()
   case "prints-with-few-files-left-to-open":
     guard let left = Int(try fourthWord()) else { throw Refused("the fourth word is no number") }
     try withNoFileLeftToOpen(but: left) {

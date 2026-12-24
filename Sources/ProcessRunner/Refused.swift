@@ -10,9 +10,17 @@ import Foundation
 /// not known here, and what to look at.
 public struct Refused: Error, CustomStringConvertible, Sendable {
   public let description: String
-  /// Where a program's end is the cause. Also the `.stoppedByThisProcess` of `attempt` and `attemptInOneLog` where what the
-  /// program had printed by then could not be read or is no UTF-8, or its folder not be removed, as nothing else gives it then;
-  /// and the end of a program that printed more than `outputUpTo:` allows, whichever it is.
+  /// Where a program's end is the cause: what `run` and `answer` throw for each end but exit status 0 has that end here, whatever
+  /// else is wrong too.
+  ///
+  /// `attempt` and `attemptInOneLog` throw for no end, but where they cannot give what the program printed: it is more than
+  /// `outputUpTo:` allows, it was made shorter after the program's end, it could not be read, its folder could not be removed, or,
+  /// of `attempt` alone, the output is no UTF-8. For each of these this is the `.stoppedByThisProcess` of a program that was ended,
+  /// for its time or for what it printed, as nothing else gives it then; and nil where the program ended by itself, however it
+  /// did, which the description says. What `answer` throws for one of these has nil too where the program ended with exit
+  /// status 0. So `.exited(0)` is never the end of what `run` or one of these three throws: it says that all went well, and what
+  /// is wrong is another thing. What `Running`'s `end()` throws, and the two calls beside it, may have it: that tells how the
+  /// program had ended before the call, where something of what it left may still run.
   public let end: End?
   /// What may still run of what was to be ended, whose words the description holds too, but in the refusal of a signal: that leaves
   /// out what mends that the processes could not be read, which `NotKnown.mend` has here. That of `end` where that is a
