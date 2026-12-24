@@ -72,8 +72,13 @@ private func whereItsWordsAre(
 
 /// How a program ended, what it printed to its output, and what it printed to its errors, the two apart: for whoever reads the
 /// output, as a warning stands in `errors`, of a program that ended with exit status 0 too, and is no part of `output`. In which
-/// order the two were written is not told: `attemptInOneLog` keeps it, for whoever shows both to a reader. Both are with no line
-/// end after the last.
+/// order the two were written is not told: `attemptInOneLog` keeps it, for whoever shows both to a reader.
+///
+/// Of either text each "\n" and each "\r\n" that stands at its end is left out, and nothing else: whoever needs those has `run`
+/// write the output to a file. `output` is what the program wrote and no other character: where that is no UTF-8, also as a stop
+/// cut the program short within a character, the call is refused, with the place of the first such byte, how the program ended,
+/// and the way to the bytes, which is `run` with `output: .file(…)`. `errors` are for a reader, and have U+FFFD in place of such
+/// bytes.
 ///
 /// What the program started runs on after that end; where the program runs past `bound`, it is ended together with what it
 /// started, and its end is `.stoppedByThisProcess`, which says what may still run: `output` and `errors` are what it had printed
@@ -116,7 +121,7 @@ public func attempt(
       by: words, in: folder, environment: environment, isInOneFile: false, outputUpTo: bytes,
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     try printed.refuseWhatIsPastItsBound()
-    let (output, errors) = (try printed.text(of: .output), try printed.text(of: .errors))
+    let (output, errors) = (try printed.text(of: .output), try printed.textToShow(of: .errors))
     return (made: (printed.end, output, errors), endToSay: printed.end)
   }
 }
@@ -125,6 +130,9 @@ public func attempt(
 /// shows it to a reader, as a test that failed or a build. No data is to be read from it: a warning stands in it as a part of what
 /// the program answers, of one that ended with exit status 0 too, and nothing tells the two apart. `attempt` gives them apart,
 /// and `answer` the output alone.
+///
+/// Each "\n" and each "\r\n" that stands at the end of `log` is left out, and nothing else. It has U+FFFD in place of bytes that
+/// are no UTF-8. Whoever needs either as the program wrote it has `run` write both to one file.
 ///
 /// `outputUpTo` is how many bytes the two may have together. All else is as at
 /// `attempt(_:in:environment:outputUpTo:stoppingAfter:)`.
@@ -150,7 +158,7 @@ public func attemptInOneLog(
       by: words, in: folder, environment: environment, isInOneFile: true, outputUpTo: bytes,
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     try printed.refuseWhatIsPastItsBound()
-    return (made: (printed.end, try printed.text(of: .output)), endToSay: printed.end)
+    return (made: (printed.end, try printed.textToShow(of: .output)), endToSay: printed.end)
   }
 }
 
@@ -177,18 +185,25 @@ public func attempt(
   stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, text: String) { fatalError("no call of it compiles") }
 
-/// What a program printed up to its end, its errors apart. What the program started runs on after that end; where the
-/// program runs past `bound`, it is ended together with what it started. Refused where it ended otherwise than with
-/// exit status 0, with the last 40 lines of its errors, or of its output where it wrote no error, and no more than their last
-/// 16 KiB, before the end's whole words, and with it as `end`: what may still run past `bound` is said by that, as
-/// `Running.wait(stoppingAfter:)` says. A bound of 0 or less is
-/// refused. `outputUpTo` is as at `attempt(_:in:environment:outputUpTo:stoppingAfter:)`: the bound of the output, and of the
-/// errors by themselves, though they are not given. Refused too, with nothing of what it printed, where
-/// that cannot be read back: the folder it printed into is left then, for that to be read there, and the refusal says how both
-/// are done, to read it and to remove the folder. Refused too where that folder cannot be removed, which may hold what was
-/// printed still. The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after
-/// one of them it is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the
-/// cleanup's.
+/// What a program printed to its output, up to its end, and nothing of its errors: what one that ended with exit status 0 wrote
+/// there, as a warning, is not told, and `attempt` gives it. Each "\n" and each "\r\n" that stands at the end of the text is left
+/// out, and nothing else: whoever needs those has `run` write the output to a file.
+///
+/// Refused where the program ended otherwise than with exit status 0, with the last 40 lines of its errors, or of its output where
+/// it wrote no error, before the end's whole words, and with that end as `end`. Of those lines no more is shown than their last
+/// 16 KiB, with U+FFFD in place of bytes that are no UTF-8, and what is left out is said before them. What the program started
+/// runs on after its end; where the program runs past `bound`, it is ended together with what it started, and what may still run
+/// is said by that end, as `Running.wait(stoppingAfter:)` says. A bound of 0 or less is refused.
+///
+/// `outputUpTo` is as at `attempt(_:in:environment:outputUpTo:stoppingAfter:)`: the bound of the output, and of the errors by
+/// themselves, though they are not given. Refused, as there, where the output is no UTF-8.
+///
+/// Refused too, with nothing of what it printed, where that cannot be read back: the folder it printed into is left then, for that
+/// to be read there, and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder
+/// cannot be removed, which may hold what was printed still.
+///
+/// The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it
+/// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
@@ -296,13 +311,31 @@ private struct Printed {
       end: end)
   }
 
-  /// With no line end after the last.
-  func text(of use: FileOfAStart.Use) throws(NotReadBack) -> String {
+  /// For a reader: with U+FFFD for what is no UTF-8.
+  func textToShow(of use: FileOfAStart.Use) throws(NotReadBack) -> String {
+    try textAndFirstOfNoUTF8(of: use).text
+  }
+
+  /// For whoever reads data from it: a character that the program did not write is not given.
+  func text(of use: FileOfAStart.Use) throws -> String {
+    let (text, firstOfNoUTF8) = try textAndFirstOfNoUTF8(of: use)
+    guard let first = firstOfNoUTF8 else { return text }
+    let said =
+      "\(use.rawValue) is no UTF-8: the first byte that is of no character is byte \(first.place + 1) of "
+      + "\(printed(as: use).size), 0x\(String(first.byte, radix: 16)): call run with \(use.rawValue): .file(…), which leaves the "
+      + "bytes in that file as the program wrote them"
+    throw Refused(
+      "\(Running.firstWords(of: words)) ended with "
+        + end.followed(by: ", but its \(said)", or: "Its \(said)"),
+      end: onlyAStop(end))
+  }
+
+  private func textAndFirstOfNoUTF8(of use: FileOfAStart.Use) throws(NotReadBack) -> (
+    text: String, firstOfNoUTF8: ByteOfNoUTF8?
+  ) {
     let (file, size) = printed(as: use)
     do {
-      var text = Substring(try ProcessRunner.text(ofFile: file.path, upTo: size))
-      while text.last?.isNewline == true { text.removeLast() }
-      return String(text)
+      return try ProcessRunner.text(ofFile: file.path, upTo: size)
     } catch {
       throw NotReadBack(
         file.path, error, printedBy: words, whichEndedWith: end, end: onlyAStop(end))

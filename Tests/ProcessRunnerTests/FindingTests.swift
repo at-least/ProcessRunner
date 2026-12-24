@@ -11,18 +11,42 @@ import Testing
   }
 #endif
 
+private func inAFile(holding text: String, _ work: (String) throws -> Void) throws {
+  let file = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)")
+  try Data(text.utf8).write(to: file)
+  defer { try? FileManager.default.removeItem(at: file) }
+  try work(file.path)
+}
+
 /// A file is read in parts of 64 KiB, which begin within a character here: the "a" at the start of the file has each of the "é"
 /// begin at an odd place. What stands behind `upTo` was printed after the program's end, or is past its bound.
 @Test func aTextReadInPartsIsAsTheFileHasItUpToThePlaceThatIsAskedFor() throws {
-  let path = FileManager.default.temporaryDirectory.appending(
-    path: "process-runner-tests-\(UUID().uuidString)"
-  ).path
-  defer { try? FileManager.default.removeItem(atPath: path) }
   let printed = "a" + String(repeating: "é", count: 100_000)
-  try Data((printed + "printed later").utf8).write(to: URL(fileURLWithPath: path))
-  #expect(try text(ofFile: path, upTo: printed.utf8.count) == printed)
-  // a file that has become shorter since its size was looked at
-  #expect(try text(ofFile: path, upTo: 1_000_000) == printed + "printed later")
+  try inAFile(holding: printed + "printed later") { path in
+    let upToThePlace = try text(ofFile: path, upTo: printed.utf8.count).text
+    #expect(upToThePlace == printed)
+    // a file that has become shorter since its size was looked at
+    let upToItsEnd = try text(ofFile: path, upTo: 1_000_000).text
+    #expect(upToItsEnd == printed + "printed later")
+  }
+}
+
+/// What Swift takes for a line end, or for one character with it, stays: a form feed, U+2028, a "\r" with no "\n" behind it.
+@Test(arguments: [
+  ("a", "a"), ("a\n", "a"), ("a\r\n", "a"), ("a\n\r\n\n", "a"), ("\n", ""), ("\r\n\r\n", ""),
+  ("", ""),
+  ("a\nb\n", "a\nb"), ("a\r", "a\r"), ("a\r\r\n", "a\r"), ("a\n\r", "a\n\r"), ("a \n", "a "),
+  ("a\u{c}\n", "a\u{c}"), ("a\u{b}", "a\u{b}"), ("a\u{85}\n", "a\u{85}"),
+  ("a\u{2028}\n", "a\u{2028}"),
+  ("a\n\u{301}", "a\n\u{301}"),
+])
+func ofTheEndOfATextItsLineEndsAloneGo(printed: String, given: String) throws {
+  try inAFile(holding: printed) { path in
+    let read = try text(ofFile: path, upTo: printed.utf8.count).text
+    // by bytes, as "\r\n" is one character to Swift
+    #expect(Array(read.utf8) == Array(given.utf8))
+  }
 }
 
 /// None is made a path from the root, as the folder that it is read in may have none.

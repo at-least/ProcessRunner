@@ -1534,6 +1534,58 @@ func aFloodOfTheOneOfOutputAndErrorsWithinItsBoundTakesNothingFromTheOther(flood
   #expect(lines == (1...1024).map { "line \($0)" }.joined(separator: "\n"))
 }
 
+/// The first is within one part of the file as it is read, the next behind several; the third has the first byte of a character
+/// and no other.
+@Test(
+  arguments: [CallThatGivesText.attempt, .answer],
+  [
+    (#""before", "\xff\xfe""#, 7, 8, "ff"),
+    (#""\xc3\xa9" x 100000, "a\x80b""#, 200_002, 200_003, "80"),
+    (#""a\xe2\x82""#, 2, 3, "e2"),
+  ])
+func anOutputThatIsNoUTF8IsRefusedWithThePlaceOfItsFirstSuchByte(
+  call: CallThatGivesText, printed: (bytes: String, place: Int, count: Int, byte: String)
+) throws {
+  let words = ["perl", "-e", "print \(printed.bytes)"]
+  let refused = #expect(throws: Refused.self) { try call.texts(of: words) }
+  #expect(
+    refused?.description
+      == "\(Running.firstWords(of: words)) ended with exit status 0, but its output is no UTF-8: the first byte that is of no "
+      + "character is byte \(printed.place) of \(printed.count), 0x\(printed.byte): call run with output: .file(…), which leaves the "
+      + "bytes in that file as the program wrote them")
+  // it is not the cause
+  #expect(refused?.end == nil)
+}
+
+/// It was stopped, which nothing else tells the caller then.
+@Test func anOutputThatIsNoUTF8OfAProgramStoppedForItsTimeIsRefusedWithTheStop() throws {
+  let words = ["perl", "-e", #"syswrite STDOUT, "\xff"; sleep 300"#]
+  let refused = #expect(throws: Refused.self) { try attempt(words, stoppingAfter: .seconds(1)) }
+  let error = try #require(refused)
+  #expect(boundThatStopped(error.end) == .seconds(1))
+  #expect(
+    error.description.contains(
+      ". Its output is no UTF-8: the first byte that is of no character is byte 1 of 1, 0xff: "),
+    "\(error)")
+}
+
+@Test func whatIsShownToAReaderHasTheSignOfWhatIsNoUTF8InItsPlace() throws {
+  let words = ["perl", "-e", #"print STDERR "a\xffb"; exit 3"#]
+  let (end, output, errors) = try attempt(words)
+  #expect(end == .exited(3))
+  #expect(output == "")
+  #expect(errors == "a\u{FFFD}b")
+  #expect(try attemptInOneLog(words).log == "a\u{FFFD}b")
+  #expect(refusal { _ = try answer(words) }?.hasPrefix("a\u{FFFD}b\nperl ") == true)
+}
+
+/// By bytes, as "\r\n" is one character to Swift.
+@Test(arguments: CallThatGivesText.allCases)
+func theLineEndsAtTheEndOfATextAloneAreLeftOut(call: CallThatGivesText) throws {
+  let given = try call.texts(of: ["perl", "-e", #"print "a\n\x0c\r\r\n\n\r\n""#])
+  #expect(given.first.map { Array($0.utf8) } == Array("a\n\u{c}\r".utf8))
+}
+
 @Test(arguments: CallThatGivesText.allCases, [0, -1])
 func aBoundOfNoBytesIsRefusedBeforeTheStart(call: CallThatGivesText, bytes: Int) throws {
   try inFolder { folder in
@@ -1572,6 +1624,14 @@ func theMemoryOfACallDoesNotFollowWhatTheProgramPrints(call: String) throws {
     of: call, mebibytesOfOutput: 400, mebibytesOfErrors: 400, status: 0)
   #expect(said.contains("more than the 67108864 of outputUpTo:"), "\(said.suffix(600))")
   #expect(peak < 48 * 1024)
+}
+
+/// It is of 60 MiB: a process that held it twice would have more than 120.
+@Test func aTextWithinTheBoundIsHeldInMemoryOnce() throws {
+  let (peak, said) = try peakOfMemory(
+    of: "answer", mebibytesOfOutput: 60, mebibytesOfErrors: 0, status: 0)
+  #expect(said == "it gave [62914559] bytes")
+  #expect(peak < 110 * 1024)
 }
 
 /// Its errors are 60 MiB. A process that held them once would have more than those.

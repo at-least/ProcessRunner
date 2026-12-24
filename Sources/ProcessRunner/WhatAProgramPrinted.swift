@@ -58,10 +58,11 @@ struct FileToRead: ~Copyable {
     return bytes
   }
 
-  /// The place behind the last byte that is no line end at the end of the file: 0 where it holds no other. Read backwards in
-  /// parts, as nothing bounds how many there are.
-  func endOfItsText() throws(FileNotRead) -> Int {
-    var end = size
+  /// The place behind the last byte before `place` that is no line end there: 0 where there is no other. A line end is each
+  /// "\n" and each "\r\n", and nothing else: no "\r" alone, no form feed, no U+2028, which Swift takes for one too. Read
+  /// backwards in parts, as nothing bounds how many there are.
+  func endOfItsText(before place: Int) throws(FileNotRead) -> Int {
+    var end = min(place, size)
     // whether what stands behind `end` is a "\n", whose "\r" is a part of it
     var isBeforeALineFeed = false
     while end > 0 {
@@ -78,11 +79,24 @@ struct FileToRead: ~Copyable {
   }
 }
 
-/// What a program printed into a file, as far as `size`, with U+FFFD for what is no UTF-8. Read in parts, so that it is held once.
-func text(ofFile path: String, upTo size: Int) throws(FileNotRead) -> String {
+/// A byte that is no part of a character in UTF-8, or that begins one whose other bytes do not follow.
+struct ByteOfNoUTF8: Equatable {
+  let byte: UInt8
+  /// How many stand before it.
+  let place: Int
+}
+
+/// What a program printed into a file, as far as `size`, with U+FFFD for what is no UTF-8, and the first byte of that; without the
+/// line ends at its end. Read in parts, so that it is held once.
+func text(ofFile path: String, upTo size: Int) throws(FileNotRead) -> (
+  text: String, firstOfNoUTF8: ByteOfNoUTF8?
+) {
   let file = try FileToRead(path)
+  // looked for in the file: to take them from the text would copy it
+  let size = try file.endOfItsText(before: size)
   var text = ""
-  text.reserveCapacity(min(size, file.size))
+  text.reserveCapacity(size)
+  var firstOfNoUTF8: ByteOfNoUTF8?
   var start = 0
   while start < size {
     var part = try file.bytes(start..<min(start + 65_536, size))
@@ -94,10 +108,30 @@ func text(ofFile path: String, upTo size: Int) throws(FileNotRead) -> String {
     {
       part.removeSubrange(last...)
     }
-    text += String(decoding: part, as: UTF8.self)
+    if let valid = String(validating: part, as: UTF8.self) {
+      text += valid
+    } else {
+      firstOfNoUTF8 =
+        firstOfNoUTF8
+        ?? placeOfNoUTF8(in: part).map { ByteOfNoUTF8(byte: part[$0], place: start + $0) }
+      text += String(decoding: part, as: UTF8.self)
+    }
     start += part.count
   }
-  return text
+  return (text, firstOfNoUTF8)
+}
+
+private func placeOfNoUTF8(in bytes: [UInt8]) -> Int? {
+  var parser = Unicode.UTF8.ForwardParser()
+  var rest = bytes.makeIterator()
+  var place = 0
+  while true {
+    switch parser.parseScalar(from: &rest) {
+    case .valid(let character): place += character.count
+    case .error: return place
+    case .emptyInput: return nil
+    }
+  }
 }
 
 /// The last lines of a program's output or errors, for a refusal to show: nil where that holds nothing but line ends. The
@@ -106,7 +140,7 @@ func text(ofFile path: String, upTo size: Int) throws(FileNotRead) -> String {
 func lastLines(of use: FileOfAStart.Use, inFile path: String) throws(FileNotRead) -> String? {
   let (linesShown, bytesShown) = (40, 16_384)
   let file = try FileToRead(path)
-  let end = try file.endOfItsText()
+  let end = try file.endOfItsText(before: file.size)
   if end == 0 { return nil }
   let startOfThoseRead = max(0, end - bytesShown)
   let read = try file.bytes(startOfThoseRead..<end)
