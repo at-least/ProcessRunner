@@ -94,10 +94,13 @@ private func whereItsWordsAre(
 /// end, stands beyond the bound on the disk of the temporary folder until this call is over. For a larger output, `run` has it
 /// written to a file, `output: .file(…)`, which the caller reads in parts. A bound of 0 or less is refused.
 ///
-/// Refused too where what it printed cannot be read back: the folder it printed into is left then, for that to be read there,
-/// and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder cannot be removed,
-/// which may hold what was printed still. Of a program that ran past `bound` either refusal has the `.stoppedByThisProcess` as
-/// its `end`; an end of the program's own is in its words alone, as it is not the cause.
+/// Each of the two files is open in this process from before the start until this call is over, and is looked at and read by that
+/// alone, whatever the program does to its name. Where no file is left to open the start is refused, before the program has done
+/// anything. Refused too where the system does not read back what it printed, as from a disk that fails: the folder it printed
+/// into is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
+/// Refused too where that folder cannot be removed, which may hold what was printed still. Of a program that ran past `bound`
+/// either refusal has the `.stoppedByThisProcess` as its `end`; an end of the program's own is in its words alone, as it is not
+/// the cause.
 ///
 /// The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it
 /// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
@@ -138,7 +141,7 @@ public func attempt(
 /// Each "\n" and each "\r\n" that stands at the end of `log` is left out, and nothing else. It has U+FFFD in place of bytes that
 /// are no UTF-8. Whoever needs either as the program wrote it has `run` write both to one file.
 ///
-/// `outputUpTo` is how many bytes the two may have together. All else is as at
+/// `outputUpTo` is how many bytes the two may have together. This process has the one file open. All else is as at
 /// `attempt(_:in:environment:outputUpTo:stoppingAfter:)`.
 ///
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
@@ -204,9 +207,9 @@ public func attempt(
 /// `outputUpTo` is as at `attempt(_:in:environment:outputUpTo:stoppingAfter:)`: the bound of the output, and of the errors by
 /// themselves, though they are not given. Refused, as there, where the output is no UTF-8.
 ///
-/// Refused too, with nothing of what it printed, where that cannot be read back: the folder it printed into is left then, for that
-/// to be read there, and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder
-/// cannot be removed, which may hold what was printed still.
+/// This process has the two files open, as at `attempt`. Refused too, with nothing of what it printed, where the system does not
+/// read that back: the folder it printed into is left then, for that to be read there, and the refusal says how both are done,
+/// to read it and to remove the folder. Refused too where that folder cannot be removed, which may hold what was printed still.
 ///
 /// The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it
 /// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
@@ -264,7 +267,8 @@ private func refuseNoOutput(_ bytes: Int, for words: [String]) throws(Refused) {
 private struct Printed {
   let words: [String]
   let end: End
-  /// The same file twice where it is in one.
+  /// With what each held at the program's end, or as it was ended for that where this was more. The same file twice where it is in
+  /// one.
   private let output, errors: (file: PrintedFile, size: Int)
   private let isInOneFile: Bool
 
@@ -272,19 +276,30 @@ private struct Printed {
     by words: [String], in folder: String?, environment: ProgramEnvironment, isInOneFile: Bool,
     outputUpTo bytes: Int, stoppingAfter bound: Duration, atASignal: AtASignal, scratch: String
   ) throws {
-    let output = PrintedFile(
-      path: "\(scratch)/output", holds: isInOneFile ? [.output, .errors] : [.output], bound: bytes)
-    let errors =
-      isInOneFile
-      ? output : PrintedFile(path: "\(scratch)/errors", holds: [.errors], bound: bytes)
-    let (end, sizes) = try Running(
+    func made(_ name: FileOfAStart.Use, for holds: [FileOfAStart.Use]) throws -> PrintedFile {
+      let path = "\(scratch)/\(name.rawValue)"
+      do { return try PrintedFile(making: path, for: holds, bound: bytes) } catch {
+        throw RefusedStart(
+          words: words, program: "", folder: folder, steps: [], error: error.error
+        ).refusal(toOpen: FileOfAStart(use: name, path: path, isOfThisLibrary: true))
+      }
+    }
+    let output = try made(.output, for: isInOneFile ? [.output, .errors] : [.output])
+    let errors = isInOneFile ? output : try made(.errors, for: [.errors])
+    let (end, endedFor) = try Running(
       words, in: folder, environment: environment, output: .file(output.path),
       errors: .file(errors.path), atASignal: atASignal, scratch: scratch
     ).wait(stoppingAfter: bound, printingInto: isInOneFile ? [output] : [output, errors])
     self.words = words
     self.end = end
-    self.output = (output, sizes[0])
-    self.errors = (errors, sizes[sizes.count - 1])
+    func size(of file: PrintedFile, atLeast endedFor: Int) throws -> Int {
+      do { return max(try file.size(), endedFor) } catch {
+        throw NotReadBack(
+          file.path, error, printedBy: words, whichEndedWith: end, end: onlyAStop(end))
+      }
+    }
+    self.output = (output, try size(of: output, atLeast: endedFor[0]))
+    self.errors = (errors, try size(of: errors, atLeast: endedFor[endedFor.count - 1]))
     self.isInOneFile = isInOneFile
   }
 
@@ -343,7 +358,7 @@ private struct Printed {
   ) {
     let (file, size) = printed(as: use)
     do {
-      return try ProcessRunner.text(ofFile: file.path, upTo: size)
+      return try file.text(upTo: size)
     } catch {
       throw NotReadBack(
         file.path, error, printedBy: words, whichEndedWith: end, end: onlyAStop(end))
@@ -352,16 +367,17 @@ private struct Printed {
 
   /// For the refusal of an end, which has it whatever else is wrong.
   func lastLines(of use: FileOfAStart.Use) throws(NotReadBack) -> String? {
-    let path = printed(as: use).file.path
-    do { return try ProcessRunner.lastLines(of: use, inFile: path) } catch {
-      throw NotReadBack(path, error, printedBy: words, whichEndedWith: end, end: end)
+    let file = printed(as: use).file
+    do { return try file.lastLines(of: use) } catch {
+      throw NotReadBack(
+        file.path, error, printedBy: words, whichEndedWith: end, end: end)
     }
   }
 }
 
-/// What a program printed is there, or was, and this process cannot read it: the folder it is in is not removed then.
+/// The system refused a read of what a program printed: the folder it is in is not removed then.
 private struct NotReadBack: Error {
-  /// With the file, the system's words and what mends that, and nothing of the folder.
+  /// With the file, the system's words and what to look at, and nothing of the folder.
   let description: String
   /// Where the call is refused for that in any case, and a stop always: nothing else tells the caller then that the bound was
   /// met, nor what may still run.
@@ -371,13 +387,12 @@ private struct NotReadBack: Error {
     _ path: String, _ notRead: FileNotRead, printedBy words: [String],
     whichEndedWith itsEnd: End, end: End?
   ) {
-    let mend =
-      mendOfNoFileLeftToOpen(notRead.error).map { "no file is left to open. \($0)" }
-      ?? "it is a file that this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
     description =
       "\(Running.firstWords(of: words)) ended with "
       + itsEnd.followed(by: ", but what it printed", or: "What it printed")
-      + " cannot be read from \(path): \(unsafe String(cString: strerror(notRead.error))): \(mend)"
+      + " cannot be read from \(path): \(unsafe String(cString: strerror(notRead.error))): what mends it is not known "
+      + "here. Look at the disk that holds the temporary folder, as with df -h "
+      + "\(quotedForAShell(FileManager.default.temporaryDirectory.path)), and at what the system's log says of it"
     self.end = end
   }
 }

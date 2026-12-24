@@ -1,41 +1,45 @@
 import Foundation
 
-/// A file that the library has a program print into, to give what it holds.
-struct PrintedFile {
+/// The system's number of why a file could not be opened or read.
+struct FileNotRead: Error { let error: Int32 }
+
+/// A file that the library has a program print into, to give what it holds. It is made and opened before the program is started,
+/// and closed as nothing holds this any more. It is looked at and read by its descriptor alone: a program may remove the name of
+/// its file, or have another file there, a pipe too, and print on.
+final class PrintedFile: Sendable {
   let path: String
   /// Which of the two it holds, or both.
   let holds: [FileOfAStart.Use]
   /// The bytes that it may hold.
   let bound: Int
-
-  /// By its name alone, as this is asked again and again while the program runs. 0 where it is not there or cannot be asked for,
-  /// which the read of it says.
-  var size: Int { fileStatus(path).map { Int($0.st_size) } ?? 0 }
-}
-
-/// The system's number of why a file could not be read.
-struct FileNotRead: Error { let error: Int32 }
-
-/// A file that a program printed into, of any size: it is read in parts, by their places.
-struct FileToRead: ~Copyable {
   private let descriptor: Int32
-  /// As it was opened. What the program started may print on after its end, and none of that is asked for.
-  let size: Int
 
-  init(_ path: String) throws(FileNotRead) {
-    let descriptor = unsafe open(path, O_RDONLY | O_CLOEXEC)
-    guard descriptor >= 0 else { throw FileNotRead(error: errno) }
-    var found = stat()
-    guard unsafe fstat(descriptor, &found) == 0 else {
+  init(making path: String, for holds: [FileOfAStart.Use], bound: Int) throws(FileNotRead) {
+    // none is there: its folder was made for it
+    var descriptor = unsafe open(path, O_RDONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
+    if (0...2).contains(descriptor) {
+      // of a process that has closed its own output, whose next print would be to this file
+      let own = descriptor
+      descriptor = fcntl(own, F_DUPFD_CLOEXEC, 3)
       let error = errno
-      close(descriptor)
-      throw FileNotRead(error: error)
+      close(own)
+      errno = error
     }
+    guard descriptor >= 0 else { throw FileNotRead(error: errno) }
     self.descriptor = descriptor
-    size = Int(found.st_size)
+    self.path = path
+    self.holds = holds
+    self.bound = bound
   }
 
   deinit { close(descriptor) }
+
+  /// What it holds now. What the program started may print on after its end.
+  func size() throws(FileNotRead) -> Int {
+    var found = stat()
+    guard unsafe fstat(descriptor, &found) == 0 else { throw FileNotRead(error: errno) }
+    return Int(found.st_size)
+  }
 
   /// Fewer where the file has become shorter since.
   func bytes(_ places: Range<Int>) throws(FileNotRead) -> [UInt8] {
@@ -62,7 +66,7 @@ struct FileToRead: ~Copyable {
   /// "\n" and each "\r\n", and nothing else: no "\r" alone, no form feed, no U+2028, which Swift takes for one too. Read
   /// backwards in parts, as nothing bounds how many there are.
   func endOfItsText(before place: Int) throws(FileNotRead) -> Int {
-    var end = min(place, size)
+    var end = place
     // whether what stands behind `end` is a "\n", whose "\r" is a part of it
     var isBeforeALineFeed = false
     while end > 0 {
@@ -83,6 +87,74 @@ struct FileToRead: ~Copyable {
     }
     return 0
   }
+
+  /// What it holds as far as `size`, with U+FFFD for what is no UTF-8, and the first byte of that; without the
+  /// line ends at its end. Read in parts, so that it is held once.
+  func text(upTo size: Int) throws(FileNotRead) -> (
+    text: String, firstOfNoUTF8: ByteOfNoUTF8?
+  ) {
+    // looked for in the file: to take them from the text would copy it
+    let size = try endOfItsText(before: size)
+    var text = ""
+    text.reserveCapacity(size)
+    var firstOfNoUTF8: ByteOfNoUTF8?
+    var start = 0
+    while start < size {
+      var part = try bytes(start..<min(start + 65_536, size))
+      if part.isEmpty { break }
+      // what may be a character's first bytes alone is read again with the rest of it
+      if start + part.count < size,
+        let last = part.indices.suffix(3).last(where: { part[$0] >= 0xC0 }),
+        last > 0
+      {
+        part.removeSubrange(last...)
+      }
+      if let valid = String(validating: part, as: UTF8.self) {
+        text += valid
+      } else {
+        firstOfNoUTF8 =
+          firstOfNoUTF8
+          ?? placeOfNoUTF8(in: part).map { ByteOfNoUTF8(byte: part[$0], place: start + $0) }
+        text += String(decoding: part, as: UTF8.self)
+      }
+      start += part.count
+    }
+    return (text, firstOfNoUTF8)
+  }
+
+  /// The last lines of a program's output or errors, for a refusal to show: nil where that holds nothing but line ends. The
+  /// end of the file is read alone, so that neither the refusal nor the memory it takes follows what the program printed, be it one
+  /// line with no end. What is left out is said first: in bytes, and in lines where they are known, which is where all of it
+  /// was read.
+  func lastLines(of use: FileOfAStart.Use) throws(FileNotRead) -> String? {
+    let (linesShown, bytesShown) = (40, 16_384)
+    let size = try size()
+    let end = try endOfItsText(before: size)
+    if end == 0 { return nil }
+    let startOfThoseRead = max(0, end - bytesShown)
+    let read = try bytes(startOfThoseRead..<end)
+    // by bytes: a line may end by "\r\n", which is one character of Swift's and none of "\n", and to compare characters may take
+    // the square of the number of marks behind a letter
+    let lineFeeds = read.indices.filter { read[$0] == UInt8(ascii: "\n") }
+    let shown =
+      if lineFeeds.count >= linesShown {
+        read[(lineFeeds[lineFeeds.count - linesShown] + 1)...]
+      } else if startOfThoseRead > 0 {
+        // from the first byte that begins a character, which is among the first four where the text is UTF-8
+        read[(read.prefix(3).firstIndex { $0 & 0xC0 != 0x80 } ?? min(3, read.count))...]
+      } else {
+        read[...]
+      }
+    let left = startOfThoseRead + shown.startIndex
+    let text = String(decoding: shown, as: UTF8.self)
+    if left == 0 { return text }
+    let itsLines =
+      startOfThoseRead == 0
+      ? "which are the first \(lineFeeds.count + 1 - linesShown) of \(lineFeeds.count + 1) lines"
+      : "whose lines were not counted"
+    return
+      "(the first \(left) of the \(size) bytes of its \(use.rawValue) are left out, \(itsLines))\n\(text)"
+  }
 }
 
 /// A byte that is no part of a character in UTF-8, or that begins one whose other bytes do not follow.
@@ -90,41 +162,6 @@ struct ByteOfNoUTF8: Equatable {
   let byte: UInt8
   /// How many stand before it.
   let place: Int
-}
-
-/// What a program printed into a file, as far as `size`, with U+FFFD for what is no UTF-8, and the first byte of that; without the
-/// line ends at its end. Read in parts, so that it is held once.
-func text(ofFile path: String, upTo size: Int) throws(FileNotRead) -> (
-  text: String, firstOfNoUTF8: ByteOfNoUTF8?
-) {
-  let file = try FileToRead(path)
-  // looked for in the file: to take them from the text would copy it
-  let size = try file.endOfItsText(before: size)
-  var text = ""
-  text.reserveCapacity(size)
-  var firstOfNoUTF8: ByteOfNoUTF8?
-  var start = 0
-  while start < size {
-    var part = try file.bytes(start..<min(start + 65_536, size))
-    if part.isEmpty { break }
-    // what may be a character's first bytes alone is read again with the rest of it
-    if start + part.count < size,
-      let last = part.indices.suffix(3).last(where: { part[$0] >= 0xC0 }),
-      last > 0
-    {
-      part.removeSubrange(last...)
-    }
-    if let valid = String(validating: part, as: UTF8.self) {
-      text += valid
-    } else {
-      firstOfNoUTF8 =
-        firstOfNoUTF8
-        ?? placeOfNoUTF8(in: part).map { ByteOfNoUTF8(byte: part[$0], place: start + $0) }
-      text += String(decoding: part, as: UTF8.self)
-    }
-    start += part.count
-  }
-  return (text, firstOfNoUTF8)
 }
 
 private func placeOfNoUTF8(in bytes: [UInt8]) -> Int? {
@@ -138,37 +175,4 @@ private func placeOfNoUTF8(in bytes: [UInt8]) -> Int? {
     case .emptyInput: return nil
     }
   }
-}
-
-/// The last lines of a program's output or errors, for a refusal to show: nil where that holds nothing but line ends. The
-/// end of the file is read alone, so that neither the refusal nor the memory it takes follows what the program printed, be it one
-/// line with no end. What is left out is said first: in bytes, and in lines where they are known, which is where all of it was read.
-func lastLines(of use: FileOfAStart.Use, inFile path: String) throws(FileNotRead) -> String? {
-  let (linesShown, bytesShown) = (40, 16_384)
-  let file = try FileToRead(path)
-  let end = try file.endOfItsText(before: file.size)
-  if end == 0 { return nil }
-  let startOfThoseRead = max(0, end - bytesShown)
-  let read = try file.bytes(startOfThoseRead..<end)
-  // by bytes: a line may end by "\r\n", which is one character of Swift's and none of "\n", and to compare characters may take
-  // the square of the number of marks behind a letter
-  let lineFeeds = read.indices.filter { read[$0] == UInt8(ascii: "\n") }
-  let shown =
-    if lineFeeds.count >= linesShown {
-      read[(lineFeeds[lineFeeds.count - linesShown] + 1)...]
-    } else if startOfThoseRead > 0 {
-      // from the first byte that begins a character, which is among the first four where the text is UTF-8
-      read[(read.prefix(3).firstIndex { $0 & 0xC0 != 0x80 } ?? min(3, read.count))...]
-    } else {
-      read[...]
-    }
-  let left = startOfThoseRead + shown.startIndex
-  let text = String(decoding: shown, as: UTF8.self)
-  if left == 0 { return text }
-  let itsLines =
-    startOfThoseRead == 0
-    ? "which are the first \(lineFeeds.count + 1 - linesShown) of \(lineFeeds.count + 1) lines"
-    : "whose lines were not counted"
-  return
-    "(the first \(left) of the \(file.size) bytes of its \(use.rawValue) are left out, \(itsLines))\n\(text)"
 }

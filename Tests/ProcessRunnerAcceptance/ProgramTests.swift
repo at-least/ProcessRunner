@@ -1528,6 +1528,52 @@ func aProgramEndedForWhatItPrintedIsRefusedForItAlsoWhereItTakesThatBack(call: C
   #expect(text.hasPrefix("\(Running.firstWords(of: words)) ended with its stop"), "\(text)")
 }
 
+/// What it prints on is held to the bound as before, though no name leads to it. It ends by itself after 100 MB, so that a fault
+/// fills no disk.
+@Test(arguments: CallThatGivesText.allCases)
+func aProgramThatRemovesItsOutputIsHeldToItsBound(call: CallThatGivesText) throws {
+  let words = [
+    "perl", "-e",
+    findingTheFileOfItsErrors
+      + #"unlink "$folder/output" or die "$!"; syswrite STDOUT, "x" x 1000 for 1 .. 100000; sleep 300"#,
+  ]
+  let refused = #expect(throws: Refused.self) { try call.texts(of: words, outputUpTo: 65_536) }
+  let error = try #require(refused)
+  guard case .stoppedByThisProcess(let stop) = error.end else {
+    Issue.record("its end is no stop: \(error)")
+    return
+  }
+  #expect(stop.outputBoundPassed == 65_536)
+}
+
+private func saidWithFewFilesLeft(_ left: Int, to call: String, file: String) throws -> String {
+  try attemptInOneLog(
+    [
+      try besideTheTests("signalled-program"), "prints-with-few-files-left-to-open", file, call,
+      "\(left)",
+    ], stoppingAfter: timeThatOnlyAFaultTakes
+  ).log
+}
+
+/// So that nothing of what a program printed is lost for it. With one file left, `attempt` and `answer` have none for the errors.
+@Test(arguments: [
+  ("attempt", 0), ("attempt", 1), ("attemptInOneLog", 0), ("answer", 0), ("answer", 1),
+])
+func aCallWithNoFileLeftForWhatItsProgramPrintsIsRefusedBeforeTheStart(call: String, left: Int)
+  throws
+{
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let text = try saidWithFewFilesLeft(left, to: call, file: file)
+    #expect(
+      text
+        == "\(noCauseGiven)\nrefused: cannot start sh -c touch \"$1\"; echo printed sh \(file): Too many open files: no file is left to "
+        + "open. Close files that this process holds open, or raise its limit of open files (ulimit -n), before this start\ncleaned up"
+    )
+    #expect(!FileManager.default.fileExists(atPath: file))
+  }
+}
+
 /// It may have ended by itself before its size was looked at: which of the two its end is hangs on the machine, and the call is
 /// refused for either.
 @Test(arguments: CallThatGivesText.allCases)
@@ -2562,8 +2608,7 @@ private let runningInAGroupOfItsOwn =
     }
   }
 
-  /// The calls that give what the program printed cannot read it then, for the same cause. That one refusal gives the stop as well, with
-  /// what may still run, by its value and in its words.
+  /// The calls that give what a program printed have opened its files before the start, and give it all the same.
   @Test(arguments: ["run", "attempt", "attemptInOneLog", "answer"])
   func eachWayOfRunningAProgramSaysWhereWhatItStartedCouldNotBeLookedForPastTheBound(call: String)
     throws
@@ -2577,30 +2622,46 @@ private let runningInAGroupOfItsOwn =
     let pid = try #require(
       text.firstMatch(of: /What the program ([0-9]+) had/)?.output.1, "\(text)")
     let end = "\(stoppedAfter1Second). \(whatItStartedIsNotKnown(of: pid))\(limitOfOpenFiles)"
-    let refusal = "\(causeGiven)\nrefused: sleep 300 ended with \(end)"
-    if call == "run" {
-      #expect(text == "its end is given: \(end)\n\(refusal)\ncleaned up")
-    } else {
-      let folder = try #require(text.firstMatch(of: /The folder (.+) is not removed:/)?.output.1)
-      #expect(
-        text.hasPrefix(
-          "its end is given: \(end)\n\(refusal). What it printed cannot be read from \(folder)/"),
-        "\(text)")
-      try FileManager.default.removeItem(atPath: String(folder))
-    }
+    let printedNothing = call == "answer" ? ". It printed no text" : ""
+    #expect(
+      text
+        == (call.hasPrefix("attempt")
+          ? "\(causeGiven)\nit ended with \(end)\nthe work went on\ncleaned up"
+          : "its end is given: \(end)\n\(causeGiven)\nrefused: sleep 300 ended with \(end)\(printedNothing)\ncleaned up")
+    )
   }
 
-  /// Each prints into a folder of its own, whose name is made with no file to open.
-  @Test func twoAttemptsBegunWithNoFileLeftToOpenGiveEachItsOwn() throws {
+  /// Each prints into a folder of its own, whose name is made with no file to open, and has its own files open.
+  @Test func twoAttemptsBegunWithFewFilesLeftToOpenGiveEachItsOwn() throws {
     try inFolder { folder in
       let (_, text) = try attemptInOneLog(
         [
-          try besideTheTests("signalled-program"), "attempts-two-at-once-with-no-file-left-to-open",
-          "\(folder)/file",
+          try besideTheTests("signalled-program"),
+          "attempts-two-at-once-with-few-files-left-to-open", "\(folder)/file",
         ], stoppingAfter: timeThatOnlyAFaultTakes)
       #expect(
         text.split(separator: "\n").sorted()
           == ["cleaned up", "one printed one", "the work went on", "two printed two"], "\(text)")
+    }
+  }
+
+  /// `attempt` and `answer` hold two files open while their program runs, and `attemptInOneLog` one: nothing more is needed. Not
+  /// on macOS, where a start may open the program's files beside those that this process holds.
+  @Test(arguments: [("attempt", 2), ("attemptInOneLog", 1), ("answer", 2)])
+  func aCallHasEnoughWithTheFilesThatItReads(call: String, left: Int) throws {
+    try inFolder { folder in
+      let text = try saidWithFewFilesLeft(left, to: call, file: "\(folder)/file")
+      let given = call == "attempt" ? #"["printed", ""]"# : #"["printed"]"#
+      #expect(text == "it gave \(given)\nthe work went on\ncleaned up")
+    }
+  }
+
+  /// As a program does that has closed its input: what it opens next has the number 0, and the program's file is not to be that.
+  @Test func theFileOfAProgramIsNotTheInputOfAProcessThatHasClosedItsOwn() async {
+    await #expect(processExitsWith: .success) {
+      close(0)
+      let found = try attempt(["sh", "-c", "readlink /proc/$PPID/fd/0; :"])
+      #expect(found.output == "")
     }
   }
 

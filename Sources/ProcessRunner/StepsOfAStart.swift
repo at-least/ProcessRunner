@@ -6,15 +6,20 @@ enum StepOfAStart {
   case opens(FileOfAStart)
   case enters(folder: String)
 
-  /// In the order in which the start does them.
+  /// In the order in which the start does them. `scratch` is the folder that holds the files that this library made for the start.
   static func all(
-    input: String, output: OutputDestination, errors: OutputDestination, folder: String?
+    input: String, output: OutputDestination, errors: OutputDestination, folder: String?,
+    scratch: String? = nil
   ) -> [Self] {
     let written = [(FileOfAStart.Use.output, output), (.errors, errors)].compactMap {
-      use, destination in
-      if case .file(let path) = destination { FileOfAStart(use: use, path: path) } else { nil }
+      use, destination -> FileOfAStart? in
+      guard case .file(let path) = destination else { return nil }
+      let isOfThisLibrary = scratch.map { path.bytesBegin(with: "\($0)/") } ?? false
+      return FileOfAStart(use: use, path: path, isOfThisLibrary: isOfThisLibrary)
     }
-    return ([FileOfAStart(use: .input, path: input)] + written).map { .opens($0) }
+    return ([FileOfAStart(use: .input, path: input, isOfThisLibrary: false)] + written).map {
+      .opens($0)
+    }
       + (folder.map { [.enters(folder: $0)] } ?? [])
   }
 }
@@ -54,10 +59,16 @@ struct FileOfAStart {
 
   let use: Use
   let path: String
+  /// Made by this library before the start, which reads what the program prints there by the descriptor that it has of it.
+  let isOfThisLibrary: Bool
 
   /// One written to is emptied first, as what an earlier program left there would be read as this one's; and appended to,
-  /// so a program's output and its errors can share a file.
-  var flags: Int32 { use == .input ? O_RDONLY : O_WRONLY | O_CREAT | O_TRUNC | O_APPEND }
+  /// so a program's output and its errors can share a file. One of this library's is not made where it is gone: the program
+  /// would print into another than the one that is read.
+  var flags: Int32 {
+    if use == .input { return O_RDONLY }
+    return O_WRONLY | O_TRUNC | O_APPEND | (isOfThisLibrary ? 0 : O_CREAT)
+  }
 
   /// Whether a start empties it, as `flags` ask. macOS does not by a path that names a descriptor: it opens that descriptor
   /// again, and leaves what its file holds.

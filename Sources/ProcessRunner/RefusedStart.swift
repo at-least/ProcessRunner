@@ -8,25 +8,34 @@ struct RefusedStart {
   let program: String
   let folder: String?
   let steps: [StepOfAStart]
-  /// The folder that this library made for what the program prints, where its caller names no file for that.
-  let scratch: String?
   /// The system's number of its error.
   let error: Int32
 
-  func refusal() -> Refused {
-    let start =
-      "cannot start \(Running.firstWords(of: words))\(folder.map { " in \($0)" } ?? "")"
-    let systemsWords = unsafe String(cString: strerror(error))
-    if let mend = mendOfNoFileLeftToOpen(error) {
-      return Refused(
-        "\(start): \(systemsWords): no file is left to open. \(mend), before this start")
+  private var start: String {
+    "cannot start \(Running.firstWords(of: words))\(folder.map { " in \($0)" } ?? "")"
+  }
+
+  private var systemsWords: String { unsafe String(cString: strerror(error)) }
+
+  private func refusalOfNoFileLeftToOpen() -> Refused? {
+    mendOfNoFileLeftToOpen(error).map {
+      Refused("\(start): \(systemsWords): no file is left to open. \($0), before this start")
     }
+  }
+
+  /// Where it is known which file could not be opened.
+  func refusal(toOpen file: FileOfAStart) -> Refused {
+    refusalOfNoFileLeftToOpen()
+      ?? Refused("\(start) or open \(file.path): \(systemsWords): \(causeAndMend(in: file))")
+  }
+
+  func refusal() -> Refused {
+    if let refused = refusalOfNoFileLeftToOpen() { return refused }
     // refused as no process could be made, so that the start opened no file: a look, made as one can be again, would make
     // those that are not there
     let isOfNoStep = [EAGAIN, ENOMEM].contains(error)
     switch isOfNoStep ? .theProgram : causeOfAStartRefused(with: error, of: steps) {
-    case .step(.opens(let file)):
-      return Refused("\(start) or open \(file.path): \(systemsWords): \(causeAndMend(in: file))")
+    case .step(.opens(let file)): return refusal(toOpen: file)
     case .step(.enters(let folder)):
       let path = fromTheRoot(folder)
       let look = "ls -ld \(quotedForAShell(path))"
@@ -99,7 +108,7 @@ struct RefusedStart {
     default:
       let written = steps.compactMap { step in
         // the library's own are gone as this is read
-        if case .opens(let file) = step, file.use != .input, scratch == nil {
+        if case .opens(let file) = step, file.use != .input, !file.isOfThisLibrary {
           quotedForAShell(fromTheRoot(file.path))
         } else {
           nil
@@ -128,7 +137,7 @@ struct RefusedStart {
 
   private func causeAndMend(in file: FileOfAStart) -> String {
     let its = "it is the file of its \(file.use.rawValue) that cannot be opened"
-    if let scratch, file.path.bytesBegin(with: "\(scratch)/") {
+    if file.isOfThisLibrary {
       return
         "\(its), which this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
     }

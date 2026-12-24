@@ -26,7 +26,7 @@ private func commandsThatRemove(_ folder: String) -> (giveTheRight: String, remo
 /// For a program in perl: `$file`, the path of the file that its errors go to, by the file's name, and `$folder`, the one it
 /// is in. Linux gives that as a link, and a Mac by F_GETPATH, 50, there with what the links in it name in their place, so not
 /// as the library writes it.
-private let findingTheFileOfItsErrors = #"""
+let findingTheFileOfItsErrors = #"""
   my $file = "\0" x 1024;
   if ($^O eq "darwin") { fcntl(STDERR, 50, $file) or die "$!"; $file =~ s/\0.*//s }
   else { $file = readlink("/proc/self/fd/2") or die "$!" }
@@ -775,94 +775,59 @@ func anAttemptOrAnAnswerThatCannotMakeItsFilesNamesTheTemporaryFolder(isAnAttemp
   }
 #endif
 
-/// What an `attempt` or an `answer` is refused with whose program prints, does `hiding` to the file that it prints into,
-/// `$file`, and ends with 3; the words it is to be refused with, where the system says `systemsWords` of that file; and the
-/// file and its folder, as the program finds them.
-private func refusalOfWhatCannotBeReadBack(
-  after hiding: String, isAnAttempt: Bool, saying systemsWords: String
-) throws -> (refused: Refused?, wanted: String, folder: String, file: String) {
-  try inFolder { folder in
-    let named = "\(folder)/named"
-    let script =
-      writingThePathOfItsFolder + #"""
-        print STDERR "printed\n";
-
-        """# + "\(hiding) or die \"$!\"; exit 3;"
-    let words = ["perl", "-e", script, named]
-    var refused: Refused?
-    do {
-      if isAnAttempt { _ = try attempt(words) } else { _ = try answer(words) }
-    } catch let error as Refused { refused = error }
-    let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
-    let left = asTheLibraryWritesIt(itsFolder)
-    let wanted =
-      "\(Running.firstWords(of: words)) ended with exit status 3, but what it printed cannot be read from "
-      + "\(left)/errors: \(systemsWords): it is a file that this library makes in the temporary folder: "
-      + lookAtTheTemporaryFolder(quoted(FileManager.default.temporaryDirectory.path))
-      + ". The folder \(left) is not removed: \(whatIsLeft(in: left))"
-    return (refused, wanted, itsFolder, "\(itsFolder)/errors")
-  }
-}
-
-@Test(.enabled(if: isNotRoot, "root may read every file"), arguments: [true, false])
-func whatAnAttemptOrAnAnswerMayNotReadBackIsLeftToBeReadByTheCommandsOfTheRefusal(
-  isAnAttempt: Bool
+/// What stands at the name of the file by the end is another file, one that may not be read, a pipe, whose opening would hold
+/// until somebody writes to it, or nothing.
+@Test(
+  arguments: CallThatGivesText.allCases,
+  [
+    #"chmod(0, $file)"#, #"unlink($file)"#,
+    #"rename($file, "$file.old") and open(F, ">$file") and print F "of another\n" and close F"#,
+    #"unlink($file) and !system("mkfifo", $file)"#,
+  ])
+func whatAProgramPrintsIsGivenWhateverItDoesToTheNameOfItsFile(
+  call: CallThatGivesText, hiding: String
 ) throws {
-  let (refused, wanted, folder, file) = try refusalOfWhatCannotBeReadBack(
-    after: "chmod(0, $file)", isAnAttempt: isAnAttempt, saying: "Permission denied")
-  #expect(refused?.description == wanted)
-  // the end that an answer is refused for in any case is given as ever
-  #expect(refused?.end == (isAnAttempt ? nil : .exited(3)))
-  try #require(FileManager.default.fileExists(atPath: file))
-  let (giveTheRight, remove) = commandsThatRemove(folder)
-  try run(["sh", "-c", giveTheRight], output: nowhere, errors: .ofThisProcess)
-  #expect(try String(contentsOfFile: file, encoding: .utf8) == "printed\n")
-  try run(["sh", "-c", remove], output: nowhere, errors: .ofThisProcess)
-  #expect(!FileManager.default.fileExists(atPath: folder))
+  let words = [
+    "perl", "-e",
+    findingTheFileOfItsErrors
+      + #"$file =~ s/errors$/output/; syswrite STDOUT, "before\n"; \#(hiding) or die "$!"; syswrite STDOUT, "after\n""#,
+  ]
+  let given = try call.texts(of: words)
+  #expect(given == ["before\nafter"] + (call == .attempt ? [""] : []))
 }
 
-/// The library does not look for what else is in the folder.
-@Test(arguments: [true, false])
-func whatAnAttemptOrAnAnswerCannotReadBackIsRefusedWithTheFileAndTheFolderIsLeft(
-  isAnAttempt: Bool
-) throws {
-  let (refused, wanted, folder, file) = try refusalOfWhatCannotBeReadBack(
-    after: "unlink($file)", isAnAttempt: isAnAttempt, saying: "No such file or directory")
-  #expect(refused?.description == wanted)
-  #expect(refused?.end == (isAnAttempt ? nil : .exited(3)))
-  #expect(!FileManager.default.fileExists(atPath: file))
-  try #require(FileManager.default.fileExists(atPath: folder))
-  try FileManager.default.removeItem(atPath: folder)
-}
-
+/// By a descriptor that is open for writing alone, as no disk at hand fails. The folder is left, with what was printed.
 @Test(arguments: [
-  // the program prints to its errors, and the output is read first
-  (call: "attempt", status: "0", file: "output", printedInto: "errors"),
-  (call: "attemptInOneLog", status: "0", file: "output", printedInto: "output"),
-  (call: "answer", status: "1", file: "errors", printedInto: "errors"),
+  (call: "attempt", status: "0", file: "errors"),
+  (call: "attemptInOneLog", status: "0", file: "output"),
+  (call: "answer", status: "1", file: "errors"),
 ])
-func whatCannotBeReadBackWithNoFileLeftToOpenIsRefusedWithWhatFreesOneAndIsLeft(
-  call: String, status: String, file: String, printedInto: String
+func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
+  call: String, status: String, file: String
 ) throws {
   try inFolder { folder in
     let (_, text) = try attemptInOneLog(
       [
-        try besideTheTests("signalled-program"), "reads-back-with-no-file-left-to-open",
-        "\(folder)/file", call, status, writingThePathOfItsFolder,
+        try besideTheTests("signalled-program"), "cannot-read-back-what-its-program-printed",
+        "\(folder)/file", call, status, writingThePathOfItsFolder, file,
       ], stoppingAfter: timeThatOnlyAFaultTakes * 2)
-    let left = asTheLibraryWritesIt(
-      try String(contentsOfFile: "\(folder)/file.folder", encoding: .utf8))
-    defer { try? FileManager.default.removeItem(atPath: left) }
+    let itsFolder = try String(contentsOfFile: "\(folder)/file.folder", encoding: .utf8)
+    let left = asTheLibraryWritesIt(itsFolder)
     // the script among them is of many lines
     let words = try #require(
-      text.firstMatch(of: /its words are ((?s:.+?))\nwhy the processes/)?.output.1, "\(text)")
+      text.firstMatch(of: /its words are ((?s:.+?))\nrefused:/)?.output.1, "\(text)")
+    let temporary = quoted(FileManager.default.temporaryDirectory.path)
     #expect(
       text
-        == "its words are \(words)\n\(noCauseGiven)\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
-        + "from \(left)/\(file): Too many open files: no file is left to open. Close files that this process holds open, or "
-        + "raise its limit of open files (ulimit -n). The folder \(left) is not removed: "
+        == "its words are \(words)\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
+        + "from \(left)/\(file): Bad file descriptor: what mends it is not known here. Look at the disk that holds the temporary "
+        + "folder, as with df -h \(temporary), and at what the system's log says of it. The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")
-    #expect(try String(contentsOfFile: "\(left)/\(printedInto)", encoding: .utf8) == "printed\n")
+    #expect(try String(contentsOfFile: "\(left)/\(file)", encoding: .utf8) == "printed\n")
+    let (giveTheRight, remove) = commandsThatRemove(itsFolder)
+    try run(["sh", "-c", giveTheRight], output: nowhere, errors: .ofThisProcess)
+    try run(["sh", "-c", remove], output: nowhere, errors: .ofThisProcess)
+    #expect(!FileManager.default.fileExists(atPath: itsFolder))
   }
 }
 

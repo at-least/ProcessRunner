@@ -24,9 +24,11 @@ import Synchronization
 /// call that the place makes, as its `switch` names them. The third of
 /// `lets-go-of-one-that-leaves-what-nobody-waits-for` is what the program does first in perl, as setpgrp(0, 0), or
 /// empty. That of `ends-one-with-no-file-left-to-open` and of `refused-after-a-signal-with-still-no-file-left-to-open`
-/// and of `reads-back-with-no-file-left-to-open` is the call that the place makes, as the `switch` of each names it;
-/// the fourth of the last is the exit status of its program, and the fifth a script in perl by which that writes the
-/// path of the folder it prints into, to the second word with `.folder` after it. The third of
+/// is the call that the place makes, as the `switch` of each names it. That of `prints-with-few-files-left-to-open` and of
+/// `cannot-read-back-what-its-program-printed` is attempt, attemptInOneLog or answer. The fourth of the former is how many
+/// files are left. That of the latter is the exit status of its program; the fifth is a script in perl by which that writes
+/// the path of the folder it prints into, to the second word with `.folder` after it; and the sixth is the file there that it
+/// prints into, output or errors. The third of
 /// `attempts-one-that-sends-the-signal` is the script in perl of its program, which is given the second. The third of
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
@@ -517,19 +519,20 @@ func sayWhatEndedThenWait(for program: consuming Running) throws {
   _ = try program.wait(stoppingAfter: programTimeBound)
 }
 
-/// Gives what lets files be opened again.
-func leaveNoFileToOpen() -> () -> Void {
+/// None but `left`, for a call that opens files of its own before its program is started. Gives what lets files be opened again.
+func leaveNoFileToOpen(but left: Int = 0) -> () -> Void {
   var files = rlimit()
   unsafe getrlimit(filesALimitIsOf, &files)
   let before = files.rlim_cur
   // the numbers a start names, its three files and the first it closes: under a limit below them it is refused as it is
   // prepared, before it looks for a signal, so they are allowed and each is taken
-  files.rlim_cur = 4
+  files.rlim_cur = 4 + rlim_t(left)
   unsafe setrlimit(filesALimitIsOf, &files)
   var taken: [Int32] = []
   while case let descriptor = unsafe open("/dev/null", O_RDONLY), descriptor != -1 {
     taken.append(descriptor)
   }
+  for _ in 0..<left { if let descriptor = taken.popLast() { close(descriptor) } }
   return { [taken] in
     for descriptor in taken { close(descriptor) }
     files.rlim_cur = before
@@ -537,8 +540,8 @@ func leaveNoFileToOpen() -> () -> Void {
   }
 }
 
-func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
-  let letFilesBeOpened = leaveNoFileToOpen()
+func withNoFileLeftToOpen(but left: Int = 0, _ work: () throws -> Void) rethrows {
+  let letFilesBeOpened = leaveNoFileToOpen(but: left)
   // the cleanup's program opens files again
   defer { letFilesBeOpened() }
   try work()
@@ -592,12 +595,12 @@ private func peakOfMemory() throws -> Int {
   #endif
 }
 
-/// By the call of the third word, of a program that ends with the status of the fourth. No file is left only once the program
-/// runs, as a start on macOS may open the program's files beside those that this process holds.
-func readBackWithNoFileLeftToOpen() throws {
-  guard let writingThePathOfItsFolder = words.dropFirst(4).first else {
-    throw Refused("\(place) takes a fifth word")
-  }
+/// By the call of the third word, of a program that prints to the file of the sixth, output or errors, and ends with the status of
+/// the fourth. Once the program has printed, the descriptor that the library has of that file is one that may not be read.
+func readBackByADescriptorThatIsNotOpenForThat() throws {
+  let more = Array(words.dropFirst(4))
+  guard more.count == 2 else { throw Refused("\(place) takes a fifth and a sixth word") }
+  let (writingThePathOfItsFolder, printedInto) = (more[0], more[1])
   let itsWords = [
     "sh", "-c",
     #"perl -e "$3" "$1.folder" || exit 6; "#
@@ -605,33 +608,39 @@ func readBackWithNoFileLeftToOpen() throws {
       + #"i=$((i + 1)); done; exit "$2""#, "sh", file, try fourthWord(), writingThePathOfItsFolder,
   ]
   print("its words are \(Running.firstWords(of: itsWords))")
-  let (isReadBack, filesMayBeOpened) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
   Thread {
     do {
       try untilReady()
-      #if os(Linux)
-        // the program may be ready before the start has closed that file, whose number would be free to open one after this
-        try waitForTheFile("the end of the start") { try descriptorOfTheScore() == nil }
-      #endif
-    } catch {
-      print("the program is not ready: \(error)")
-    }
-    let letFilesBeOpened = leaveNoFileToOpen()
-    // a folder, as it is made with no file to open
-    unsafe mkdir("\(file).may-end", 0o700)
-    isReadBack.wait()
-    letFilesBeOpened()
-    filesMayBeOpened.signal()
+      let folder = try String(contentsOfFile: "\(file).folder", encoding: .utf8)
+      try haveTheDescriptorNotRead(of: "\(folder)/\(printedInto)")
+      try letItEnd()
+    } catch { print("the descriptor is read: \(error)") }
   }.start()
-  // the cleanup's program opens files again
-  defer {
-    isReadBack.signal()
-    filesMayBeOpened.wait()
+  try sayWhatTheCallOfTheThirdWordGives(of: itsWords)
+}
+
+/// That one of this process by which it has the file open is open for writing alone from then on.
+private func haveTheDescriptorNotRead(of path: String) throws {
+  var file = stat()
+  guard unsafe stat(path, &file) == 0 else { throw Refused("\(path) is not there: \(errno)") }
+  let its = (0..<Int32(256)).first { descriptor in
+    var found = stat()
+    return unsafe fstat(descriptor, &found) == 0 && found.st_dev == file.st_dev
+      && found.st_ino == file.st_ino
   }
+  guard let its else { throw Refused("no descriptor of this process is one of \(path)") }
+  let another = unsafe open(path, O_WRONLY)
+  dup2(another, its)
+  close(another)
+}
+
+func sayWhatTheCallOfTheThirdWordGives(of itsWords: [String]) throws {
   switch words.dropFirst(2).first ?? "" {
-  case "attempt": print("it gave \(try attempt(itsWords))")
-  case "attemptInOneLog": print("it gave \(try attemptInOneLog(itsWords))")
-  case "answer": print("it gave \(try answer(itsWords))")
+  case "attempt":
+    let (_, output, errors) = try attempt(itsWords)
+    print("it gave \([output, errors])")
+  case "attemptInOneLog": print("it gave \([try attemptInOneLog(itsWords).log])")
+  case "answer": print("it gave \([try answer(itsWords)])")
   case let other:
     throw Refused(
       "the third word of \(place) is \(other): give attempt, attemptInOneLog or answer")
@@ -1914,8 +1923,15 @@ func work() throws {
       print(
         "\(name) is \(lock.l_type == Int16(F_UNLCK) ? "not locked" : "locked by \(lock.l_pid)")")
     }
-  case "reads-back-with-no-file-left-to-open":
-    try readBackWithNoFileLeftToOpen()
+  case "cannot-read-back-what-its-program-printed":
+    try readBackByADescriptorThatIsNotOpenForThat()
+  case "prints-with-few-files-left-to-open":
+    guard let left = Int(try fourthWord()) else { throw Refused("the fourth word is no number") }
+    try withNoFileLeftToOpen(but: left) {
+      try sayWhatTheCallOfTheThirdWordGives(of: [
+        "sh", "-c", #"touch "$1"; echo printed"#, "sh", file,
+      ])
+    }
   #if os(Linux)
     case "waited-for-elsewhere-as-it-is-killed-first":
       let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
@@ -2024,16 +2040,17 @@ func work() throws {
           try withNoFileLeftToOpen {
             try run(sleeping, output: nowhere, errors: nowhere, stoppingAfter: .seconds(1))
           }
+        // each opens the files that it reads before the start, and none is left behind those
         case "attempt":
-          try withNoFileLeftToOpen {
-            print("it gave \(try attempt(sleeping, stoppingAfter: .seconds(1)))")
+          try withNoFileLeftToOpen(but: 2) {
+            say(try attempt(sleeping, stoppingAfter: .seconds(1)).end)
           }
         case "attemptInOneLog":
-          try withNoFileLeftToOpen {
-            print("it gave \(try attemptInOneLog(sleeping, stoppingAfter: .seconds(1)))")
+          try withNoFileLeftToOpen(but: 1) {
+            say(try attemptInOneLog(sleeping, stoppingAfter: .seconds(1)).end)
           }
         case "answer":
-          try withNoFileLeftToOpen {
+          try withNoFileLeftToOpen(but: 2) {
             print("it gave \(try answer(sleeping, stoppingAfter: .seconds(1)))")
           }
         case let other:
@@ -2045,12 +2062,13 @@ func work() throws {
         sayTheEnd(of: refused)
         throw refused
       }
-    case "attempts-two-at-once-with-no-file-left-to-open":
+    case "attempts-two-at-once-with-few-files-left-to-open":
       let script =
         #"touch "$1.$2"; i=0; while [ ! -e "$1.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done; "#
         + #"echo "$2""#
       let haveEnded = DispatchSemaphore(value: 0)
-      let letFilesBeOpened = leaveNoFileToOpen()
+      // two for each, and one that a start opens by itself and closes, one start at a time
+      let letFilesBeOpened = leaveNoFileToOpen(but: 5)
       for name in ["one", "two"] {
         Thread {
           do {

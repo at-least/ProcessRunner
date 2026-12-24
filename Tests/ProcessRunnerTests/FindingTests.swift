@@ -11,23 +11,44 @@ import Testing
   }
 #endif
 
-private func inAFile(holding text: String, _ work: (String) throws -> Void) throws {
-  let file = FileManager.default.temporaryDirectory.appending(
+/// As one that a program has printed `text` into.
+private func inAFile(holding text: String, _ work: (PrintedFile) throws -> Void) throws {
+  let path = FileManager.default.temporaryDirectory.appending(
     path: "process-runner-tests-\(UUID().uuidString)")
-  try Data(text.utf8).write(to: file)
-  defer { try? FileManager.default.removeItem(at: file) }
-  try work(file.path)
+  let file = try PrintedFile(making: path.path, for: [.output], bound: programOutputBound)
+  defer { try? FileManager.default.removeItem(at: path) }
+  try Data(text.utf8).write(to: path)
+  try work(file)
+}
+
+/// It would print into another file than the one that is read.
+@Test func aStartMakesNoFileWhereThatOfThisLibraryIsGone() throws {
+  let path = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)"
+  ).path
+  try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false)
+  defer { try? FileManager.default.removeItem(atPath: path) }
+  let refused = #expect(throws: Refused.self) {
+    _ = try Running(
+      ["true"], in: nil, environment: .ofThisProcess(), output: .file("\(path)/output"),
+      errors: .file("/dev/null"), atASignal: .endsAsWork, scratch: path)
+  }
+  #expect(
+    refused?.description.hasPrefix(
+      "cannot start true or open \(path)/output: No such file or directory: it is the file of its output that cannot be opened, "
+        + "which this library makes in the temporary folder: ") == true)
+  #expect(!FileManager.default.fileExists(atPath: "\(path)/output"))
 }
 
 /// A file is read in parts of 64 KiB, which begin within a character here: the "a" at the start of the file has each of the "é"
 /// begin at an odd place. What stands behind `upTo` was printed after the program's end, or is past its bound.
 @Test func aTextReadInPartsIsAsTheFileHasItUpToThePlaceThatIsAskedFor() throws {
   let printed = "a" + String(repeating: "é", count: 100_000)
-  try inAFile(holding: printed + "printed later") { path in
-    let upToThePlace = try text(ofFile: path, upTo: printed.utf8.count).text
+  try inAFile(holding: printed + "printed later") { file in
+    let upToThePlace = try file.text(upTo: printed.utf8.count).text
     #expect(upToThePlace == printed)
     // a file that has become shorter since its size was looked at
-    let upToItsEnd = try text(ofFile: path, upTo: 1_000_000).text
+    let upToItsEnd = try file.text(upTo: 1_000_000).text
     #expect(upToItsEnd == printed + "printed later")
   }
 }
@@ -42,8 +63,8 @@ private func inAFile(holding text: String, _ work: (String) throws -> Void) thro
   ("a\n\u{301}", "a\n\u{301}"),
 ])
 func ofTheEndOfATextItsLineEndsAloneGo(printed: String, given: String) throws {
-  try inAFile(holding: printed) { path in
-    let read = try text(ofFile: path, upTo: printed.utf8.count).text
+  try inAFile(holding: printed) { file in
+    let read = try file.text(upTo: printed.utf8.count).text
     // by bytes, as "\r\n" is one character to Swift
     #expect(Array(read.utf8) == Array(given.utf8))
   }
@@ -51,12 +72,13 @@ func ofTheEndOfATextItsLineEndsAloneGo(printed: String, given: String) throws {
 
 /// What a program left running may empty the file, or shorten it, once its size was read.
 @Test(arguments: [(0, 0), (1, 1), (70_000, 1)])
-func theEndOfATextIsFoundWhereTheFileHasBecomeShorterSinceItWasOpened(left: Int, end: Int) throws {
-  try inAFile(holding: "a" + String(repeating: "\n", count: 200_000)) { path in
-    let file = try FileToRead(path)
-    let status = unsafe truncate(path, off_t(left))
+func theEndOfATextIsFoundWhereTheFileHasBecomeShorterSinceItsSizeWasRead(left: Int, end: Int) throws
+{
+  try inAFile(holding: "a" + String(repeating: "\n", count: 200_000)) { file in
+    let size = try file.size()
+    let status = unsafe truncate(file.path, off_t(left))
     try #require(status == 0)
-    let found = try file.endOfItsText(before: file.size)
+    let found = try file.endOfItsText(before: size)
     #expect(found == end)
   }
 }
@@ -103,7 +125,7 @@ private func refusalWithEPERM(output: OutputDestination, errors: OutputDestinati
   RefusedStart(
     words: ["tool"], program: "/bin/sh", folder: nil,
     steps: StepOfAStart.all(input: "/dev/null", output: output, errors: errors, folder: nil),
-    scratch: nil, error: EPERM
+    error: EPERM
   ).refusal().description
 }
 

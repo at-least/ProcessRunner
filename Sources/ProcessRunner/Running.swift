@@ -346,7 +346,8 @@ public struct Running: ~Copyable, Sendable {
     do { try handleSignals() } catch {
       throw Refused("cannot start \(Self.firstWords(of: words)): \(error)")
     }
-    let steps = StepOfAStart.all(input: input, output: output, errors: errors, folder: folder)
+    let steps = StepOfAStart.all(
+      input: input, output: output, errors: errors, folder: folder, scratch: scratch)
     try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: environment.given)
     let variables = environment.variables
     var actions = unsafe emptyFileActions()
@@ -459,8 +460,7 @@ public struct Running: ~Copyable, Sendable {
     // looked at with no other start held
     guard status == 0 else {
       let refused = RefusedStart(
-        words: words, program: program, folder: folder, steps: steps, scratch: scratch,
-        error: status
+        words: words, program: program, folder: folder, steps: steps, error: status
       ).refusal()
       guard let scoreNotSetBack else { throw refused }
       throw Refused("\(refused); and \(scoreNotSetBack.said). \(scoreNotSetBack.whatFollows)")
@@ -526,16 +526,16 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// As `wait(stoppingAfter:)`, of a bound above 0; and a program that has printed more into one of `files` than that may hold is
-  /// ended as one past its time is. With the size of each file: the last one seen, which is that after the program's end, or a
-  /// larger one that it was ended for.
+  /// ended as one past its time is. With what each of them held past its bound as the program was ended for that, and 0 for one
+  /// that it was not ended for.
   consuming func wait(stoppingAfter bound: Duration, printingInto files: [PrintedFile]) throws
-    -> (end: End, sizes: [Int])
+    -> (end: End, endedFor: [Int])
   {
     // which it was ended for is known by the look that ended the wait alone: the file may be shorter by the next
     var sizes: [Int] = []
     let waited = try wait(upTo: bound, orUntilOneIsPastItsBound: files, sizes: &sizes)
     switch consume waited {
-    case .ended(let end): return (end, files.map(\.size))
+    case .ended(let end): return (end, files.map { _ in 0 })
     case .running(let still):
       let passed = zip(files, sizes).first { $0.bound < $1 }?.0
       let (words, pid) = (still.words, still.pid)
@@ -545,7 +545,7 @@ public struct Running: ~Copyable, Sendable {
         if let passed { stop.outputBoundPassed = passed.bound } else { stop.after = bound }
         end = .stoppedByThisProcess(stop)
       }
-      return (end, zip(files, sizes).map { $0.bound < $1 ? max($0.size, $1) : $0.size })
+      return (end, zip(files, sizes).map { $0.bound < $1 ? $1 : 0 })
     }
   }
 
@@ -648,7 +648,8 @@ public struct Running: ~Copyable, Sendable {
     var pause: useconds_t = 1_000
     while true {
       if let end = try itsEndNow() { return end }
-      sizes = files.map(\.size)
+      // one whose size cannot be read is refused once the program has ended, where it is read
+      sizes = files.map { (try? $0.size()) ?? 0 }
       // polled once more after the time, so a program that ended within it is not given back
       if aSignalAskedItToEnd() || ContinuousClock.now > limit
         || zip(files, sizes).contains(where: { $0.bound < $1 })
