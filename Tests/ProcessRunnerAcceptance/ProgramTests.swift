@@ -1213,7 +1213,8 @@ func whetherAProgramWasKilledIsToldByEachCallThatEndsIt(call: String) throws {
   }
 }
 
-/// It ended by itself before the bound, so nothing was cut short: `attempt` and the calls beside it leave what that had started.
+/// `end()` gives the program's own end, and ends what it left in its group as letting go of it does, where a wait that gives the end
+/// leaves that.
 @Test func anEndTakesWhatAProgramThatHadEndedLeftInItsGroupWithIt() throws {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
@@ -2536,7 +2537,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
 }
 
 /// A filter it writes to has to end by itself, with all it holds written.
-@Test func aProgramKilledAloneLeavesItsGroupTheTimeToEnd() throws {
+@Test func aProgramThatIsKilledFirstLeavesItsGroupTheTimeToEnd() throws {
   try inFolder { folder in
     let file = "\(folder)/file"
     // what it started writes only after it has seen the program gone, so one that is ended with the program writes nothing.
@@ -2556,7 +2557,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
 
 /// What is linked to it as it is killed, and what was only as `askToEnd()` asked it.
 @Test(arguments: [false, true])
-func aProgramKilledAloneTakesWhatItStartedInAnotherGroupWithIt(isLinkedByAnAskAlone: Bool)
+func aProgramThatIsKilledFirstTakesWhatItStartedInAnotherGroupWithIt(isLinkedByAnAskAlone: Bool)
   throws
 {
   try inFolder { folder in

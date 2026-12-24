@@ -388,8 +388,8 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
 }
 
 /// It throws for no signal, and gives up a program whose number may be another's: nothing says that it ended that one.
-@Test func aProgramThatThisProcessWaitedForItselfIsNotToldOfAsKilledAloneAfterASignal() throws {
-  let (_, lines, _) = try signalled(in: "waited-for-elsewhere-and-killed-alone")
+@Test func aProgramThatThisProcessWaitedForItselfIsNotToldOfAsKilledFirstAfterASignal() throws {
+  let (_, lines, _) = try signalled(in: "waited-for-elsewhere-and-killed-first")
   try #require(lines.count == 5, "\(lines)")
   let pid = try #require(Int32(lines[2].split(separator: " ").last ?? ""), "\(lines)")
   #expect(
@@ -420,10 +420,10 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
   /// the program's end meanwhile, on another thread, as a wait of this process's own for any child may: the number may be
   /// another's from then on, and a SIGKILL would end that one. On Linux alone, whose /proc says that the thread holds.
   @Test
-  func aProgramWhoseEndIsTakenWhileKillAloneReadsTheProcessesIsRefusedAndNotToldOfAsEnded()
+  func aProgramWhoseEndIsTakenWhileTheCallThatKillsItReadsTheProcessesIsRefusedAndNotToldOfAsEnded()
     throws
   {
-    let (_, lines, _) = try signalled(in: "waited-for-elsewhere-as-it-is-killed-alone")
+    let (_, lines, _) = try signalled(in: "waited-for-elsewhere-as-it-is-killed-first")
     try #require(lines.count == 5, "\(lines)")
     let pid = try #require(Int32(lines[2].split(separator: " ").last ?? ""), "\(lines)")
     #expect(
@@ -454,7 +454,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
   /// Nothing that this process could mend was wrong at its call. The program had ended at the signal before the call, which is no stop
   /// by the call.
   @Test func aProgramEndedAfterASignalSaysNoMendForWhatCouldNotBeReadAsThatCame() throws {
-    let (_, lines, _) = try signalled(in: "killed-alone-after-a-signal-with-no-file-left-to-open")
+    let (_, lines, _) = try signalled(in: "killed-first-after-a-signal-with-no-file-left-to-open")
     let pid = try programNotKnown(in: lines)
     #expect(
       lines.suffix(3) == [

@@ -100,7 +100,7 @@ func holdUntilTheProgramIsReady() {
 
 #if os(Linux)
   /// Whether the handler, on another thread, takes the end of the place's program as the main thread holds for it.
-  let isTheEndTakenInTheHandler = place == "waited-for-elsewhere-as-it-is-killed-alone"
+  let isTheEndTakenInTheHandler = place == "waited-for-elsewhere-as-it-is-killed-first"
 
   /// Set once the main thread does nothing more before its call that holds for the handler: no pause of the place's own.
   let isMainThreadAtItsCall = Atomic<Bool>(false)
@@ -1114,7 +1114,7 @@ func work() throws {
     try raiseSIGINT()
     _ = try program.wait(stoppingAfter: programBound)
   case "waited-for-elsewhere", "waited-for-elsewhere-and-ended-after-what-it-started",
-    "waited-for-elsewhere-and-killed-alone":
+    "waited-for-elsewhere-and-killed-first":
     let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
     let pid = program.pid
     try raiseSIGINT()
@@ -1124,7 +1124,7 @@ func work() throws {
     }
     switch place {
     case "waited-for-elsewhere": _ = try program.wait(stoppingAfter: programBound)
-    case "waited-for-elsewhere-and-killed-alone":
+    case "waited-for-elsewhere-and-killed-first":
       print("its number is \(pid)")
       _ = try program.killThenEndWhatItStarted()
     default: _ = try program.endAfterWhatItStarted()
@@ -1229,7 +1229,7 @@ func work() throws {
     let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
     try withNoFileLeftToOpen { try raiseSIGINT() }
     _ = try program.wait(stoppingAfter: programBound)
-  case "killed-alone-after-a-signal-with-no-file-left-to-open":
+  case "killed-first-after-a-signal-with-no-file-left-to-open":
     let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
     try withNoFileLeftToOpen { try raiseSIGINT() }
     try holdUntilItHasEnded(program.pid)
@@ -1857,7 +1857,7 @@ func work() throws {
   case "reads-back-with-no-file-left-to-open":
     try readBackWithNoFileLeftToOpen()
   #if os(Linux)
-    case "waited-for-elsewhere-as-it-is-killed-alone":
+    case "waited-for-elsewhere-as-it-is-killed-first":
       let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
       print("its number is \(program.pid)")
       let handlerReturned = DispatchSemaphore(value: 0)
