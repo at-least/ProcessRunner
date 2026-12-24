@@ -79,8 +79,9 @@ private func whereItsWordsAre(
 /// Of either text each "\n" and each "\r\n" that stands at its end is left out, and nothing else: whoever needs those has `run`
 /// write the output to a file. `output` is what the program wrote and no other character: where that is no UTF-8, also as a stop
 /// cut the program short within a character, the call is refused, with the place of the first such byte, how the program ended,
-/// and the way to the bytes, which is `run` with `output: .file(…)`. `errors` are for a reader, and have U+FFFD in place of such
-/// bytes.
+/// and the way to the bytes, which is `run` with `output: .file(…)` and `errors: .file(…)`: it throws unless the program ends
+/// with exit status 0, and leaves the files as they were written also then. `errors` are for a reader, and have U+FFFD in place
+/// of such bytes.
 ///
 /// What the program started runs on after that end; where the program runs past `bound`, it is ended together with what it
 /// started, and its end is `.stoppedByThisProcess`, which says what may still run: `output` and `errors` are what it had printed
@@ -91,8 +92,8 @@ private func whereItsWordsAre(
 /// given as the whole: the refusal says which of the two it was, how much that held and how the program ended. Its `end` is the
 /// `.stoppedByThisProcess` of a program that was ended, and nil where the program had ended by itself first. The sizes are looked at each time that this call looks whether the program has
 /// ended, 20 milliseconds apart at the most, and once more after its end: what it writes between two looks, and in its time to
-/// end, stands beyond the bound on the disk of the temporary folder until this call is over. For a larger output, `run` has it
-/// written to a file, `output: .file(…)`, which the caller reads in parts. A bound of 0 or less is refused.
+/// end, stands beyond the bound on the disk of the temporary folder until this call is over. What is larger is had by the same call
+/// of `run`, with both files named, which the caller reads in parts. A bound of 0 or less is refused.
 ///
 /// Each of the two files is open in this process from before the start until this call is over, and is looked at and read by that
 /// alone, whatever the program does to its name. Where no file is left to open the start is refused, before the program has done
@@ -104,7 +105,7 @@ private func whereItsWordsAre(
 ///
 /// Refused too where the system does not read back what it printed, as from a disk that fails: the folder it printed
 /// into is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
-/// Refused too where that folder cannot be removed, which may hold what was printed still. Of a program that ran past `bound`
+/// Refused too where that folder cannot be removed, which may hold what was printed still. Of a program that was ended
 /// either refusal has the `.stoppedByThisProcess` as its `end`; an end of the program's own is in its words alone, as it is not
 /// the cause.
 ///
@@ -145,7 +146,9 @@ public func attempt(
 /// and `answer` the output alone.
 ///
 /// Each "\n" and each "\r\n" that stands at the end of `log` is left out, and nothing else. It has U+FFFD in place of bytes that
-/// are no UTF-8. Whoever needs either as the program wrote it has `run` write both to one file.
+/// are no UTF-8. Whoever needs either as the program wrote it, or more than `outputUpTo` allows, calls `run` with
+/// `output: .file(…)` and `errors: .file(…)` of one path: it throws unless the program ends with exit status 0, and leaves the
+/// file as it was written also then.
 ///
 /// `outputUpTo` is how many bytes the two may have together. This process has the one file open. All else is as at
 /// `attempt(_:in:environment:outputUpTo:stoppingAfter:)`.
@@ -202,7 +205,7 @@ public func attempt(
 
 /// What a program printed to its output, up to its end, and nothing of its errors: what one that ended with exit status 0 wrote
 /// there, as a warning, is not told, and `attempt` gives it. Each "\n" and each "\r\n" that stands at the end of the text is left
-/// out, and nothing else: whoever needs those has `run` write the output to a file.
+/// out, and nothing else: whoever needs those has `run` write the output to a file, as said at `attempt`.
 ///
 /// Refused where the program ended otherwise than with exit status 0, with the last 40 lines of its errors before the end's whole
 /// words, and with that end as `end`. Where it wrote no error they are the last 40 of its output, and none where that is more than
@@ -271,7 +274,8 @@ private func refuseNoOutput(_ bytes: Int, for words: [String]) throws(Refused) {
   if bytes > 0 { return }
   throw Refused(
     "cannot start \(Running.firstWords(of: words)): outputUpTo: is \(bytes), and a bound is above 0: give the bytes that the "
-      + "program may print, or, where nothing of them is to be read, call run with output: .file(\"/dev/null\")"
+      + "program may print, or, where nothing of them is to be read, call run with output: .file(\"/dev/null\") and errors: "
+      + ".file(\"/dev/null\"), which throws unless the program ends with exit status 0"
   )
 }
 
@@ -337,10 +341,7 @@ struct Printed {
     }.joined(separator: " and ")
     let more = "more than the \(bound) of outputUpTo:, and a part of it is not given as the whole"
     let mend =
-      "have it print less, give a larger outputUpTo:, or call run with "
-      + (isInOneFile
-        ? "one .file(…) as output: and as errors:, and read that in parts"
-        : "output: .file(…) and errors: .file(…), and read those in parts")
+      "have it print less, give a larger outputUpTo:, or \(callingRun(intoOneFile: isInOneFile)), to be read in parts"
     throw Refused(
       (said.map { "\($0)\n" } ?? "") + "\(Running.firstWords(of: words)) ended with "
         + end.followed(
@@ -376,8 +377,8 @@ struct Printed {
     guard let first = firstOfNoUTF8 else { return text }
     let said =
       "\(use.rawValue) is no UTF-8: the first byte that is of no character is byte \(first.place + 1) of "
-      + "\(printed(as: use).size), 0x\(String(first.byte, radix: 16)): call run with \(use.rawValue): .file(…), which leaves the "
-      + "bytes in that file as the program wrote them"
+      + "\(printed(as: use).size), 0x\(String(first.byte, radix: 16)): "
+      + callingRun(intoOneFile: false)
     throw Refused(
       "\(Running.firstWords(of: words)) ended with "
         + end.followed(by: ", but its \(said)", or: "Its \(said)"),
@@ -430,6 +431,12 @@ struct NotReadBack: Error {
       + "\(quotedForAShell(FileManager.default.temporaryDirectory.path)), and at what the system's log says of it"
     self.end = end
   }
+}
+
+/// The way to what a program prints that no text gives. `run` takes no call that leaves out one of the two.
+private func callingRun(intoOneFile isInOneFile: Bool) -> String {
+  "call run with output: .file(…) and errors: .file(…)\(isInOneFile ? " of one path" : ""), which throws unless the program ends "
+    + "with exit status 0, and leaves the \(isInOneFile ? "file as it was" : "files as they were") written also then"
 }
 
 private func onlyAStop(_ end: End) -> End? {

@@ -1415,6 +1415,9 @@ func anAnswersRefusalHoldsTheEndOfALineWithNoEndFromAWholeCharacterOn(
       == "word\n\(Running.firstWords(of: words)) ended with exit status 3")
 }
 
+/// As a refusal names it: `run` compiles with neither of the two left out.
+private let theCallOfRun = "call run with output: .file(…) and errors: .file(…)"
+
 /// The three calls that give what a program prints, as a text for each file it prints into.
 enum CallThatGivesText: CaseIterable {
   case attempt, attemptInOneLog, answer
@@ -1439,22 +1442,22 @@ enum CallThatGivesText: CaseIterable {
 
   /// What a refusal for more than `bound` says behind the end.
   func saidOfMore(_ stream: String, held: Int, than bound: Int) -> String {
-    let (its, mend) =
+    let (its, files) =
       switch self {
       case .attemptInOneLog:
         (
           "its output and its errors held \(held) bytes together",
-          "one .file(…) as output: and as errors:, and read that in parts"
+          "\(theCallOfRun) of one path, which throws unless the program ends with exit status 0, and leaves the file as it was "
         )
       case .attempt, .answer:
         (
           "its \(stream) held \(held) bytes",
-          "output: .file(…) and errors: .file(…), and read those in parts"
+          "\(theCallOfRun), which throws unless the program ends with exit status 0, and leaves the files as they were "
         )
       }
     return
       "\(its), more than the \(bound) of outputUpTo:, and a part of it is not given as the whole: have it print less, give a larger "
-      + "outputUpTo:, or call run with \(mend)"
+      + "outputUpTo:, or \(files)written also then, to be read in parts"
   }
 }
 
@@ -1673,8 +1676,8 @@ func anOutputThatIsNoUTF8IsRefusedWithThePlaceOfItsFirstSuchByte(
   #expect(
     refused?.description
       == "\(Running.firstWords(of: words)) ended with exit status 0, but its output is no UTF-8: the first byte that is of no "
-      + "character is byte \(printed.place) of \(printed.count), 0x\(printed.byte): call run with output: .file(…), which leaves the "
-      + "bytes in that file as the program wrote them")
+      + "character is byte \(printed.place) of \(printed.count), 0x\(printed.byte): \(theCallOfRun), which throws unless the program ends "
+      + "with exit status 0, and leaves the files as they were written also then")
   // it is not the cause
   #expect(refused?.end == nil)
 }
@@ -1728,7 +1731,8 @@ func aBoundOfNoBytesIsRefusedBeforeTheStart(call: CallThatGivesText, bytes: Int)
     #expect(
       refusal { _ = try call.texts(of: words, outputUpTo: bytes) }
         == "cannot start \(Running.firstWords(of: words)): outputUpTo: is \(bytes), and a bound is above 0: give the bytes that "
-        + "the program may print, or, where nothing of them is to be read, call run with output: .file(\"/dev/null\")"
+        + "the program may print, or, where nothing of them is to be read, call run with output: .file(\"/dev/null\") and "
+        + "errors: .file(\"/dev/null\"), which throws unless the program ends with exit status 0"
     )
     #expect(!FileManager.default.fileExists(atPath: "\(folder)/started"))
   }
@@ -1767,6 +1771,26 @@ func theMemoryOfACallDoesNotFollowWhatTheProgramPrints(call: String) throws {
     of: "answer", mebibytesOfOutput: 60, mebibytesOfErrors: 0, status: 0)
   #expect(said == "it gave [62914559] bytes")
   #expect(peak < 110 * 1024)
+}
+
+/// The call that the refusals of the three name, for one that failed too: its bytes are in the files.
+@Test func theCallOfRunThatARefusalNamesLeavesWhatWasWrittenAlsoOfAProgramThatFailed() throws {
+  try inFolder { (folder) throws in
+    let (output, errors) = ("\(folder)/output", "\(folder)/errors")
+    let words = ["perl", "-e", #"print "\xff\n"; print STDERR "a\n"; exit 3"#]
+    func written(_ file: String) throws -> [UInt8] {
+      Array(try Data(contentsOf: URL(fileURLWithPath: file)))
+    }
+    let refused = #expect(throws: Refused.self) {
+      try run(words, output: .file(output), errors: .file(errors))
+    }
+    #expect(refused?.end == .exited(3))
+    #expect(try written(output) == [0xFF, 0x0A])
+    #expect(try written(errors) == [0x61, 0x0A])
+    // and of one path
+    #expect(throws: Refused.self) { try run(words, output: .file(output), errors: .file(output)) }
+    #expect(try written(output).sorted() == [0x0A, 0x0A, 0x61, 0xFF])
+  }
 }
 
 /// Each byte that is no UTF-8 is given as the three of U+FFFD, and nothing is held beside those: a process that held the text

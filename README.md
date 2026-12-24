@@ -59,7 +59,8 @@ give it its time at its start, by `Running`'s `endingWithin: .seconds(60)`.
   many for the errors, `programOutputBound`, unless the call has another in `outputUpTo:`. A program that prints more is ended,
   and the call throws: a part is never given as the whole. An output that is no UTF-8 is refused too, but in a log, which
   shows U+FFFD in place of such bytes, as the errors of `attempt` do. A larger output, or one of other bytes, is one for `run`
-  with `output: .file(path)`, whose file you read in parts.
+  with `output: .file(path)` and `errors: .file(another)`: it throws unless the program ends with exit status 0, and leaves both
+  files as they were written also then, for you to read in parts.
 - `Running` is a program under way. Its start takes `output:` and `errors:` as `run` does, and `input:`, the path of a
   file the program reads; without it the program reads nothing. `wait` gives its end, also after `askToEnd()` asked it
   to end, or gives it back when it still runs after a time. `wait(stoppingAfter: programTimeBound)` gives it the hour that
