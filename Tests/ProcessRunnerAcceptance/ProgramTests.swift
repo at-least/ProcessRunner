@@ -732,7 +732,8 @@ func aProgramNamedByItsPathIsRefusedWithWhatIsFoundThere(found: FoundAtThePathOf
     }
     let one = "\(folder)/one/tool"
     let two = "\(folder)/two/tool"
-    try Data().write(to: URL(fileURLWithPath: one))
+    // by a program, as another thread's start would hold it open where this process wrote it, and Linux starts no such file
+    try run(["touch", one], output: nowhere, errors: .ofThisProcess)
     func refused(on path: String) -> Refused? {
       #expect(throws: Refused.self) {
         try run(["tool"], environment: .only(["PATH": path]), output: nowhere, errors: nowhere)
@@ -767,7 +768,7 @@ func aProgramNamedByItsPathIsRefusedWithWhatIsFoundThere(found: FoundAtThePathOf
     )
     // what the refusal gives to write mends it, also in a shell whose umask leaves nobody else a right, of which +x would take the
     // right to run from all but the owner
-    try Data("#!/bin/sh\necho one\n".utf8).write(to: URL(fileURLWithPath: one))
+    try makeFileThatRuns(one, holding: "#!/bin/sh\necho one\n")
     let status = unsafe chmod(one, 0o644)
     try #require(status == 0)
     let command = try #require(
