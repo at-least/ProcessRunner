@@ -918,16 +918,15 @@ public struct Running: ~Copyable, Sendable {
       usleep(2_000)
     }
     freeTheSlot()
+    // asked before the last look at the program, as `groupsLeft(of:)` does
+    let itself = MayStillRun.Group(number: pid, isOfAnotherUser: refusesSignals(pid))
+    let stillRuns = !isWaitedFor && isNotOver(pid)
     if !isWaitedFor { waitOnAThreadOfItsOwn(for: pid) }
     if hasEnded { return (itsEnd, isKilled, [], nil) }
-    if isWaitedFor {
-      let left = groupsLeft(of: [pid])
-      return (itsEnd, isKilled, left.known, left.notRead)
-    }
     // its own number says that it is there: no look at the processes is needed for that
-    let itself = MayStillRun.Group(
-      number: pid, isOfAnotherUser: kill(-pid, 0) == -1 && errno == EPERM)
-    return (itsEnd, isKilled, [itself], nil)
+    if stillRuns { return (itsEnd, isKilled, [itself], nil) }
+    let left = groupsLeft(of: [pid])
+    return (itsEnd, isKilled, left.known, left.notRead)
   }
 }
 
@@ -938,6 +937,11 @@ public struct Running: ~Copyable, Sendable {
 private func endIsTaken(of pid: pid_t) -> Bool {
   var end = ChildEnd()
   return unsafe readChildEnd(pid, &end) != 0 && errno == ECHILD
+}
+
+private func isNotOver(_ pid: pid_t) -> Bool {
+  var end = ChildEnd()
+  return unsafe readChildEnd(pid, &end) == 0 && end.hasEnded == 0
 }
 
 /// How long what was killed is waited for: a busy machine takes a while to end it, and so does the system to take back the

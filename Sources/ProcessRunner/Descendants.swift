@@ -57,6 +57,9 @@ func groupsLeft(of started: [ProcessRow], to now: [ProcessRow]) -> Set<pid_t> {
 /// where they run as another user, or, on macOS, where each has ended and is not waited for.
 func isThere(_ group: pid_t) -> Bool { kill(-group, 0) == 0 || errno != ESRCH }
 
+/// Whether this process may signal none of the group, as where all of it runs as another user; or, on macOS, where each has ended.
+func refusesSignals(_ group: pid_t) -> Bool { kill(-group, 0) == -1 && errno == EPERM }
+
 /// Asks again and again which of some groups have ended, where `isThere` says that each is there. It says so also of a group in
 /// which every process has ended, as long as one of them is not waited for: `groupsEnded` tells the two apart. The table is dear
 /// to read beside a `kill`, so it is read once in a while, and not at all where a group is gone before the first time, as most
@@ -89,10 +92,12 @@ func groupsLeft(
 ) -> (known: [MayStillRun.Group], notRead: ProcessesNotRead?) {
   let there = groups.filter(isThere)
   if there.isEmpty { return ([], nil) }
+  // asked before the look: macOS refuses a signal to a group in which each process has ended too, and the look finds one ended that
+  // was so by then
+  let refusing = there.filter(refusesSignals)
   do throws(ProcessesNotRead) {
     let known = try groupsThatRun(among: there).sorted().map { group in
-      MayStillRun.Group(
-        number: group, isOfAnotherUser: kill(-group, 0) == -1 && errno == EPERM)
+      MayStillRun.Group(number: group, isOfAnotherUser: refusing.contains(group))
     }
     return (known, nil)
   } catch { return ([], error) }
