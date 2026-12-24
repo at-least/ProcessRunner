@@ -71,6 +71,18 @@ func sayTheTimeSinceTheSignal() {
 let isASecondRaisedInTheHandler =
   if case .twiceAsATextIsPrinted = place { true } else { false }
 
+/// Set in the handler of a second signal that ends this process, before that kills the programs.
+let hasASecondSignalCome = Atomic<Bool>(false)
+
+/// For the main thread, once its call is over that waits for what such a signal kills, where that is raised on another thread. The
+/// handler kills first and has the signal end this process after that, so the call may be over between the two, and this process would
+/// clean up and end with a status of its own. Where no second signal has come it returns at once, and the test tells by the end.
+func holdUntilASecondSignalThatHasComeEndsThisProcess() {
+  if !hasASecondSignalCome.load(ordering: .sequentiallyConsistent) { return }
+  for _ in 0..<looksThatOnlyAFaultTakes { usleep(10_000) }
+  print("the second signal has not ended this process")
+}
+
 /// Whether the handler says that `came` is over.
 let isItsEndToldInTheHandler =
   if case .askedHowItEndedAsTheSignalComes = place { true } else { false }
@@ -143,6 +155,7 @@ if isReportGiven {
         if isFirst {
           timeOfTheFirstSignal.store(timeSinceTheBeginning(), ordering: .sequentiallyConsistent)
         }
+        if !isFirst { hasASecondSignalCome.store(true, ordering: .sequentiallyConsistent) }
         write(isFirst ? "came first\n" : "came again\n")
         sayWhereThePlaceMisses(signal)
         if isHandledSlowly { usleep(500_000) }
@@ -1273,6 +1286,8 @@ func work() throws {
       raiseSignal(.int)
     }.start()
     raiseSignal(.int)
+    // it throws for the first
+    defer { holdUntilASecondSignalThatHasComeEndsThisProcess() }
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .aSignalComesAsWhatAKilledOneLeftIsEnded(let file):
     // what it started is asked by nobody else before its time to end is over
@@ -1293,6 +1308,7 @@ func work() throws {
         exit(1)
       }
     }.start()
+    defer { holdUntilASecondSignalThatHasComeEndsThisProcess() }
     _ = try program.killThenEndWhatItStarted()
   case .runsOneThatWritesItsSignals(let file):
     // for `endsOneAfterWhatItStartedAsASignalComes`, whose program handles signals as this library does
