@@ -92,16 +92,17 @@ final class PrintedFile: Sendable {
     return 0
   }
 
-  /// What it held at the program's end, which is `size`, with U+FFFD for what is no UTF-8, and the first byte of that; without the
-  /// line ends at its end. Read in parts, so that it is held once.
-  func text(upTo size: Int) throws(BytesNotGiven) -> (
+  /// What it held at the program's end, which is `size`, without the line ends at its end. Read in parts, so that it is held once.
+  /// For a reader (`isToShow`) each byte that is no UTF-8 is the three of U+FFFD, or a few of them together are. Else the read is
+  /// over at the first such byte, which is given with the text of the parts before it, as nobody is given that text then.
+  func text(upTo size: Int, isToShow: Bool) throws(BytesNotGiven) -> (
     text: String, firstOfNoUTF8: ByteOfNoUTF8?
   ) {
     // looked for in the file: to take them from the text would copy it
     let size = try endOfItsText(before: size)
     var text = ""
     text.reserveCapacity(size)
-    var firstOfNoUTF8: ByteOfNoUTF8?
+    var hasRoomForEachSign = false
     var start = 0
     while start < size {
       var part = try bytes(start..<min(start + 65_536, size))
@@ -114,15 +115,22 @@ final class PrintedFile: Sendable {
       }
       if let valid = String(validating: part, as: UTF8.self) {
         text += valid
-      } else {
-        firstOfNoUTF8 =
-          firstOfNoUTF8
-          ?? placeOfNoUTF8(in: part).map { ByteOfNoUTF8(byte: part[$0], place: start + $0) }
+      } else if isToShow {
+        if !hasRoomForEachSign {
+          // at once: a text that grows by itself is copied each time, and there twice meanwhile. The system gives memory for what is
+          // written of it alone
+          text.reserveCapacity(text.utf8.count + 3 * (size - start))
+          hasRoomForEachSign = true
+        }
         text += String(decoding: part, as: UTF8.self)
+      } else {
+        return (
+          text, placeOfNoUTF8(in: part).map { ByteOfNoUTF8(byte: part[$0], place: start + $0) }
+        )
       }
       start += part.count
     }
-    return (text, firstOfNoUTF8)
+    return (text, nil)
   }
 
   /// The last lines of a program's output or errors, for a refusal to show: nil where that holds nothing but line ends. The

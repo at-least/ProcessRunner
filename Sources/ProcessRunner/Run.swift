@@ -367,12 +367,12 @@ struct Printed {
 
   /// For a reader: with U+FFFD for what is no UTF-8.
   func textToShow(of use: FileOfAStart.Use) throws -> String {
-    try textAndFirstOfNoUTF8(of: use).text
+    try textAndFirstOfNoUTF8(of: use, isToShow: true).text
   }
 
   /// For whoever reads data from it: a character that the program did not write is not given.
   func text(of use: FileOfAStart.Use) throws -> String {
-    let (text, firstOfNoUTF8) = try textAndFirstOfNoUTF8(of: use)
+    let (text, firstOfNoUTF8) = try textAndFirstOfNoUTF8(of: use, isToShow: false)
     guard let first = firstOfNoUTF8 else { return text }
     let said =
       "\(use.rawValue) is no UTF-8: the first byte that is of no character is byte \(first.place + 1) of "
@@ -384,12 +384,12 @@ struct Printed {
       end: onlyAStop(end))
   }
 
-  private func textAndFirstOfNoUTF8(of use: FileOfAStart.Use) throws -> (
+  private func textAndFirstOfNoUTF8(of use: FileOfAStart.Use, isToShow: Bool) throws -> (
     text: String, firstOfNoUTF8: ByteOfNoUTF8?
   ) {
     let (file, size) = printed(as: use)
     do {
-      return try file.text(upTo: size)
+      return try file.text(upTo: size, isToShow: isToShow)
     } catch {
       switch error {
       case .notRead(let notRead):

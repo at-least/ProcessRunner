@@ -45,7 +45,7 @@ private func inAFile(holding text: String, _ work: (PrintedFile) throws -> Void)
 @Test func aTextReadInPartsIsAsTheFileHasItUpToThePlaceThatIsAskedFor() throws {
   let printed = "a" + String(repeating: "é", count: 100_000)
   try inAFile(holding: printed + "printed later") { file in
-    let upToThePlace = try file.text(upTo: printed.utf8.count).text
+    let upToThePlace = try file.text(upTo: printed.utf8.count, isToShow: false).text
     #expect(upToThePlace == printed)
   }
 }
@@ -55,7 +55,7 @@ private func inAFile(holding text: String, _ work: (PrintedFile) throws -> Void)
 func aTextOfWhichThereIsLessThanAtTheProgramsEndIsNotGiven(printed: String) throws {
   try inAFile(holding: printed) { file in
     let thrown = #expect(throws: BytesNotGiven.self) {
-      try file.text(upTo: printed.utf8.count + 1)
+      try file.text(upTo: printed.utf8.count + 1, isToShow: false)
     }
     guard case .shorter(let found) = thrown else {
       Issue.record("it was not read: \(String(describing: thrown))")
@@ -76,7 +76,7 @@ func aTextOfWhichThereIsLessThanAtTheProgramsEndIsNotGiven(printed: String) thro
 ])
 func ofTheEndOfATextItsLineEndsAloneGo(printed: String, given: String) throws {
   try inAFile(holding: printed) { file in
-    let read = try file.text(upTo: printed.utf8.count).text
+    let read = try file.text(upTo: printed.utf8.count, isToShow: false).text
     // by bytes, as "\r\n" is one character to Swift
     #expect(Array(read.utf8) == Array(given.utf8))
   }

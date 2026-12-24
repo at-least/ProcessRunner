@@ -1734,15 +1734,15 @@ func aBoundOfNoBytesIsRefusedBeforeTheStart(call: CallThatGivesText, bytes: Int)
   }
 }
 
-/// The peak of a process of its own, in KiB, whose `call` is made of a program that prints so many MiB and ends with `status`;
-/// and what that process says before it.
+/// The peak of a process of its own, in KiB, whose `call` is made of a program that prints so many MiB, in lines of `byte`, and
+/// ends with `status`; and what that process says before it.
 private func peakOfMemory(
-  of call: String, mebibytesOfOutput: Int, mebibytesOfErrors: Int, status: Int
+  of call: String, mebibytesOfOutput: Int, mebibytesOfErrors: Int, status: Int, byte: UInt8 = 0x78
 ) throws -> (peak: Int, said: String) {
   let (end, log) = try attemptInOneLog(
     [
       try besideTheTests("signalled-program"), "says-its-peak-of-memory", "/dev/null", call,
-      "\(mebibytesOfOutput)", "\(mebibytesOfErrors)", "\(status)",
+      "\(mebibytesOfOutput)", "\(mebibytesOfErrors)", "\(status)", String(byte, radix: 16),
     ], stoppingAfter: timeThatOnlyAFaultTakes)
   try #require(end == .exited(0), "\(log)")
   let found = try #require(
@@ -1767,6 +1767,29 @@ func theMemoryOfACallDoesNotFollowWhatTheProgramPrints(call: String) throws {
     of: "answer", mebibytesOfOutput: 60, mebibytesOfErrors: 0, status: 0)
   #expect(said == "it gave [62914559] bytes")
   #expect(peak < 110 * 1024)
+}
+
+/// Each byte that is no UTF-8 is given as the three of U+FFFD, and nothing is held beside those: a process that held the text
+/// twice as it grows would have more than 200 MiB of these 40.
+@Test(arguments: ["attempt", "attemptInOneLog"])
+func aTextOfWhatIsNoUTF8TakesThreeTimesItsBytesInMemoryAndNoMore(call: String) throws {
+  let (peak, said) = try peakOfMemory(
+    of: call, mebibytesOfOutput: 0, mebibytesOfErrors: 40, status: 0, byte: 0xFF)
+  let bytes = 40 * 1024 * (3 * 1023 + 1) - 1
+  #expect(said == "it gave [\(call == "attempt" ? "0, " : "")\(bytes)] bytes")
+  #expect(peak < 150 * 1024)
+}
+
+/// It is refused for its first byte: a process that read on would have its 60 MiB, or three times that.
+@Test(arguments: ["attempt", "answer"])
+func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: String) throws {
+  let (peak, said) = try peakOfMemory(
+    of: call, mebibytesOfOutput: 60, mebibytesOfErrors: 0, status: 0, byte: 0xFF)
+  #expect(
+    said.contains(
+      " but its output is no UTF-8: the first byte that is of no character is byte 1 of "),
+    "\(said.suffix(600))")
+  #expect(peak < 48 * 1024)
 }
 
 /// Its errors are 60 MiB. A process that held them once would have more than those.

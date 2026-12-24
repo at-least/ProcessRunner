@@ -38,7 +38,7 @@ import Synchronization
 /// The third of `ends-one-that-had-ended-with-no-file-left-to-open` is the call that ends it, and the fourth is by-itself,
 /// by-itself-and-was-asked-then, once-it-was-asked or once-it-was-asked-with-files-left-to-open-then: how it had ended.
 /// The third of `ends-one-of-which-a-process-cannot-be-ended` is which process that is and when, as its function reads it.
-/// `says-its-peak-of-memory` takes no second word, and four after it, as `sayThePeakOfMemory` says.
+/// `says-its-peak-of-memory` takes no second word, and five after it, as `sayThePeakOfMemory` says.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`,
 /// `starts-env-with-its-own-variables-after-a-change` (its variable CHANGE names that), `changes-a-variable-named-by-one-letter`,
@@ -551,16 +551,18 @@ func withNoFileLeftToOpen(but left: Int = 0, _ work: () throws -> Void) rethrows
 }
 
 /// Of this process, as the call of the third word gives or refuses what its program printed: as many MiB to its output as the
-/// fourth word says and to its errors as the fifth does, in lines and by turns, before it ends with the status of the sixth.
+/// fourth word says and to its errors as the fifth does, in lines and by turns, before it ends with the status of the sixth. The
+/// seventh is the byte that its lines are of, in hexadecimal.
 func sayThePeakOfMemory() throws {
   let more = Array(words.dropFirst(2))
-  guard more.count == 4 else {
-    throw Refused("\(place) takes a call, two numbers of MiB and a status from the third word on")
+  guard more.count == 5 else {
+    throw Refused(
+      "\(place) takes a call, two numbers of MiB, a status and a byte from the third word on")
   }
   let itsWords =
     [
       "perl", "-e",
-      #"$_ = ("x" x 1023 . "\n") x 1024; "#
+      #"$_ = (chr(hex $ARGV[3]) x 1023 . "\n") x 1024; "#
         + #"for my $i (1 .. $ARGV[0] + $ARGV[1]) { print if $i <= $ARGV[0]; print STDERR if $i <= $ARGV[1] } exit $ARGV[2]"#,
     ] + more[1...]
   do {

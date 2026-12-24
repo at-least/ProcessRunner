@@ -12,6 +12,12 @@ public let programTimeBound: Duration = .seconds(3600)
 /// The bytes that `attempt`, `attemptInOneLog` and `answer` give a program for its output, and as many for its errors, unless their
 /// caller gives its own bound by `outputUpTo:`: 64 MiB, which is more than a program prints that is to be read whole, and which
 /// this process can hold. `run` has no such bound, as it reads nothing of what the program prints, nor has `Running`.
+///
+/// A text takes as much of this process's memory as it has bytes in its file, and is held once also as it is read. But a byte that
+/// is no UTF-8 is given as the three bytes of U+FFFD in the `errors` of `attempt` and in the `log` of `attemptInOneLog`, so each of
+/// these may take up to three times the bound. An `attempt` may take four times its bound then, one of them for its `output`; an
+/// `attemptInOneLog` three times; and an `answer` once, as it gives no errors. An output that is no UTF-8 is read no further than
+/// its first such byte, for which it is refused.
 public let programOutputBound = 64 << 20
 
 @available(
