@@ -44,3 +44,15 @@ public func holdingInAShell(untilThereIs file: String) -> String {
 
 /// For a shell: runs for `secondsThatAProgramRuns` and ends with 5, in short turns as `holdingInAShell(while:)`.
 public let runningInAShell = holdingInAShell(while: "true")
+
+/// Seconds that a program takes to end once it is asked to: one that ended at once would often be over before a library that gives it
+/// no time had killed it, and nothing would tell of that fault.
+public let secondsToEndOnceAsked = 0.5
+
+/// The words of a program that sends the process that started it a SIGINT by itself, then runs as `runningInAShell`, and takes
+/// `secondsToEndOnceAsked`.
+public let sendingSIGINTToItsParent = [
+  "sh", "-c",
+  "trap 'trap \"\" INT TERM; sleep \(secondsToEndOnceAsked); exit 0' INT TERM; kill -INT $PPID; "
+    + runningInAShell,
+]

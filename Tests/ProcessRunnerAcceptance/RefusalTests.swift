@@ -577,21 +577,24 @@ func aSignalIsToldAlsoWhereTheFolderOfAnAttemptCannotBeRemoved() throws {
         mkdir "$folder/in" or die "$!";
         open(F, ">$folder/in/file") or die "$!"; close F;
         chmod 0500, "$folder/in" or die "$!";
+        $SIG{INT} = $SIG{TERM} = sub {
+          $SIG{INT} = $SIG{TERM} = "IGNORE";
+          select(undef, undef, undef, \#(secondsToEndOnceAsked));
+          exit 0;
+        };
         kill "INT", getppid();
         sleep \#(secondsThatAProgramRuns);
         """#
-    // `attempt` gives its program 10 seconds to end, so a machine that is held for so long has it killed, which is said too
-    let saidOfItsKill =
-      ". " + saidOfTheKill(of: Running.firstWords(of: ["perl", "-e", closing, named]))
-    let text = try textInOneLog(
+    let printed = try textInOneLog(
       of: try testProgram(in: .attemptsOneThatSendsTheSignal(file: named, script: closing)),
-      endingWith: .exited(128 + SIGINT)
-    ).replacing(saidOfItsKill, with: "")
+      endingWith: .exited(128 + SIGINT))
     let left = asTheLibraryWritesIt(try String(contentsOfFile: named, encoding: .utf8))
     defer {
       unsafe chmod("\(left)/in", 0o700)
       try? FileManager.default.removeItem(atPath: left)
     }
+    let text = try withoutTheKillOfOneThatHadItsTimeToEnd(
+      printed, of: ["perl", "-e", closing, named])
     // what Foundation names of what is deep in the folder is compared where that is the only refusal
     let deepIn = text.firstMatch(of: /Permission denied( \(.+?\))?:/)?.output.1 ?? ""
     #expect(

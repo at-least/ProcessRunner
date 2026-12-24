@@ -45,6 +45,8 @@ public enum Place: Codable, Sendable {
   case asOneLetGoOfEnds(file: String)
   case asOnePastItsTimeEnds(file: String)
   case asOneEndsAfterWhatItStarted(file: String)
+  /// The program is asked only once these seconds are over, and has as many to end then.
+  case asOneIsAskedAfterWhatItStarted(file: String, secondsToEnd: Int)
   case endsAsTheSignalComes
   case betweenPrograms
   case twice(file: String, first: SignalToEnd, second: SignalToEnd)
@@ -220,7 +222,8 @@ public enum Place: Codable, Sendable {
       .endsOneAfterWhatItStartedAsASignalComes, .letGoAfterTheSignal, .askedToEndBeforeTheSignal,
       .askedToEndAfterTheSignal, .askedHowItEndedAfterTheSignal, .askedHowItEndedAsTheSignalComes,
       .askedHowOneThatHadEndedDidAfterTheSignal, .asOneLetGoOfEnds, .asOnePastItsTimeEnds,
-      .asOneEndsAfterWhatItStarted, .endsAsTheSignalComes, .twiceAsATextIsPrinted,
+      .asOneEndsAfterWhatItStarted, .asOneIsAskedAfterWhatItStarted, .endsAsTheSignalComes,
+      .twiceAsATextIsPrinted,
       .aSecondSignalComesAsWhatOneLeftIsEnded, .aSignalComesAsWhatAKilledOneLeftIsEnded,
       .refusedAsTheSignalComes, .letGoInTheCleanup, .cleanupAsTheSignalComes,
       .endsTheCleanupsProgramAfterWhatItStarted,

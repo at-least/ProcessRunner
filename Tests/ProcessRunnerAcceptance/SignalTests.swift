@@ -79,13 +79,13 @@ func aReportIsToldTheSignalThatCameWhoSentItAndTheNumberOfTheProgramThatEnded(si
   #expect(lines.contains("the one that ended is the program: true"), "\(lines)")
 }
 
-/// `run` gives its program no other seconds to end than the library's own, so how the program ended is not looked at: a
-/// machine that is held may have it killed.
+/// `run` gives its program no other seconds to end than the library's own, so a machine that is held may have it killed, once those
+/// are over.
 @Test func aSignalInTheWaitOfRunIsWhatItThrows() throws {
-  let (lines, _) = try signalled(in: .inTheWaitOfRun)
-  if !sayTheKillAfter(signal: SIGINT, lines) {
-    #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
-  }
+  let text = try withoutTheKillOfOneThatHadItsTimeToEnd(
+    try textInOneLog(of: try testProgram(in: .inTheWaitOfRun), endingWith: .exited(128 + SIGINT)),
+    of: sendingSIGINTToItsParent)
+  #expect(text.hasSuffix("\nrefused: ended by signal 2\ncleaned up"), "\(text)")
 }
 
 /// Before the wait throws, one of no time too. It would run for `secondsThatAProgramRuns`, and its start gives it 1 to end. That is not how
@@ -271,6 +271,15 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Pla
 @Test func aProgramOfTheCleanupThatIsLetGoOfIsAskedToEnd() throws {
   let (lines, file) = try signalled(in: .letGoInTheCleanup(file: itsFile))
   #expect(file == "cleaned\n", "\(lines)")
+}
+
+/// As above, where what the program had started is over, if there was any, and it is asked itself: the signal comes after the last look at
+/// whether one has. The program is asked only once its time to end by itself is over, and has as much then to send the signal.
+@Test func aSignalThatComesAsAProgramIsAskedAfterWhatItStartedEndsTheWaitToo() throws {
+  let text = try textWithTheFirstTimeToEnd(
+    in: { .asOneIsAskedAfterWhatItStarted(file: itsFile, secondsToEnd: $0) },
+    byWhichTheProgram: "had ended as it was asked", endingWith: .exited(128 + SIGINT))
+  #expect(text.hasSuffix("\nrefused: ended by signal 2\ncleaned up"), "\(text)")
 }
 
 /// The end of the program is the signal's then, and no work goes on after it.

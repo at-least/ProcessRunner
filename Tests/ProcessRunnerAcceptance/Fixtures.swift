@@ -35,6 +35,23 @@ private func recordWhatIsWrong(
   }
 }
 
+/// What a place printed with the first time to end, which it is made with, that its program was not killed after. One that was
+/// killed may have ended the place otherwise than `wanted`, so its end is not looked at.
+func textWithTheFirstTimeToEnd(
+  in place: (_ secondsToEnd: Int) -> Place, byWhichTheProgram hasCome: String,
+  endingWith wanted: End, sourceLocation: SourceLocation = #_sourceLocation
+) throws -> String {
+  try withTheFirstBound(byWhichTheProgram: hasCome) { bound in
+    let words = try testProgram(in: place(Int(bound / .seconds(1))))
+    let (end, text) = try inFolder {
+      try attemptInOneLog(words, in: $0, stoppingAfter: boundOfAPlace)
+    }
+    if text.contains(saidOfTheKill(of: "")) { return nil }
+    recordWhatIsWrong(with: end, of: words, text, wanted: wanted, at: sourceLocation)
+    return text
+  }
+}
+
 /// Where a program writes whose words a test does not look at. One that a fault leaves running holds the files it was given
 /// open: were they this process's own, `swift test`, which reads those by a pipe, would print nothing more until it ends.
 let nowhere = OutputDestination.file("/dev/null")
@@ -209,6 +226,23 @@ let isKilled = saidOfTheKill(of: "it")
 func saidOfTheKill(of program: String) -> String {
   "\(program), or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left. "
     + "What gives a program longer to clean up once it is asked to end is endingWithin: at its start by Running"
+}
+
+/// The text of a place that says how long after the signal its call was over, without that and without the kill of its program.
+/// For the calls that give a program `Running.timeToEnd`: a machine that is held for so long has it killed, with nothing wrong, and
+/// a kill any sooner fails the test.
+func withoutTheKillOfOneThatHadItsTimeToEnd(
+  _ text: String, of words: [String], sourceLocation: SourceLocation = #_sourceLocation
+) throws -> String {
+  let time = try #require(
+    text.firstMatch(of: /the call was over ([0-9]+) ms after the signal came\n/), "\(text)",
+    sourceLocation: sourceLocation)
+  let kill = ". " + saidOfTheKill(of: Running.firstWords(of: words))
+  if text.contains(kill) {
+    let passed = Duration.milliseconds(try #require(Int(time.output.1)))
+    try #require(passed >= Running.timeToEnd, "\(text)", sourceLocation: sourceLocation)
+  }
+  return text.replacing(time.output.0, with: "").replacing(kill, with: "")
 }
 
 let limitOfOpenFiles =

@@ -48,6 +48,24 @@ func sayWhereThePlaceMisses(_ signal: Int32) {
   if signalsItNeedsAsBits & (1 << signal) == 0 { write(missesASignalItNeeds) }
 }
 
+/// In milliseconds since `beginningOfThisProcess`, rounded down, so that no time after it is taken for shorter than it was. By the clock
+/// that the library counts a program's time to end by. Both are made here, as the handler may not allocate.
+let timeOfTheFirstSignal = Atomic<Int64>(-1)
+let beginningOfThisProcess = ContinuousClock.now
+
+/// In whole milliseconds, in the signal handler too.
+func timeSinceTheBeginning() -> Int64 {
+  let (seconds, attoseconds) = (ContinuousClock.now - beginningOfThisProcess).components
+  return seconds * 1_000 + attoseconds / 1_000_000_000_000_000
+}
+
+/// How long the call that met the signal took from then on.
+func sayTheTimeSinceTheSignal() {
+  let came = timeOfTheFirstSignal.load(ordering: .sequentiallyConsistent)
+  if came == -1 { return }
+  print("the call was over \(timeSinceTheBeginning() - came) ms after the signal came")
+}
+
 /// Whether the handler of the first signal raises another, so that this comes before the library has any time for the program run
 /// out. Made here, as the handler may not allocate.
 let isASecondRaisedInTheHandler =
@@ -122,6 +140,9 @@ if isReportGiven {
   unsafe setSignalReport(
     SignalReport(
       came: { signal, isFirst, _ in
+        if isFirst {
+          timeOfTheFirstSignal.store(timeSinceTheBeginning(), ordering: .sequentiallyConsistent)
+        }
         write(isFirst ? "came first\n" : "came again\n")
         sayWhereThePlaceMisses(signal)
         if isHandledSlowly { usleep(500_000) }
@@ -1032,11 +1053,10 @@ func work() throws {
       endingWithin: timeThatOnlyAFaultTakes
     ).wait(stoppingAfter: programTimeBound)
   case .inTheWaitOfRun:
-    try run(
-      ["sh", "-c", "kill -INT $PPID; exec sleep \(secondsThatAProgramRuns)"],
-      output: .ofThisProcess,
-      errors: .ofThisProcess)
+    defer { sayTheTimeSinceTheSignal() }
+    try run(sendingSIGINTToItsParent, output: .ofThisProcess, errors: .ofThisProcess)
   case .attemptsOneThatSendsTheSignal(let file, let script):
+    defer { sayTheTimeSinceTheSignal() }
     print("it gave \(try attempt(["perl", "-e", script, file]))")
   case .looksForAProgramAndWaitsWithNoBoundAfterTheSignal:
     let program = try Running(
@@ -1446,6 +1466,13 @@ func work() throws {
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
     try untilReady(beside: file)
     _ = try program.endWhatItStartedThenItself()
+  case .asOneIsAskedAfterWhatItStarted(let file, let secondsToEnd):
+    let program = try Running(
+      ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess,
+      endingWithin: .seconds(secondsToEnd))
+    try untilReady(beside: file)
+    // one that is killed may have sent no signal, and the end says that it was
+    print("it ended with \(try program.endWhatItStartedThenItself())")
   case .duringAStart(let file, let signal):
     let (input, output) = try signalDuringTheStartOfAProgramOfFiles(beside: file, by: signal)
     try sayWhatEndedThenWait(
