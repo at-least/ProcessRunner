@@ -842,3 +842,76 @@ func aSignalOtherThanSIGPIPEIsTakenThoughTheProcessIgnoredItItself(signal: Int32
   #expect(end == .exited(128 + signal), "\(text)")
   #expect(text.hasSuffix("refused: ended by signal \(signal)\ncleaned up"), "\(text)")
 }
+
+/// What a refusal says of a signal that has a handler.
+private func refusalWhereAHandlerIsSet(for signals: String) -> String {
+  "this process has a handler for \(signals) already, its own or one that a library in it has set, as one that reports crashes, "
+    + "and what this library does at a signal would take its place, with no word of it: call handleSignals() before that handler "
+    + "is set, which has that signal for itself then, so that this library asks no program to end at it; or set none, and do its "
+    + "work by what the part on signals in this library's README.md names: setSignalReport(_:) as the signal comes, and a start "
+    + "with atASignal: .runsAsCleanup after it"
+}
+
+/// Whether the signal's handler is that one still.
+private func isHandled(_ signal: Int32, by handler: @convention(c) (Int32) -> Void) -> Bool {
+  var now = sigaction()
+  guard unsafe sigaction(signal, nil, &now) == 0 else { return false }
+  #if canImport(Darwin)
+    let own = unsafe now.__sigaction_u.__sa_handler
+  #else
+    let own = unsafe now.__sigaction_handler.sa_handler
+  #endif
+  return unsafe unsafeBitCast(own, to: UInt.self) == unsafeBitCast(handler, to: UInt.self)
+}
+
+/// The library would take its place, and this process would no longer do at the signal what it did. In a process of its own, as
+/// what it does at a signal holds for all of it. Once the handler is gone the same calls take the signals.
+@Test(arguments: [
+  ("SIGINT", SIGINT), ("SIGTERM", SIGTERM), ("SIGHUP", SIGHUP), ("SIGPIPE", SIGPIPE),
+])
+func aSignalThatHasAHandlerIsNotTakenAndTheFirstStartSaysSo(name: String, signal number: Int32)
+  async
+{
+  await #expect(processExitsWith: .success) { [name, number] in
+    let handler: @convention(c) (Int32) -> Void = { _ in }
+    _ = signal(number, handler)
+    let wanted = refusalWhereAHandlerIsSet(for: name)
+    #expect(refusal { try handleSignals() } == wanted)
+    #expect(
+      refusal { try run(["true"], output: nowhere, errors: nowhere) }
+        == "cannot start true: \(wanted)")
+    #expect(isHandled(number, by: handler))
+    // none of the others is taken either: one that comes ends this process as it did
+    for other in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] where other != number {
+      #expect(!isHandled(other, by: handler))
+      var now = sigaction()
+      try #require(unsafe sigaction(other, nil, &now) == 0)
+      #expect(now.sa_flags & Int32(SA_SIGINFO) == 0, "signal \(other)")
+    }
+    _ = signal(number, SIG_DFL)
+    try handleSignals()
+    #expect(!isHandled(number, by: handler))
+    try run(["true"], output: nowhere, errors: nowhere)
+  }
+}
+
+@Test func eachSignalThatHasAHandlerIsNamedInTheOneRefusal() async {
+  await #expect(processExitsWith: .success) {
+    for number in [SIGHUP, SIGINT] { _ = signal(number) { _ in } }
+    #expect(
+      refusal { try handleSignals() } == refusalWhereAHandlerIsSet(for: "SIGINT and for SIGHUP"))
+  }
+}
+
+/// A process sets it after the library's to have the signal for itself, and may do so for each of the four. In a process of its
+/// own, as above.
+@Test func aHandlerSetAfterTheSignalsWereTakenIsLeftAndRefusesNoStart() async {
+  await #expect(processExitsWith: .success) {
+    let handler: @convention(c) (Int32) -> Void = { _ in }
+    try handleSignals()
+    for number in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] { _ = signal(number, handler) }
+    try handleSignals()
+    try run(["true"], output: nowhere, errors: nowhere)
+    for number in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] { #expect(isHandled(number, by: handler)) }
+  }
+}

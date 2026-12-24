@@ -2,9 +2,12 @@ public import Foundation
 import SignalsAtTheStart
 import Synchronization
 
-/// Written by the signal handler and read between programs, each set once for good: the first signal, and whether the
-/// work's programs that ran were asked to end for it.
+/// The first signal, 0 where none came. Set once for good.
+// one-owner: signal-handler: the handler of the four signals writes the first that comes, and reads by it that a later one is not the first
 private let interruption = Atomic<Int32>(0)
+
+/// Whether the work's programs that ran were asked to end for it. Set once for good.
+// one-owner: signal-handler: the handler of the four signals writes it once it has asked the programs, which other threads hold for
 private let worksProgramsWereAskedToEndAtTheSignal = Atomic<Bool>(false)
 
 public var isInterrupted: Bool { interruptingSignal != nil }
@@ -180,6 +183,7 @@ public struct EndedProgram: Sendable {
 }
 
 /// The address of the report, 0 for none: never freed, as the handler may be reading it.
+// one-owner: signal-handler: the handler of the four signals reads it, to call the first two functions of the report
 private let report = Atomic<UInt>(0)
 
 private func reportNow() -> UnsafeMutablePointer<SignalReport>? {
@@ -201,9 +205,17 @@ func tell(of program: EndedProgram) {
 /// One of the four that was ignored when this process began, as under nohup (SIGHUP) or as a program a shell starts in
 /// the background (SIGINT), is not taken and stays ignored. A SIGPIPE that this process ignores itself as the
 /// signals are taken is not taken either, as a process does that reads the error of the write instead; the other three are
-/// taken though it ignores them. The signals are taken once, at the first start or the first call of this: what this
-/// process sets for one of them later takes the place of that. Each program starts with every signal ignored when this
-/// process began still ignored, and every other at its default, though this process ignores it.
+/// taken though it ignores them. Each program starts with every signal ignored when this process began still ignored, and
+/// every other at its default, though this process ignores it.
+///
+/// Throws, and takes none of them, where one that it would take has a handler by then, which this process has set or a library
+/// in it, as one that reports crashes: that handler would be called no more, with no word of it. Every start is refused for the
+/// same until that is mended. Either call this before that handler is set, which then takes the place of this library's: at that
+/// signal nothing asks the programs to end, no wait throws and `interruptingSignal` stays nil. Or set none, and have its work
+/// done as the signal comes by a `SignalReport`, or after it by what a throwing wait or start leaves to be done.
+///
+/// The signals are taken once. A second call does nothing, also where this process has set a handler for one of them since:
+/// that has taken the place of this library's.
 ///
 /// At the first signal the work's programs that run are asked to end, by SIGINT where the signal is that and by SIGTERM
 /// at any other, but none that `Running.askToEnd()` asked before, and each wait under way for one ends it and throws.
@@ -223,7 +235,20 @@ func tell(of program: EndedProgram) {
 /// SIGPIPE or a SIGHUP after the first signal does nothing, and the report is not told of it, as nobody asks by either
 /// for the end to be forced: each line a cleanup writes after the reader is gone raises a SIGPIPE, and as its terminal is
 /// closed a program of an interactive bash is sent two SIGHUP, one by the system and one by bash.
-public func handleSignals() { _ = handlersInstalled }
+public func handleSignals() throws(Refused) {
+  try handlersOfTheSystem.withLock { areTaken throws(Refused) in
+    if areTaken { return }
+    try takeTheSignals()
+    areTaken = true
+  }
+}
+
+/// Whether the four signals were taken. The system holds one handler for each signal of the whole process, and gives no way to
+/// set one only where none is: a second thread that begins its first start is not to find some of them taken, or to look at one
+/// as this library sets it. Nothing in this process is guarded by it, and nothing under it waits. It is a lock, as a start is
+/// made in a `defer` and on threads that have no task, where no owner can be waited for.
+// one-owner: outside-the-process: the system's own table of what is done at each signal, one for the whole process, is read and then written by one thread at a time
+private let handlersOfTheSystem = Mutex<Bool>(false)
 
 /// The signals a program starts at their default: all but those ignored when this process began, which a program
 /// starts with ignored too, as one a shell starts does.
@@ -236,11 +261,48 @@ let signalsNotIgnoredWhenThisProcessBegan: sigset_t = {
   return set
 }()
 
-private let handlersInstalled: Void = {
+/// The names by which a refusal says them.
+private let namesOfSignalsThatEnd = [
+  SIGINT: "SIGINT", SIGTERM: "SIGTERM", SIGHUP: "SIGHUP", SIGPIPE: "SIGPIPE",
+]
+
+/// Whether the system calls a function of this process at the signal, which it does not where that is at its default or ignored.
+private func hasAHandler(_ signal: Int32) -> Bool {
+  var now = sigaction()
+  guard unsafe sigaction(signal, nil, &now) == 0 else { return false }
+  #if canImport(Darwin)
+    let handler = unsafe now.__sigaction_u.__sa_handler
+  #else
+    let handler = unsafe now.__sigaction_handler.sa_handler
+  #endif
+  let address = unsafe unsafeBitCast(handler, to: UInt.self)
+  return unsafe address != unsafeBitCast(SIG_DFL, to: UInt.self)
+    && address != unsafeBitCast(SIG_IGN, to: UInt.self)
+}
+
+private func takeTheSignals() throws(Refused) {
+  var notIgnored = signalsNotIgnoredWhenThisProcessBegan
+  let toTake = signalsThatEnd.filter { signal in
+    // ignoring SIGPIPE is how a process says that it reads the error of the write instead. One that ignores another of
+    // the four does it most often to take the signal by another way, as a dispatch source; left alone, its programs,
+    // which lead groups of their own, would outlive it
+    unsafe sigismember(&notIgnored, signal) == 1
+      && !(signal == SIGPIPE && signalIsIgnoredNow(SIGPIPE) == 1)
+  }
+  let handled = toTake.filter(hasAHandler).compactMap { namesOfSignalsThatEnd[$0] }
+  if !handled.isEmpty {
+    throw Refused(
+      "this process has a handler for \(handled.joined(separator: " and for ")) already, its own or one that a library in it has set, "
+        + "as one that reports crashes, and what this library does at a signal would take its place, with no word of it: call "
+        + "handleSignals() before that handler is set, which has that signal for itself then, so that this library asks no program "
+        + "to end at it; or set none, and do its work by what the part on signals in this library's README.md names: "
+        + "setSignalReport(_:) as the signal comes, and a start with atASignal: .runsAsCleanup after it"
+    )
+  }
   // each made here, as making one in the handler would allocate or wait for the thread that makes it
   makeProgramSlots()
   makeRoomForTheProcessesAtTheSignal()
-  _ = isInterrupted
+  _ = interruptingSignal
   _ = worksProgramsWereAskedToEndAtTheSignal.load(ordering: .sequentiallyConsistent)
   _ = unsafe reportNow()
   var action = sigaction()
@@ -279,12 +341,5 @@ private let handlersInstalled: Void = {
   action.sa_flags = Int32(SA_SIGINFO)
   // one at a time on a thread, as both tell of theirs
   action.sa_mask = signalsHandled()
-  var taken = signalsNotIgnoredWhenThisProcessBegan
-  for signal in signalsThatEnd where unsafe sigismember(&taken, signal) == 1 {
-    // ignoring SIGPIPE is how a process says that it reads the error of the write instead. One that ignores another of
-    // the four does it most often to take the signal by another way, as a dispatch source; left alone, its programs,
-    // which lead groups of their own, would outlive it
-    if signal == SIGPIPE, signalIsIgnoredNow(SIGPIPE) == 1 { continue }
-    unsafe sigaction(signal, &action, nil)
-  }
-}()
+  for signal in toTake { unsafe sigaction(signal, &action, nil) }
+}

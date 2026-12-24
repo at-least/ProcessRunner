@@ -145,6 +145,11 @@ A SIGINT or a SIGTERM that comes after the first signal, whichever that was, for
 its cleanup undone, with its programs killed, the cleanup's too, but not what they started in groups of their own. A
 SIGPIPE or a SIGHUP after the first signal does nothing, for the reason `handleSignals()` gives.
 
+Where one of the four has a handler by then, which your process has set or a library in it, as one that reports crashes, every
+start is refused, and so is `handleSignals()`: that handler would never be called again. Call `handleSignals()` before it is
+set, which leaves that signal to it, so that nothing here is asked to end at it; or set none, and do its work by
+`setSignalReport` as the signal comes, and after it by the cleanup's starts, once a start or a wait of the work's has thrown.
+
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to (nohup ignores SIGHUP, a
 shell SIGINT for a program it starts in the background): of the four it is not taken, and each program starts with it
 ignored too. Where SIGTERM is such a one, the programs of the work are asked to end by the signal that came, whichever

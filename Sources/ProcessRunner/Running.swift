@@ -131,7 +131,8 @@ public struct Running: ~Copyable, Sendable {
   /// has no file left to open for it. Where this process cannot be given its own score back, the program is ended and the
   /// start is refused, as this process would be among the first that is killed with no word of it.
   ///
-  /// The first start in a process takes SIGINT, SIGTERM, SIGHUP and SIGPIPE from then on, as `handleSignals()` says.
+  /// The first start in a process takes SIGINT, SIGTERM, SIGHUP and SIGPIPE from then on, as `handleSignals()` says, and is
+  /// refused where one of them has a handler already.
   /// Once one of them has asked this process to end the start is refused, unless `atASignal` says that it is the
   /// cleanup's, which holds for as long as the program runs: see `AtASignal`. A start of no words, in no such folder or
   /// of no such program says that first, and so does one that is refused for what it was given, as said here.
@@ -213,7 +214,9 @@ public struct Running: ~Copyable, Sendable {
         "no program to start: the words given are empty: give the program's name, or its path, as the first word"
       )
     }
-    handleSignals()
+    do { try handleSignals() } catch {
+      throw Refused("cannot start \(Self.firstWords(of: words)): \(error)")
+    }
     waitForThoseKilledBefore()
     let steps = StepOfAStart.all(input: input, output: output, errors: errors, folder: folder)
     try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: environment.given)

@@ -458,7 +458,7 @@ func holdAnotherStartUntilTheProgramHasEnded() throws -> (
 func signalDuringTheStartOfAProgramOfTheseFiles() throws -> (input: String, output: String) {
   let signal = try signalOfTheThirdWord()
   let (input, output) = try pipesOfAStart()
-  handleSignals()
+  try handleSignals()
   let isHandled = DispatchSemaphore(value: 0)
   try interruptOnAThreadOfItsOwn(
     by: signal,
@@ -557,7 +557,7 @@ func readBackWithNoFileLeftToOpen() throws {
 /// The work begins while the programs are not asked to end yet, where the signal is handled slowly, and no file is left to
 /// open until it is handled, however soon the work ends.
 func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
-  handleSignals()
+  try handleSignals()
   try withNoFileLeftToOpen {
     let handlerReturned = DispatchSemaphore(value: 0)
     try interruptOnAThreadOfItsOwn(then: { handlerReturned.signal() })
@@ -1086,7 +1086,7 @@ func work() throws {
     try raiseSIGINT()
     _ = try program.howItEnded()
   case "asked-how-the-cleanups-program-ended":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     let program = try Running(
       [
@@ -1105,7 +1105,7 @@ func work() throws {
       usleep(10_000)
     }
   case "let-go-in-the-cleanup":
-    handleSignals()
+    try handleSignals()
     try raiseSIGINT()
     let program = try Running(
       ["sh", "-c", cleaningUp, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,
@@ -1149,43 +1149,43 @@ func work() throws {
     try letItEnd()
     try sayWhatEndedThenWait(for: program)
   case "running-refused-after-a-signal":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     _ = try Running(writing, output: .ofThisProcess, errors: .ofThisProcess).wait()
   case "run-refused-after-a-signal":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     try run(writing, output: .ofThisProcess, errors: .ofThisProcess)
   case "attempt-refused-after-a-signal":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     _ = try attempt(writing)
   case "answer-refused-after-a-signal":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     _ = try answer(writing)
   case "running-in-the-cleanup":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     _ = try Running(
       writing, output: .ofThisProcess, errors: .ofThisProcess, atASignal: .runsAsCleanup
     ).wait()
   case "run-in-the-cleanup":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     try run(
       writing, output: .ofThisProcess, errors: .ofThisProcess,
       stoppingAfter: secondsThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case "attempt-in-the-cleanup":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     _ = try attempt(writing, stoppingAfter: secondsThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case "answer-in-the-cleanup":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     _ = try answer(writing, stoppingAfter: secondsThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case "many-words-refused-after-a-signal":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     try run(["echo"] + (1...13).map(String.init), output: .ofThisProcess, errors: .ofThisProcess)
   case "readmes-cleanup":
@@ -1195,11 +1195,11 @@ func work() throws {
       try run(["touch", "\(file)/written"], output: .ofThisProcess, errors: .ofThisProcess)
     }
   case "no-such-program-after-a-signal":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     _ = try Running(["no-such-program"], output: .ofThisProcess, errors: .ofThisProcess).wait()
   case "refused-as-the-signal-comes":
-    handleSignals()
+    try handleSignals()
     try interruptOnAThreadOfItsOwn()
     while !isInterrupted { usleep(1_000) }
     _ = try Running(writing, output: .ofThisProcess, errors: .ofThisProcess).wait()
@@ -1217,7 +1217,7 @@ func work() throws {
     while !isInterrupted { usleep(1_000) }
     _ = try program.wait()
   case "cleanup-as-the-signal-comes":
-    handleSignals()
+    try handleSignals()
     let handlerReturned = DispatchSemaphore(value: 0)
     try interruptOnAThreadOfItsOwn(then: { handlerReturned.signal() })
     while !isInterrupted { usleep(1_000) }
@@ -1343,7 +1343,7 @@ func work() throws {
     raise(second.number)
     print("the cleanup's program ended with \(try program.wait())")
   case "cleanup-leaves-a-program":
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     let end = try Running(
       ["sh", "-c", #"sleep 300 & echo $! > "$1""#, "sh", file], output: .file("/dev/null"),
@@ -1379,7 +1379,7 @@ func work() throws {
     // where it is ignored nothing is raised, and the place would end as it does where the library is right
     try refuseWhereIsNotTaken(SIGPIPE, named: "SIGPIPE")
     // no program has been started, which would do it
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     // each line written after the reader is gone raises one
     raise(SIGPIPE)
@@ -1387,7 +1387,7 @@ func work() throws {
   case "reader-gone-in-the-cleanup":
     // as in reader-gone
     try refuseWhereIsNotTaken(SIGPIPE, named: "SIGPIPE")
-    handleSignals()
+    try handleSignals()
     raise(SIGTERM)
     let program = try Running(
       runningUntilItIsLetEnd, output: .ofThisProcess, errors: .ofThisProcess,
@@ -1404,7 +1404,7 @@ func work() throws {
       try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     }
     _ = signal(SIGPIPE, SIG_IGN)
-    if place.hasSuffix("handleSignals") { handleSignals() }
+    if place.hasSuffix("handleSignals") { try handleSignals() }
     let program = try Running(
       runningUntilItIsLetEnd, output: .ofThisProcess, errors: .ofThisProcess)
     raise(SIGPIPE)
