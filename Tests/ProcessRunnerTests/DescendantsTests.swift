@@ -157,4 +157,68 @@ private func running(_ pid: Int32) -> ProcessRow {
   }
 
   private let rowsReadToBeCancelled = Atomic<Int>(0)
+
+  /// The numbers of the processes found, or the error, where /proc were a folder that holds this process's own file as that of
+  /// process 1, and one of process 2 that `make` makes at the path it is given.
+  private func processes(besideOneMadeBy make: (String) throws -> Void) throws -> (
+    found: [Int32], error: Int32
+  ) {
+    let folder = FileManager.default.temporaryDirectory.appending(
+      path: "process-runner-tests-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    for process in ["1", "2"] {
+      try FileManager.default.createDirectory(
+        at: folder.appending(path: process), withIntermediateDirectories: true)
+    }
+    try Data(contentsOf: URL(fileURLWithPath: "/proc/self/stat")).write(
+      to: folder.appending(path: "1/stat"))
+    try make(folder.appending(path: "2/stat").path)
+    let room = 3
+    let rows = UnsafeMutablePointer<ProcessRow>.allocate(capacity: room)
+    defer { unsafe rows.deallocate() }
+    errno = 0
+    let read = unsafe readProcessTableIn(folder.path, rows, Int32(room))
+    let error = errno
+    if read < 0 { return ([], error) }
+    return (unsafe UnsafeBufferPointer(start: rows, count: Int(read)).map(\.pid), 0)
+  }
+
+  /// One left out is taken for one that is gone, so what it had started would be left running with no word of it. Its file is
+  /// one that links to itself, which cannot be opened, a folder, which can be opened and not be read, or one that does not
+  /// say what is asked of it.
+  @Test(arguments: [
+    ("a link to itself", ELOOP), ("a folder", EISDIR), ("", EBADMSG), ("2 (sh) S 1 2", EBADMSG),
+  ])
+  func aProcessThatCannotBeReadIsAnErrorOfTheWholeLook(fileOrItsText: String, wanted: Int32) throws
+  {
+    let (found, error) = try processes(besideOneMadeBy: { file in
+      switch fileOrItsText {
+      case "a link to itself":
+        try FileManager.default.createSymbolicLink(atPath: file, withDestinationPath: file)
+      case "a folder":
+        try FileManager.default.createDirectory(atPath: file, withIntermediateDirectories: false)
+      case let text: try Data(text.utf8).write(to: URL(fileURLWithPath: file))
+      }
+    })
+    #expect(found == [])
+    #expect(error == wanted)
+  }
+
+  /// Its folder may be there still as the file in it is gone.
+  @Test func aProcessThatIsGoneAsItIsReadIsLeftOut() throws {
+    let (found, error) = try processes(besideOneMadeBy: { _ in })
+    #expect(found == [1])
+    #expect(error == 0)
+  }
+
+  /// As that of another user's process is, where /proc is mounted with hidepid.
+  @Test(.enabled(if: geteuid() != 0, "the rights of files hold for no root"))
+  func aProcessThatThisOneMayNotReadIsLeftOut() throws {
+    let (found, error) = try processes(besideOneMadeBy: { file in
+      try Data().write(to: URL(fileURLWithPath: file))
+      try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
+    })
+    #expect(found == [1])
+    #expect(error == 0)
+  }
 #endif

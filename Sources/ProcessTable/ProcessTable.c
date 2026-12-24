@@ -4,6 +4,7 @@
 
 #include "ProcessTable.h"
 
+#include <errno.h>
 #include <signal.h>
 #include <sys/wait.h>
 
@@ -21,9 +22,13 @@ int readChildEnd(int pid, struct ChildEnd *end) {
   return 0;
 }
 
+// Of the system's error for one process, by the rule that the header gives.
+static int isLeftOutFor(int error) {
+  return error == ENOENT || error == ESRCH || error == EACCES || error == EPERM;
+}
+
 #if defined(__APPLE__)
 
-#include <errno.h>
 #include <libproc.h>
 #include <sys/proc.h>
 #include <unistd.h>
@@ -44,13 +49,15 @@ int readProcessTable(struct ProcessRow *rows, int room) {
     struct proc_bsdinfo info;
     int pid = numbers[i];
     struct ProcessRow row = {0};
-    // 1 for one that has ended and is not yet waited for too; one gone since is a row of 0, left out below
+    // 1 for one that has ended and is not yet waited for too; one left out is a row of 0, which goes below
     if (proc_pidinfo(pid, PROC_PIDTBSDINFO, 1, &info, sizeof info) == sizeof info) {
       row.pid = pid;
       row.parent = (int)info.pbi_ppid;
       row.group = (int)info.pbi_pgid;
       row.hasEnded = info.pbi_status == SZOMB;
       row.started = info.pbi_start_tvsec * 1000000 + info.pbi_start_tvusec;
+    } else if (!isLeftOutFor(errno)) {
+      return -1;
     }
     rows[i] = row;
   }
@@ -64,7 +71,6 @@ int readProcessTable(struct ProcessRow *rows, int room) {
 #else
 
 #include <dirent.h>
-#include <errno.h>
 #include <fcntl.h>
 #include <string.h>
 #include <sys/syscall.h>
@@ -86,7 +92,7 @@ static unsigned long long number(const char **at) {
 }
 
 // Reads /proc/<pid>/stat: "<pid> (<name>) <state> <parent> <group> ...", the number of its threads the 20th field and the
-// start the 22nd. Gives 1, or 0 where the process is gone, or -1 where no file was left to open.
+// start the 22nd. Gives 1, or 0 where the process is left out, or -1 with errno.
 static int readRow(int proc, const char *pid, struct ProcessRow *row) {
   char path[32], text[1024];
   size_t length = strlen(pid);
@@ -94,17 +100,24 @@ static int readRow(int proc, const char *pid, struct ProcessRow *row) {
   memcpy(path, pid, length);
   memcpy(path + length, "/stat", sizeof "/stat");
   int file = openToRead(proc, path, 0);
-  if (file == -1) return errno == EMFILE || errno == ENFILE ? -1 : 0;
+  if (file == -1) return isLeftOutFor(errno) ? 0 : -1;
   long size = syscall(SYS_read, file, text, sizeof text - 1);
+  int error = errno;
   syscall(SYS_close, file);
-  if (size <= 0) return 0;
+  if (size < 0) {
+    errno = error;
+    return isLeftOutFor(error) ? 0 : -1;
+  }
   text[size] = 0;
   // the name is any bytes, a bracket and a space too, so it ends at the last bracket
   const char *at = NULL;
   for (const char *c = text; c < text + size; c++) {
     if (*c == ')') at = c;
   }
-  if (at == NULL) return 0;
+  if (at == NULL) {
+    errno = EBADMSG;
+    return -1;
+  }
   row->pid = (int)number(&pid);
   int field = 2;
   int isZombie = 0;
@@ -121,11 +134,14 @@ static int readRow(int proc, const char *pid, struct ProcessRow *row) {
       return 1;
     }
   }
-  return 0;
+  errno = EBADMSG;
+  return -1;
 }
 
-int readProcessTable(struct ProcessRow *rows, int room) {
-  int proc = openToRead(AT_FDCWD, "/proc", O_DIRECTORY);
+int readProcessTable(struct ProcessRow *rows, int room) { return readProcessTableIn("/proc", rows, room); }
+
+int readProcessTableIn(const char *folder, struct ProcessRow *rows, int room) {
+  int proc = openToRead(AT_FDCWD, folder, O_DIRECTORY);
   if (proc == -1) return -1;
   int written = 0;
   _Alignas(struct dirent64) char entries[4096];
