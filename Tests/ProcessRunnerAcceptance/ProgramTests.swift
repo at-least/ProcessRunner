@@ -2135,11 +2135,15 @@ private let runningInAGroupOfItsOwn =
   }
 
   /// It is the parent of nothing any more, so a look would name nothing of what it had started: no refusal takes its end away for that.
-  /// Nor where it was asked to end once it had ended.
+  /// Nor where it was asked to end once it had ended, nor where the look that is made as it is asked found that it had started
+  /// nothing.
   @Test(
     arguments: ["end", "endWhatItStartedThenItself", "killThenEndWhatItStarted"],
-    ["by-itself", "by-itself-and-was-asked-then"])
-  func theEndOfOneThatHadEndedByItselfIsGivenAlsoWhereNoProcessCanBeRead(
+    [
+      "by-itself", "by-itself-and-was-asked-then",
+      "once-it-was-asked-with-files-left-to-open-then",
+    ])
+  func theEndOfOneThatHadEndedAndLeftNothingThatIsKnownIsGivenAlsoWhereNoProcessCanBeRead(
     call: String, how: String
   ) throws {
     let (_, text) = try attempt(
@@ -2147,7 +2151,8 @@ private let runningInAGroupOfItsOwn =
         try besideTheTests("signalled-program"),
         "ends-one-that-had-ended-with-no-file-left-to-open", "/dev/null", call, how,
       ], stoppingAfter: timeThatOnlyAFaultTakes)
-    #expect(text == "it ended with exit status 0\nthe work went on\ncleaned up")
+    let itsEnd = how.hasPrefix("by-itself") ? "exit status 0" : "signal 15"
+    #expect(text == "it ended with \(itsEnd)\nthe work went on\ncleaned up")
   }
 
   /// What the program had started then was not found, and may run still. Its own end has no place for that, so it is a refusal, which gives

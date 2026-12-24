@@ -541,8 +541,8 @@ public struct Running: ~Copyable, Sendable {
   /// something of what it left may still run: the refusal's `end` is the program's own then, and its `mayStillRun` says the rest.
   /// That is so where a process of its group, or of a group that it had started, is still there once it was killed, or runs as
   /// another user; and where the processes could not be read, now or before, and
-  /// - `askToEnd()` had asked the program before it ended, or a signal to this process came before this call, or the program ended
-  ///   while this call ran: what it had started in groups of its own by then is not known;
+  /// - `askToEnd()` had asked the program before it ended, and its look at what the program had started had found something or
+  ///   could not be made, or the program ended while this call ran: what it had started in groups of its own by then is not known;
   /// - or a process of its group is still there once that was killed: whether it runs is not known.
   ///
   /// Else its end is given also where the processes cannot be read: a program that has ended is the parent of nothing, so no look
@@ -738,10 +738,11 @@ public struct Running: ~Copyable, Sendable {
   /// Where each ignores SIGTERM and the program starts another at the end of its time, this takes some five times
   /// that time, and at the most, where each is still there 10 seconds after it was killed, 40 seconds more.
   ///
-  /// Throws as `end()` does, and has ended all of that by then too. A signal that comes ends the looks: what the program
-  /// started is left to it to ask, and is asked by this only once the program has ended, but what this had asked before
-  /// the signal it goes on to end first. Where this process waited for the program by another way it throws, and nothing
-  /// is sent to its number: see `howItEnded()`.
+  /// Throws as `end()` does, and has ended all of that by then too: where the program ended by itself after a look of this
+  /// call, that look counts there as the one of `askToEnd()` does. A signal that comes ends the looks: what the program started
+  /// is left to it to ask, and is asked by this only once the program has ended, but what this had asked before the signal it
+  /// goes on to end first. Where this process waited for the program by another way it throws, and nothing is sent to its
+  /// number: see `howItEnded()`.
   ///
   /// Its end is the program's own where it ended by itself, and so wrote all that it held, which does not say that a process
   /// left in its group was killed, and `.stoppedByThisProcess` where it was cut short, with nil as `after`: what it held
@@ -809,7 +810,9 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// Its end is its own where it had ended by itself before, and else `.stoppedByThisProcess`, with nil as `after`. It does not
   /// throw for a signal, but as `end()` does for a program that had ended by itself where something of what it left may still
-  /// run. As there, an end of its own does not say that a process which it had left in its group was killed.
+  /// run. That is so here too where the program is the work's, a signal to this process came before this call, and the
+  /// processes could not be read, now or as that came: what the program had started in groups of its own by then is not known.
+  /// As there, an end of its own does not say that a process which it had left in its group was killed.
   ///
   /// Where this process waited for the program by another way it throws as the waits do, and nothing is sent to the
   /// program's number, which may be another's: what the program left runs on, and the refusal says it. So it is after a signal too.

@@ -147,6 +147,26 @@ private func running(_ pid: Int32) -> ProcessRow {
   ProcessRow(pid: pid, parent: 1, group: 10, hasEnded: 0, started: 1)
 }
 
+/// Each process of the group had ended as it was first asked for, and one was not waited for yet, so that the system found it.
+/// That one is waited for before the look reads it: the look holds no process of the group then, as it holds none of another
+/// user's on macOS.
+@Test func aGroupThatIsGoneByTheLookAtItIsNotToldAsLeft() throws {
+  let program = try Running(["true"], output: .file("/dev/null"), errors: .file("/dev/null"))
+  let pid = program.pid
+  let limit = ContinuousClock.now + .seconds(120)
+  while try program.howItEnded() == nil {
+    try #require(ContinuousClock.now < limit, "true has not ended")
+    usleep(1_000)
+  }
+  #expect(isThere(pid))
+  let left = groupsLeft(of: [pid]) { () throws(ProcessesNotRead) in
+    waitpid(pid, nil, 0)
+    return try processesNow()
+  }
+  #expect(left.known == [])
+  #expect(left.notRead == nil)
+}
+
 #if os(Linux)
   /// glibc ends a thread that is to be cancelled as it opens or reads a file, in a signal's handler too, and every wait of
   /// the process would then wait for good for the programs to be asked to end.

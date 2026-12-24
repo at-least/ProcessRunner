@@ -77,18 +77,23 @@ struct LooksForGroupsEnded {
   }
 }
 
-func groupsThatRun(among groups: Set<pid_t>) throws(ProcessesNotRead) -> Set<pid_t> {
-  let first = try processesNow()
+func groupsThatRun(
+  among groups: Set<pid_t>,
+  byLooks look: () throws(ProcessesNotRead) -> [ProcessRow] = processesNow
+) throws(ProcessesNotRead) -> Set<pid_t> {
+  let first = try look()
   // most run, and one look says so
   let mayHaveEnded = groupsEnded(of: groups, first: first, second: first)
   if mayHaveEnded.isEmpty { return groups }
-  return groups.subtracting(groupsEnded(of: mayHaveEnded, first: first, second: try processesNow()))
+  return groups.subtracting(groupsEnded(of: mayHaveEnded, first: first, second: try look()))
 }
 
 /// What is left of groups that were killed and were to be over by now. Where the processes cannot be read, a group that is there
-/// may be one in which nothing runs: then none is given, as it is not known.
+/// may be one in which nothing runs: then none is given, as it is not known. A test gives another `look`, before which a process
+/// is waited for.
 func groupsLeft(
-  of groups: Set<pid_t>
+  of groups: Set<pid_t>,
+  byLooks look: () throws(ProcessesNotRead) -> [ProcessRow] = processesNow
 ) -> (known: [MayStillRun.Group], notRead: ProcessesNotRead?) {
   let there = groups.filter(isThere)
   if there.isEmpty { return ([], nil) }
@@ -96,9 +101,11 @@ func groupsLeft(
   // was so by then
   let refusing = there.filter(refusesSignals)
   do throws(ProcessesNotRead) {
-    let known = try groupsThatRun(among: there).sorted().map { group in
-      MayStillRun.Group(number: group, isOfAnotherUser: refusing.contains(group))
-    }
+    let known = try groupsThatRun(among: there, byLooks: look)
+      // no look holds one whose last process was waited for before it was read, as none holds another user's on macOS: it is gone
+      .filter(isThere).sorted().map { group in
+        MayStillRun.Group(number: group, isOfAnotherUser: refusing.contains(group))
+      }
     return (known, nil)
   } catch { return ([], error) }
 }

@@ -31,7 +31,7 @@ import Synchronization
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
 /// The third of `ends-one-that-had-ended-with-no-file-left-to-open` is the call that ends it, and the fourth is by-itself,
-/// by-itself-and-was-asked-then or once-it-was-asked: how it had ended.
+/// by-itself-and-was-asked-then, once-it-was-asked or once-it-was-asked-with-files-left-to-open-then: how it had ended.
 /// The third of `ends-one-of-which-a-process-cannot-be-ended` is which process that is and when, as its function reads it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`,
@@ -278,7 +278,7 @@ func letItEndOnceItsFileHoldsText() {
       try untilItsFileHoldsText()
       try letItEnd()
     } catch {
-      print("it is sent nothing any more: \(error)")
+      print("it was sent nothing: \(error)")
       // so that the place ends by itself, with this printed, before the test stops it
       do { try letItEnd() } catch { print("it is not let end: \(error)") }
     }
@@ -1206,7 +1206,7 @@ func work() throws {
     // on this thread, and until the program has asked the one it started
     func signalComes() {
       raise(SIGINT)
-      do { try untilItsFileHoldsText() } catch { print("it is sent nothing any more: \(error)") }
+      do { try untilItsFileHoldsText() } catch { print("it was sent nothing: \(error)") }
       Thread {
         // for one that the library sends it too: a machine that is held for so long just there hides that fault, and fails
         // nothing with the library right
@@ -2010,13 +2010,15 @@ func work() throws {
       for _ in 1...2 { haveEnded.wait() }
     case "ends-one-that-had-ended-with-no-file-left-to-open":
       let how = words.dropFirst(3).first
-      let hadBeenAsked = how == "once-it-was-asked"
+      let couldBeLookedAt = how == "once-it-was-asked-with-files-left-to-open-then"
+      let hadBeenAsked = how == "once-it-was-asked" || couldBeLookedAt
       var program = try Running(
         hadBeenAsked ? ["sleep", "300"] : ["true"], output: .ofThisProcess, errors: .ofThisProcess)
-      if !hadBeenAsked { try holdUntilItHasEnded(program.pid) }
+      if couldBeLookedAt { program.askToEnd() }
+      if !hadBeenAsked || couldBeLookedAt { try holdUntilItHasEnded(program.pid) }
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
-      if hadBeenAsked {
+      if hadBeenAsked, !couldBeLookedAt {
         program.askToEnd()
         try holdUntilItHasEnded(program.pid)
       }
