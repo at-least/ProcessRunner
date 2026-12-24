@@ -62,7 +62,9 @@ import Testing
 }
 
 /// By their number, as the system's words of that error, "Value too large for defined data type", tell nobody what it is.
-/// Others' processes run on that machine too, so nobody is told to end any but their own.
+/// Others' processes run on that machine too, so nobody is told to end any but their own. Nor one that others have been handed
+/// to as their parent ended: Linux hands them to the nearest process that asked for that, as each user's systemd does, which
+/// may have the most then, is that user's, and takes all their services with it.
 @Test func whereMoreProcessesRunThanThereIsRoomForTheRefusalSaysHowMany() {
   let refused = ProcessesNotRead(error: EOVERFLOW).refusal(
     "it was ended, but another may still run")
@@ -74,9 +76,11 @@ import Testing
       == "it was ended, but another may still run, as the system's processes could not be read (more than 262144 processes "
       + "are there, and this library has room for no more): look for it with ps -eo pid,ppid,pgid,args. Look for what "
       + "started so many: ps -e -o ppid= | sort | uniq -c | sort -n | tail gives the parents with the most, each number behind "
-      + "how many it has, and ps -o user,args -p with that number shows whose it is. Where it is yours, end it and what it "
-      + "started, which runs on where it alone is ended. Under 1 stand those whose parent has ended: ps -e -o user,pid,args "
-      + "shows which of them are yours. This library finds what a program started only where it has room for all"
+      + "how many it has, and ps -o user,args -p with that number shows whose it is and what it is. Where it is a program of "
+      + "yours that you know to have started them, end it and what it started, which runs on where it alone is ended. Never end "
+      + "1, nor on Linux a systemd --user: under these stand also those whose parent has ended, beside services. ps -e -o "
+      + "ppid,user,pid,args shows each process behind its parent's number: of those under these two end only what is yours and "
+      + "what you know to be too many. This library finds what a program started only where it has room for all"
   )
 }
 
