@@ -60,11 +60,17 @@ public struct Running: ~Copyable, Sendable {
   /// No refusal shows a word after these, which may be a secret.
   static let shownWords = 12
 
-  /// A program's first 12 words and how many more, as each refusal names it.
+  /// A program's first 12 words and how many more, as each refusal names it. Of a word of more than 400 bytes, as a script given
+  /// to a shell may be, it shows the first 400, cut before a letter that they would divide, with "…" and how many bytes the
+  /// word has behind them. A NUL in a word is shown as `\0`, and of such a long word the part around its first NUL is shown.
   public static func firstWords(of words: [String]) -> String {
     let more = words.count - shownWords
     let rest = more > 0 ? " and \(more) more \(more == 1 ? "word" : "words")" : ""
-    return words.prefix(shownWords).joined(separator: " ") + rest
+    let shown = words.prefix(shownWords).map { word in
+      let part = PartOfAText(of: word)
+      return part.isAll ? part.shown : "\(part.shown) (\(bytes(of: word)))"
+    }
+    return shown.joined(separator: " ") + rest
   }
 
   deinit { _ = endItAndWhatItStarted() }

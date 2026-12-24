@@ -107,13 +107,8 @@ func refuseWhatTheSystemReadsAsAnother(
 private func refusalOfANUL(
   in which: String, read: String, whole: String, before words: [String]
 ) -> Refused {
-  let start = Running.firstWords(
-    of: words.map { word in
-      let part = PartOfAText(of: word)
-      return part.isAll ? part.shown : "\(part.shown) (\(bytes(of: word)))"
-    })
-  return Refused(
-    "cannot start \(start): \(which) holds a NUL, a byte of 0, at which the system ends what it reads, and it would have "
+  Refused(
+    "cannot start \(Running.firstWords(of: words)): \(which) holds a NUL, a byte of 0, at which the system ends what it reads, and it would have "
       + "read \(read): split the text at its NULs, as where they divide the paths that find -print0 writes, or give the "
       + "\(whole) that was meant")
 }
@@ -149,7 +144,7 @@ private func counted(_ text: String) -> String {
   "\"\(PartOfAText(of: text).shown)\" (\(bytes(of: text)))"
 }
 
-private func bytes(of text: String) -> String {
+func bytes(of text: String) -> String {
   text.utf8.count == 1 ? "1 byte" : "\(text.utf8.count) bytes"
 }
 
@@ -162,8 +157,9 @@ private func beginning(_ read: String) -> String {
   }
 }
 
-/// What a refusal shows of a text that may be of any length, as a list of files that was not split at its NULs is.
-private struct PartOfAText {
+/// What a refusal shows of a text that may be of any length, as a list of files that was not split at its NULs is, or a script
+/// given as a word.
+struct PartOfAText {
   /// Around the first NUL, or from the beginning where there is none. With "…" at each end where it was cut, and `\0` for each
   /// NUL, of which its reader would see nothing.
   let shown: String

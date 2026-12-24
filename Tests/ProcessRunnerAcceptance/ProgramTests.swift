@@ -725,6 +725,22 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
     refused?.description == "sh -c exit 1 1 2 3 4 5 6 7 8 9\(rest) ended with exit status 1")
 }
 
+/// A script given to a shell may be of any length, and so may the refusal of its end be then. The letter is of two bytes, and the
+/// word's first byte has the 400 end inside one.
+@Test func aRefusalShowsTheBeginningOfALongWordAndItsLength() {
+  let long = "#" + String(repeating: "\u{e9}", count: 50_000)
+  let beginning = "#" + String(repeating: "\u{e9}", count: 199)
+  let refused = #expect(throws: Refused.self) {
+    try run(["sh", "-c", "exit 1", long, "last"], output: nowhere, errors: .ofThisProcess)
+  }
+  #expect(
+    refused?.description
+      == "sh -c exit 1 \(beginning)… (100001 bytes) last ended with exit status 1")
+  // one that is shown whole says no length
+  let whole = String(repeating: "\u{e9}", count: 200)
+  #expect(Running.firstWords(of: ["echo", whole]) == "echo \(whole)")
+}
+
 @Test func aFileOfTheProgramsNameThatCannotRunIsPassedOver() throws {
   try inFolder { folder in
     try run(
