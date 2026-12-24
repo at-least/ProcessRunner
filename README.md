@@ -9,8 +9,13 @@ import ProcessRunner
 
 do {
   // ended past a minute, with every process it started
-  let (end, text) = try attempt(["git", "status", "--short"], stoppingAfter: .seconds(60))
-  print(end == .exited(0) ? text : "\(text)\ngit ended with \(end)")
+  let (end, output, errors) = try attempt(
+    ["git", "status", "--short"], stoppingAfter: .seconds(60))
+  print(end == .exited(0) ? output : "\(errors)\ngit ended with \(end)")
+
+  // its output and its errors in the order they were written, to be shown and not to be read as data
+  let (ofTheCheck, log) = try attemptInOneLog(["git", "fsck", "--no-dangling"])
+  print("\(log)\ngit ended with \(ofTheCheck)")
 
   let version = try answer(["git", "--version"])
   print(version)
@@ -33,24 +38,27 @@ A tool or a test that runs other programs has to end them too. Foundation's `Pro
 and leaves what that one started running: a test run past its time, a server a script put in the background, the process
 `swift test` keeps its tests in. Here a program past its time, one that nothing holds any more and, at a signal to your
 process, one of the work's (see [Signals](#signals)) is ended with every process of its group and of the groups it
-started: asked first, and killed 10 seconds later. `run`, `answer`, `attempt` and each wait leave running what the
-program started, a server that a script put in the background too, where they give its end. A program that has ended and
-is let go of with no such wait takes with it what it left in its group. A program that cleans up when it is asked to
-end, as one that deletes what it made, or ends what it started and waits for that, is killed in the midst of it where
-that takes longer: give it its time at its start, by `Running`'s `endingWithin: .seconds(60)`.
+started: asked first, and killed 10 seconds later. `run`, `answer`, `attempt`, `attemptInOneLog` and each wait leave running
+what the program started, a server that a script put in the background too, where they give its end. A program that has ended
+and is let go of with no such wait takes with it what it left in its group. A program that cleans up when it is asked to end, as
+one that deletes what it made, or ends what it started and waits for that, is killed in the midst of it where that takes longer:
+give it its time at its start, by `Running`'s `endingWithin: .seconds(60)`.
 
 - `run` runs a program to its end, and throws unless that is exit status 0. Its call says where the program writes: with
   `output: .ofThisProcess, errors: .ofThisProcess` the program itself writes into your process's own output and errors,
   and your process neither sees nor changes what it writes; `.file(path)` given for either sends that one into the file
   there, which is emptied first. Where the errors went to a file, what it throws for a program that ended by itself names
   that file.
-- `answer` gives what a program printed, its errors apart, and throws with its last errors unless it ends with exit
-  status 0.
-- `attempt` gives how a program ended and all it printed, whatever the end.
+- `answer` gives what a program printed to its output, and throws with its last errors unless it ends with exit
+  status 0. What such a one wrote to its errors, as a warning, it leaves out: `attempt` gives that.
+- `attempt` gives how a program ended, whatever the end, and what it printed to its output and to its errors, the two apart:
+  for whoever reads the output, as a program that succeeds may write a warning to its errors.
+- `attemptInOneLog` gives how it ended and both in one text, in the order they were written, for whoever shows that to a
+  reader. No data is to be read from it, as nothing tells a warning in it from the output.
 - `Running` is a program under way. Its start takes `output:` and `errors:` as `run` does, and `input:`, the path of a
   file the program reads; without it the program reads nothing. `wait` gives its end, also after `askToEnd()` asked it
   to end, or gives it back when it still runs after a time. `wait(stoppingAfter: programTimeBound)` gives it the hour that
-  `run`, `answer` and `attempt` give a program unless they are told another bound. `end()` ends it now and gives its end:
+  `run` and the three calls above give a program unless they are told another bound. `end()` ends it now and gives its end:
   for a server that your process is done with. `howItEnded()` gives its end, or nil while it runs, and
   waits for nothing, for a caller that looks at several programs. `waitWithNoBound()` gives its end however long it
   runs: for a server of the work's that is to run until a signal ends your process, and for a program whose words your
@@ -98,12 +106,12 @@ start: it is the work's, which ends at the first signal, or the cleanup's, which
 At the first signal the programs of the work are asked to end, by SIGINT where the signal is that and by SIGTERM at any
 other, but none that `askToEnd()` asked before. The wait under way ends them, then what they started in groups of their
 own, and throws, so your process can clean up and end by itself: `interruptingSignal` is that signal. After it each
-start of the work's, by `run`, `answer`, `attempt` or `Running`, throws and starts nothing, so your work ends at its next
-program, also where the signal came between two; work that starts no program asks `refuseIfInterrupted()`, which throws
-then too.
+start of the work's, by `Running` or by any of the calls that make one, throws and starts nothing, so your work ends at
+its next program, also where the signal came between two; work that starts no program asks `refuseIfInterrupted()`,
+which throws then too.
 
 What has to be done all the same is your cleanup: what removes, ends or gives back what the work made. Give each such
-start `atASignal: .runsAsCleanup`, which `run`, `attempt` and `answer` take only together with a bound,
+start `atASignal: .runsAsCleanup`, which `run`, `attempt`, `attemptInOneLog` and `answer` take only together with a bound,
 `stoppingAfter:`. Its program is sent nothing at the first signal, whether that comes before the start, during it or
 while the program runs, and no wait for it throws for the signal. A start of the cleanup's in a `defer`:
 

@@ -24,10 +24,19 @@ private func end(of waited: consuming Waited) -> End? {
       == "a\nb")
 }
 
-@Test func aProgramsEndAndBothItsOutputsAreAnswered() throws {
-  let failed = try attempt(["sh", "-c", "echo out; echo err >&2; exit 3"])
-  #expect(failed.end == .exited(3))
-  #expect(failed.text == "out\nerr")
+/// A program that succeeds may write a warning to its errors, which whoever reads its output is not to read as a part of that.
+@Test func anAttemptGivesTheOutputAndTheErrorsApartWhateverTheEnd() throws {
+  for status: Int32 in [0, 3] {
+    let words = ["sh", "-c", "echo out; echo err >&2; echo more; exit \(status)"]
+    let (end, output, errors) = try attempt(words)
+    #expect(end == .exited(status))
+    #expect(output == "out\nmore")
+    #expect(errors == "err")
+    let inOneLog = try attemptInOneLog(words)
+    #expect(inOneLog.end == .exited(status))
+    #expect(inOneLog.log == "out\nerr\nmore")
+    if status == 0 { #expect(try answer(words) == "out\nmore") }
+  }
   #expect(try attempt(["sh", "-c", "kill -9 $$"]).end == .signaled(9))
 }
 
@@ -102,7 +111,7 @@ private let refusalOfAnEmptyFolder =
 {
   try inFolder { folder in
     let removed = "\(folder)/removed"
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         "sh", "-c", #"mkdir "$1" && cd "$1" && rmdir "$1" && exec "$2" "$3""#, "sh", removed,
         try besideTheTests("signalled-program"), "starts-one-in-the-folder-it-runs-in-by-its-path",
@@ -171,7 +180,7 @@ func aPathNotFromTheRootIsRefusedInARemovedFolderWithThatCauseAndNothingIsStarte
   use: String, refusal: String
 ) throws {
   try inFolder { folder in
-    let (_, text) = try attempt(
+    let (_, text) = try attemptInOneLog(
       [
         "sh", "-c", #"mkdir "$1" && cd "$1" && rmdir "$1" && shift && exec "$@""#, "sh",
         "\(folder)/removed", try besideTheTests("signalled-program"),
@@ -208,7 +217,7 @@ func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeEntere
   try inFolder { folder in
     let above = "\(folder)/above"
     defer { unsafe chmod(above, 0o700) }
-    let (_, text) = try attempt(
+    let (_, text) = try attemptInOneLog(
       [
         "sh", "-c",
         #"mkdir -p "$1/own" && cd "$1/own" && chmod 0 "$1" && shift && "# + withProgramsOfItsOwn,
@@ -328,7 +337,7 @@ private func saidByThePlace(of use: String) throws -> String {
         "sh", "-c", #"chmod -R 700 "$1"; rm -rf "$1""#, "sh", "\(folder)/\(deepName)",
       ])
     }
-    return try attempt(
+    return try attemptInOneLog(
       [
         "sh", "-c",
         #"cd "$1" && "# + andIntoIt
@@ -337,7 +346,7 @@ private func saidByThePlace(of use: String) throws -> String {
         "sh", folder, deepName, try besideTheTests("signalled-program"),
         "names-a-path-that-is-read-in-the-folder-it-runs-in", use,
       ], stoppingAfter: timeThatOnlyAFaultTakes
-    ).text
+    ).log
   }
 }
 
@@ -387,7 +396,7 @@ private func saidByThePlace(of use: String) throws -> String {
 @Test func runGivenFilesWritesThereAloneAndRefusesAnotherEndThanExitStatusZero() throws {
   try inFolder { folder in
     let file = "\(folder)/file"
-    let (end, text) = try attempt([
+    let (end, text) = try attemptInOneLog([
       try besideTheTests("signalled-program"),
       "writes-into-files-and-ends-with-another-status-than-0", file,
     ])
@@ -421,7 +430,7 @@ func aFileThatAStartMakesHasTheRights0644LessTheUmask(umask: String, rights: Int
 }
 
 @Test func aStartDoesNotWaitForAStreamThatAnotherThreadHolds() throws {
-  let (end, text) = try attempt(
+  let (end, text) = try attemptInOneLog(
     [try besideTheTests("signalled-program"), "another-thread-holds-a-stream"],
     stoppingAfter: timeThatOnlyAFaultTakes)
   #expect(end == .exited(0))
@@ -429,7 +438,7 @@ func aFileThatAStartMakesHasTheRights0644LessTheUmask(umask: String, rights: Int
 }
 
 @Test func whatThisProcessWroteToItsErrorsStaysBeforeWhatTheProgramWritesThere() throws {
-  let (end, text) = try attempt([
+  let (end, text) = try attemptInOneLog([
     try besideTheTests("signalled-program"), "its-errors-are-buffered",
   ])
   #expect(end == .exited(0))
@@ -668,7 +677,7 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeE
   try inFolder { folder in
     let above = "\(folder)/above"
     defer { unsafe chmod(above, 0o700) }
-    let (_, text) = try attempt(
+    let (_, text) = try attemptInOneLog(
       [
         "sh", "-c",
         #"mkdir -p "$1/own" && cd "$1/own" && pwd -P && ln -s second dangling && ln -s none/deeper/output second && "#
@@ -689,7 +698,7 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeE
 /// By an entry of the PATH, by an empty one and by its own path.
 @Test func aProgramOfThisProcesssFolderIsNamedByItsPathFromTheRoot() throws {
   try inFolder { folder in
-    let (_, text) = try attempt(
+    let (_, text) = try attemptInOneLog(
       [
         "sh", "-c", #"cd "$1" && pwd -P && shift && "# + withProgramsOfItsOwn, "sh", folder,
         try besideTheTests("signalled-program"),
@@ -872,7 +881,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 {
   try inFolder { folder in
     try Data("given\n".utf8).write(to: URL(fileURLWithPath: "\(folder)/input"))
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"),
         "names-files-in-its-own-folder-for-a-program-in-another",
@@ -1258,17 +1267,27 @@ func whetherAProgramWasKilledIsToldByEachCallThatEndsIt(call: String) throws {
 
 /// The bound begins with the program's start, so a machine that is held may have it stopped before it has printed. The
 /// file says whether it had: what it printed by then is what has to be given.
-@Test func anAttemptGivesWhatAProgramStoppedPastItsBoundPrinted() throws {
+@Test(arguments: [true, false])
+func anAttemptGivesWhatAProgramStoppedPastItsBoundPrinted(isInOneLog: Bool) throws {
   try inFolder { folder in
     let printed = "\(folder)/printed"
+    let words = [
+      "sh", "-c", #"echo before; echo warning >&2; : > "$1"; exec sleep 300"#, "sh", printed,
+    ]
     let began = ContinuousClock.now
-    let (end, text) = try attempt(
-      ["sh", "-c", #"echo before; : > "$1"; exec sleep 300"#, "sh", printed],
-      stoppingAfter: .seconds(1))
+    let end: End
+    let texts: [String]
+    if isInOneLog {
+      let attempted = try attemptInOneLog(words, stoppingAfter: .seconds(1))
+      (end, texts) = (attempted.end, [attempted.log])
+    } else {
+      let attempted = try attempt(words, stoppingAfter: .seconds(1))
+      (end, texts) = (attempted.end, [attempted.output, attempted.errors])
+    }
     #expect(ContinuousClock.now - began >= .seconds(1))
     #expect(boundThatStopped(end) == .seconds(1))
     if FileManager.default.fileExists(atPath: printed) {
-      #expect(text == "before")
+      #expect(texts == (isInOneLog ? ["before\nwarning"] : ["before", "warning"]))
     } else {
       print(
         "\(#function): the program was stopped before it had printed, so whether its text is given was not looked at"
@@ -1357,7 +1376,7 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
 /// where marks above the letter and below it take turns: 128 kB took half a second, and this would take half an hour. In a
 /// process of its own, which is ended where it takes so long.
 @Test func aLetterWithAnyNumberOfMarksBehindItIsPrintedAndGivenInNoTimeToSpeakOf() throws {
-  let (end, text) = try attempt(
+  let (end, text) = try attemptInOneLog(
     [try besideTheTests("signalled-program"), "answers-with-a-letter-of-many-marks"],
     stoppingAfter: timeThatOnlyAFaultTakes)
   #expect(end == .exited(0))
@@ -1368,7 +1387,7 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
 
 /// The system refuses the path for its length, and the library looks at it before that and quotes it after.
 @Test func aPathOfALetterWithAnyNumberOfMarksIsRefusedInNoTimeToSpeakOf() throws {
-  let (end, text) = try attempt(
+  let (end, text) = try attemptInOneLog(
     [try besideTheTests("signalled-program"), "reads-a-path-of-a-letter-of-many-marks"],
     stoppingAfter: timeThatOnlyAFaultTakes)
   #expect(end == .exited(0))
@@ -1410,10 +1429,10 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
 
   private func startedWithAScoreOf500(in place: String, _ words: String...) throws -> [String] {
     try inFolder { folder in
-      try attempt(
+      try attemptInOneLog(
         [try besideTheTests("signalled-program"), place, "\(folder)/file"] + words,
         stoppingAfter: timeThatOnlyAFaultTakes * 2
-      ).text.replacing(folder, with: "FOLDER").split(separator: "\n").map(String.init)
+      ).log.replacing(folder, with: "FOLDER").split(separator: "\n").map(String.init)
     }
   }
 
@@ -2114,7 +2133,7 @@ private let runningInAGroupOfItsOwn =
       let pids = "\(folder)/pids"
       // the program has as many seconds to end by itself as the place has in all, so that the place is stopped where the
       // library waits for that after a look that failed
-      let (end, text) = try attempt(
+      let (end, text) = try attemptInOneLog(
         [
           try besideTheTests("signalled-program"),
           "ends-one-after-what-it-started-with-no-file-left-to-open", pids, when,
@@ -2146,7 +2165,7 @@ private let runningInAGroupOfItsOwn =
   func theEndOfOneThatHadEndedAndLeftNothingThatIsKnownIsGivenAlsoWhereNoProcessCanBeRead(
     call: String, how: String
   ) throws {
-    let (_, text) = try attempt(
+    let (_, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"),
         "ends-one-that-had-ended-with-no-file-left-to-open", "/dev/null", call, how,
@@ -2161,7 +2180,7 @@ private let runningInAGroupOfItsOwn =
   func anEndOfOneThatHadEndedOnceItWasAskedSaysWhereWhatItStartedCouldNotBeLookedFor(call: String)
     throws
   {
-    let (_, text) = try attempt(
+    let (_, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"),
         "ends-one-that-had-ended-with-no-file-left-to-open", "/dev/null", call, "once-it-was-asked",
@@ -2182,7 +2201,7 @@ private let runningInAGroupOfItsOwn =
 
   /// A program is asked by its number, and named by it, with no look at the others. Those it runs as cannot be told.
   @Test func aProgramIsNamedAndAskedToEndWhereTheProcessesCannotBeRead() throws {
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [try besideTheTests("signalled-program"), "asks-one-to-end-with-no-file-left-to-open"],
       stoppingAfter: timeThatOnlyAFaultTakes * 2)
     #expect(end == .exited(0))
@@ -2199,7 +2218,7 @@ private let runningInAGroupOfItsOwn =
   func aCallThatEndsAProgramSaysWhereWhatThatStartedCouldNotBeLookedFor(call: String) throws {
     try inFolder { folder in
       let pids = "\(folder)/pids"
-      let (_, text) = try attempt(
+      let (_, text) = try attemptInOneLog(
         [
           try besideTheTests("signalled-program"), "ends-one-with-no-file-left-to-open", pids, call,
         ],
@@ -2219,13 +2238,13 @@ private let runningInAGroupOfItsOwn =
     }
   }
 
-  /// `attempt` and `answer` then cannot read what the program printed, for the same cause. That one refusal gives the stop as well, with
+  /// The calls that give what the program printed cannot read it then, for the same cause. That one refusal gives the stop as well, with
   /// what may still run, by its value and in its words.
-  @Test(arguments: ["run", "attempt", "answer"])
+  @Test(arguments: ["run", "attempt", "attemptInOneLog", "answer"])
   func eachWayOfRunningAProgramSaysWhereWhatItStartedCouldNotBeLookedForPastTheBound(call: String)
     throws
   {
-    let (_, given) = try attempt(
+    let (_, given) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"), "ends-one-with-no-file-left-to-open", "/dev/null",
         call,
@@ -2250,7 +2269,7 @@ private let runningInAGroupOfItsOwn =
   /// Each prints into a folder of its own, whose name is made with no file to open.
   @Test func twoAttemptsBegunWithNoFileLeftToOpenGiveEachItsOwn() throws {
     try inFolder { folder in
-      let (_, text) = try attempt(
+      let (_, text) = try attemptInOneLog(
         [
           try besideTheTests("signalled-program"), "attempts-two-at-once-with-no-file-left-to-open",
           "\(folder)/file",
@@ -2265,7 +2284,7 @@ private let runningInAGroupOfItsOwn =
   /// had ended by then links nothing to the program any more.
   @Test func theEndOfAProgramSaysThatWhatItStartedCouldNotBeLookedForAsItWasAsked() throws {
     try inFolder { folder in
-      let (_, text) = try attempt(
+      let (_, text) = try attemptInOneLog(
         [
           try besideTheTests("signalled-program"),
           "asks-one-with-no-file-left-to-open-and-ends-it-once-there-is", "\(folder)/file",
@@ -2285,7 +2304,7 @@ private let runningInAGroupOfItsOwn =
   @Test func aSecondAskLooksForWhatTheProgramStartedWhereTheFirstCouldNot() throws {
     try inFolder { folder in
       let file = "\(folder)/file"
-      let (_, text) = try attempt(
+      let (_, text) = try attemptInOneLog(
         [try besideTheTests("signalled-program"), "asks-one-again-once-files-can-be-opened", file],
         stoppingAfter: timeThatOnlyAFaultTakes)
       #expect(try hasEndedOrIsKilled(try processNamed(in: file)))
@@ -2303,7 +2322,7 @@ private let runningInAGroupOfItsOwn =
   ])
   func aGroupThatIsStillThereAfterTheSIGKILLIsToldByItsNumber(which: String) throws {
     try inFolder { folder in
-      let (_, text) = try attempt(
+      let (_, text) = try attemptInOneLog(
         [
           try besideTheTests("signalled-program"), "ends-one-of-which-a-process-cannot-be-ended",
           "\(folder)/file", which,
@@ -2348,7 +2367,7 @@ private let runningInAGroupOfItsOwn =
   /// The first look is made and ends what the program started, which then ends by itself or is still there at the next.
   @Test func aLookAfterTheFirstThatCouldNotBeMadeIsSaidToo() throws {
     try inFolder { folder in
-      let (end, text) = try attempt(
+      let (end, text) = try attemptInOneLog(
         [
           try besideTheTests("signalled-program"),
           "ends-one-after-what-it-started-until-no-file-is-left-to-open", "\(folder)/file",
@@ -2447,7 +2466,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
 /// program end by itself at the second look.
 @Test func aChildThatHasEndedAndThatItsProgramDoesNotWaitForIsNotWaitedFor() throws {
   try inFolder { folder in
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"),
         "ends-one-after-a-child-that-it-does-not-wait-for", "\(folder)/file",
@@ -2464,7 +2483,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
   @Test(arguments: ["", "setpgrp(0, 0)"])
   func whatAProgramLeftAndNobodyWaitsForIsNotWaitedForOnceItHasEnded(group: String) throws {
     try inFolder { folder in
-      let (end, text) = try attempt(
+      let (end, text) = try attemptInOneLog(
         [
           try besideTheTests("signalled-program"),
           "lets-go-of-one-that-leaves-what-nobody-waits-for", "\(folder)/file", group,
@@ -2502,7 +2521,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
   @Test(arguments: ["let-go", "end-with-no-file-left-to-open"])
   func aKilledProgramThatIsNotOverInTimeIsWaitedForOnceItIsWithNoFurtherCall(call: String) throws {
     try inFolder { folder in
-      let (_, text) = try attempt(
+      let (_, text) = try attemptInOneLog(
         [
           try besideTheTests("signalled-program"),
           "holds-back-the-end-of-the-program-of-another-place", "\(folder)/file", call,

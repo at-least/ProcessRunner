@@ -405,12 +405,12 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
       let place = "starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed"
       let program = try besideTheTests("signalled-program")
       #expect(
-        try attempt([program, place]).text
+        try attemptInOneLog([program, place]).log
           == "refused: cannot start true or open /dev/stdout: No such file or directory: it is the file of its errors that "
           + "cannot be opened: that names descriptor 1, which is closed in the program by then: give the path of the file "
           + "itself in errors:\ncleaned up")
       let file = "\(folder)/file"
-      let text = try attempt([program, place, file]).text
+      let text = try attemptInOneLog([program, place, file]).log
       #expect(
         text.hasPrefix(
           "refused: cannot start \(file): No such file or directory: the program is there, but not what "
@@ -421,7 +421,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   /// In the system of a container that was given none. Whoever may make no such system for a run skips it.
   @Test(.enabled(if: mayMakeASystemOfItsOwn, "it takes the right to user namespaces (unshare)"))
   func aStartWhereTheSystemHasNoDevNullSaysSo() throws {
-    let (_, text) = try attempt([
+    let (_, text) = try attemptInOneLog([
       "unshare", "--user", "--map-root-user", "--mount", "sh", "-c",
       #"mount -t tmpfs none /dev && exec "$1" writes-into-the-outputs-of-this-process"#, "sh",
       try besideTheTests("signalled-program"),
@@ -445,12 +445,12 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   {
     let text = try inFolder { folder in
       asWhereItWasNotKilled(
-        try attempt(
+        try attemptInOneLog(
           [
             "unshare", "--user", "--map-root-user", "--mount",
             try besideTheTests("signalled-program"), "ends-one-where-proc-holds-no-process",
           ] + (isThere ? [] : [folder])
-        ).text)
+        ).log)
     }
     let pid = try #require(text.firstMatch(of: /^its number is ([0-9]+)\n/)?.output.1, "\(text)")
     let given = "why the processes were not read: \"/proc held no process\""
@@ -592,7 +592,7 @@ func aSignalIsToldAlsoWhereTheFolderOfAnAttemptCannotBeRemoved() throws {
         kill "INT", getppid();
         sleep 300;
         """#
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"), "attempts-one-that-sends-the-signal", named,
         closing,
@@ -618,7 +618,7 @@ func aSignalIsToldAlsoWhereTheFolderOfAnAttemptCannotBeRemoved() throws {
 func aRefusedStartIsNotHeldByAPipeWhoseOtherEndIsGone(first: String) throws {
   try inFolder { folder in
     let file = "\(folder)/file"
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"),
         "starts-a-script-of-no-interpreter-whose-first-pipe-has-no-other-end-left", file, first,
@@ -794,14 +794,13 @@ private func refusalOfWhatCannotBeReadBack(
       if isAnAttempt { _ = try attempt(words) } else { _ = try answer(words) }
     } catch let error as Refused { refused = error }
     let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
-    let name = isAnAttempt ? "output" : "errors"
     let left = asTheLibraryWritesIt(itsFolder)
     let wanted =
       "\(Running.firstWords(of: words)) ended with exit status 3, but what it printed cannot be read from "
-      + "\(left)/\(name): \(systemsWords): it is a file that this library makes in the temporary folder: "
+      + "\(left)/errors: \(systemsWords): it is a file that this library makes in the temporary folder: "
       + lookAtTheTemporaryFolder(quoted(FileManager.default.temporaryDirectory.path))
       + ". The folder \(left) is not removed: \(whatIsLeft(in: left))"
-    return (refused, wanted, itsFolder, "\(itsFolder)/\(name)")
+    return (refused, wanted, itsFolder, "\(itsFolder)/errors")
   }
 }
 
@@ -837,13 +836,16 @@ func whatAnAttemptOrAnAnswerCannotReadBackIsRefusedWithTheFileAndTheFolderIsLeft
 }
 
 @Test(arguments: [
-  (call: "attempt", status: "0", file: "output"), (call: "answer", status: "1", file: "errors"),
+  // the program prints to its errors, and the output is read first
+  (call: "attempt", status: "0", file: "output", printedInto: "errors"),
+  (call: "attemptInOneLog", status: "0", file: "output", printedInto: "output"),
+  (call: "answer", status: "1", file: "errors", printedInto: "errors"),
 ])
 func whatCannotBeReadBackWithNoFileLeftToOpenIsRefusedWithWhatFreesOneAndIsLeft(
-  call: String, status: String, file: String
+  call: String, status: String, file: String, printedInto: String
 ) throws {
   try inFolder { folder in
-    let (_, text) = try attempt(
+    let (_, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"), "reads-back-with-no-file-left-to-open",
         "\(folder)/file", call, status, writingThePathOfItsFolder,
@@ -860,7 +862,7 @@ func whatCannotBeReadBackWithNoFileLeftToOpenIsRefusedWithWhatFreesOneAndIsLeft(
         + "from \(left)/\(file): Too many open files: no file is left to open. Close files that this process holds open, or "
         + "raise its limit of open files (ulimit -n). The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")
-    #expect(try String(contentsOfFile: "\(left)/\(file)", encoding: .utf8) == "printed\n")
+    #expect(try String(contentsOfFile: "\(left)/\(printedInto)", encoding: .utf8) == "printed\n")
   }
 }
 
@@ -884,7 +886,7 @@ func theFolderOfWhatAProgramPrintsIsOpenToThisUserAloneWhileItRuns(isAnAttempt: 
       printf("%o\n", (stat($folder))[2] & 07777);
       """#
   let words = ["perl", "-e", script]
-  #expect(try isAnAttempt ? attempt(words).text == "700" : answer(words) == "700")
+  #expect(try isAnAttempt ? attempt(words).output == "700" : answer(words) == "700")
 }
 
 private var theEndsOfProgramsAreLost: String {
@@ -907,7 +909,7 @@ private var theEndsOfProgramsAreLost: String {
 @Test func aProcessStartedWithSIGCHLDIgnoredHasItsProgramsEndsOnMacOSAndIsRefusedTheStartOnLinux()
   throws
 {
-  let (_, text) = try attempt(
+  let (_, text) = try attemptInOneLog(
     [
       "perl", "-e", #"$SIG{CHLD} = "IGNORE"; exec @ARGV or die "$!""#,
       try besideTheTests("signalled-program"), "started-with-SIGCHLD-ignored",

@@ -13,7 +13,7 @@ private func signalled(
 ) throws -> (end: End, lines: [String], file: String?) {
   try inFolder { folder in
     let file = "\(folder)/file"
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [try besideTheTests("signalled-program"), place, file] + [signal, call].compactMap { $0 },
       stoppingAfter: boundOfAPlace)
     return (
@@ -155,7 +155,7 @@ func whereTheProcessBeganWithSIGTERMIgnoredAProgramIsSentTheSignalThatCame(
 ) throws {
   try inFolder { folder in
     let file = "\(folder)/file"
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         "sh", "-c", "trap '' TERM; exec \"$@\"", "sh", try besideTheTests("signalled-program"),
         "before-a-wait-for-one-that-writes-its-signals", file, name,
@@ -293,7 +293,7 @@ func anEndAfterWhatAProgramStartedLeavesThatToTheProgramOnceASignalHasCome(when:
 func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [try besideTheTests("signalled-program"), place, pid], stoppingAfter: boundOfAPlace)
     #expect(end == .exited(128 + SIGINT), "\(text)")
     let started = try processNamed(in: pid)
@@ -332,7 +332,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
 ) throws {
   try inFolder { folder in
     let file = "\(folder)/file"
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [try besideTheTests("signalled-program"), place, file], stoppingAfter: boundOfAPlace)
     let left = try processNamed(in: "\(file).pid")
     #expect(try wasRunningAndIsKilled(left))
@@ -358,7 +358,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
 @Test func aSecondSignalKillsWhatAProgramLeftInItsGroupAsThatIsEnded() throws {
   try inFolder { folder in
     let file = "\(folder)/file"
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"),
         "a-second-signal-comes-as-what-one-left-is-ended", file,
@@ -375,7 +375,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
 @Test func aSignalAsksWhatAKilledProgramLeftInItsGroupToEnd() throws {
   try inFolder { folder in
     let file = "\(folder)/file"
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"),
         "a-signal-comes-as-what-a-killed-one-left-is-ended", file,
@@ -404,7 +404,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
   /// due at once: `kill` gives no error for such a group, though nothing of it runs.
   @Test func aGroupInWhichEachProcessHadEndedIsNotToldOfAsKilled() throws {
     try inFolder { folder in
-      let (_, text) = try attempt(
+      let (_, text) = try attemptInOneLog(
         [
           try besideTheTests("signalled-program"),
           "ends-one-that-left-an-ended-process-in-its-group",
@@ -604,7 +604,7 @@ func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(
   try inFolder { folder in
     let pid = "\(folder)/pid"
     // shorter than the 300 seconds after which what it leaves ends by itself, so that one waited for fails this
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"),
         "the-cleanups-program-ends-by-itself-and-leaves-another-group", pid,
@@ -761,7 +761,7 @@ func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
   try inFolder { folder in
     let pid = "\(folder)/pid"
     // shorter than the 300 seconds after which what it leaves ends by itself, so that one waited for fails this
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [try besideTheTests("signalled-program"), "cleanup-leaves-a-program", pid],
       stoppingAfter: boundOfAPlace)
     #expect(end == .exited(128 + SIGTERM))
@@ -780,7 +780,7 @@ func aSecondSignalKillsTheProgramAndEndsTheProcessAtOnce(
 ) throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [try besideTheTests("signalled-program"), "twice", pid, first, second.name],
       stoppingAfter: boundOfAPlace)
     let program = try processNamed(in: pid)
@@ -800,7 +800,7 @@ func aSecondSignalKillsAProgramOfTheCleanupThatRanAsTheFirstCame(
 ) throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         try besideTheTests("signalled-program"), "twice-as-the-cleanups-program-runs", pid,
         first.name, second.name,
@@ -841,7 +841,7 @@ func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: S
     // SIGHUP by nohup itself, the others as a shell leaves them
     let ignoring =
       signal == "HUP" ? ["nohup"] : ["sh", "-c", "trap '' \(signal); exec \"$@\"", "sh"]
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       ignoring + [try besideTheTests("signalled-program"), "ignored-from-the-start", file, signal],
       stoppingAfter: boundOfAPlace)
     #expect(end == .exited(0), "\(text)")
@@ -899,7 +899,7 @@ func aPlaceThatNeedsASignalRefusesWhereThatWasIgnoredWhenItsProcessBegan(
   place: String, second: String?, signal: String, said: String
 ) throws {
   try inFolder { folder in
-    let (end, text) = try attempt(
+    let (end, text) = try attemptInOneLog(
       [
         "sh", "-c", "trap '' \(signal); exec \"$@\"", "sh",
         try besideTheTests("signalled-program"), place, second ?? "\(folder)/file",
@@ -921,7 +921,7 @@ func aPlaceThatNeedsASignalRefusesWhereThatWasIgnoredWhenItsProcessBegan(
 @Test(arguments: [("PIPE", SIGPIPE), ("USR1", SIGUSR1)])
 func aSignalTheProcessIgnoredItselfStartsAtItsDefaultInAProgram(name: String, signal: Int32) throws
 {
-  let (end, text) = try attempt(
+  let (end, text) = try attemptInOneLog(
     [
       try besideTheTests("signalled-program"), "ignored-by-itself", name,
     ], stoppingAfter: boundOfAPlace)
@@ -947,7 +947,7 @@ func aSIGPIPETheProcessIgnoredItselfEndsNoProgramAndNoWork(place: String) throws
 
 @Test(arguments: [SIGINT, SIGTERM, SIGHUP])
 func aSignalOtherThanSIGPIPEIsTakenThoughTheProcessIgnoredItItself(signal: Int32) throws {
-  let (end, text) = try attempt(
+  let (end, text) = try attemptInOneLog(
     [
       try besideTheTests("signalled-program"), "raises-a-signal-it-ignored-itself", "\(signal)",
     ], stoppingAfter: boundOfAPlace)

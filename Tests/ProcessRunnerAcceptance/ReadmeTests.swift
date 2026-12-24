@@ -13,7 +13,7 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     readme.contains("```swift\n\(example)```\n"),
     "README.md's first example is not Tests/Example/main.swift: write that file's text in its place"
   )
-  let (end, text) = try attempt([try besideTheTests("example")], in: root.path)
+  let (end, text) = try attemptInOneLog([try besideTheTests("example")], in: root.path)
   #expect(end == .exited(0))
   #expect(text.contains("git version "), "\(text)")
 }
@@ -30,7 +30,7 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   )
   try inFolder { folder in
     let own = "\(folder)/own"
-    let (end, text) = try attempt([
+    let (end, text) = try attemptInOneLog([
       try besideTheTests("signalled-program"), "readmes-cleanup", own,
     ])
     #expect(end == .exited(128 + SIGTERM), "\(text)")

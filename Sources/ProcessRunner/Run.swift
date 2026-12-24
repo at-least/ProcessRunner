@@ -70,19 +70,26 @@ private func whereItsWordsAre(
   return "; its errors went to \(errorsFile)\(andItsOutput)"
 }
 
-/// How a program ended, and all it printed, its errors among its output, with no line end after the last. What the program
-/// started runs on after that end; where the program runs past `bound`, it is ended together with what it started, and its
-/// end is `.stoppedByThisProcess`, which says what may still run: `text` is what it had printed by then. A bound of 0 or less is
-/// refused. Refused too where what it printed cannot be read back: the folder it printed into is left then, for that to be
-/// read there, and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder
-/// cannot be removed, which may hold what was printed still. Of a program that ran past `bound` either refusal has the
-/// `.stoppedByThisProcess` as its `end`; an end of the program's own is in its words alone, as it is not the cause. The first
-/// call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not
-/// started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
+/// How a program ended, what it printed to its output, and what it printed to its errors, the two apart: for whoever reads the
+/// output, as a warning stands in `errors`, of a program that ended with exit status 0 too, and is no part of `output`. In which
+/// order the two were written is not told: `attemptInOneLog` keeps it, for whoever shows both to a reader. Both are with no line
+/// end after the last.
+///
+/// What the program started runs on after that end; where the program runs past `bound`, it is ended together with what it
+/// started, and its end is `.stoppedByThisProcess`, which says what may still run: `output` and `errors` are what it had printed
+/// by then. A bound of 0 or less is refused.
+///
+/// Refused too where what it printed cannot be read back: the folder it printed into is left then, for that to be read there,
+/// and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder cannot be removed,
+/// which may hold what was printed still. Of a program that ran past `bound` either refusal has the `.stoppedByThisProcess` as
+/// its `end`; an end of the program's own is in its words alone, as it is not the cause.
+///
+/// The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it
+/// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter bound: Duration = programTimeBound
-) throws -> (end: End, text: String) {
+) throws -> (end: End, output: String, errors: String) {
   try attempt(
     words, in: folder, environment: environment, stoppingAfter: bound, atASignal: .endsAsWork)
 }
@@ -92,7 +99,41 @@ public func attempt(
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter bound: Duration, atASignal: AtASignal
-) throws -> (end: End, text: String) {
+) throws -> (end: End, output: String, errors: String) {
+  try refuseNoTime(bound, for: words)
+  return try inScratch(of: words) { scratch in
+    let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
+    let end = try Running(
+      words, in: folder, environment: environment, output: .file(output),
+      errors: .file(errors), atASignal: atASignal, scratch: scratch
+    ).wait(stoppingAfter: bound)
+    func read(_ file: String) throws(NotReadBack) -> String {
+      try trimmedText(ofFile: file, printedBy: words, whichEndedWith: end)
+    }
+    return (made: (end, try read(output), try read(errors)), endToSay: end)
+  }
+}
+
+/// How a program ended, and all it printed, its output and its errors in one text, in the order they were written: for whoever
+/// shows it to a reader, as a test that failed or a build. No data is to be read from it: a warning stands in it as a part of what
+/// the program answers, of one that ended with exit status 0 too, and nothing tells the two apart. `attempt` gives them apart,
+/// and `answer` the output alone.
+///
+/// All else is as at `attempt(_:in:environment:stoppingAfter:)`.
+public func attemptInOneLog(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  stoppingAfter bound: Duration = programTimeBound
+) throws -> (end: End, log: String) {
+  try attemptInOneLog(
+    words, in: folder, environment: environment, stoppingAfter: bound, atASignal: .endsAsWork)
+}
+
+/// As `attemptInOneLog(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what
+/// that does, and why the bound is named too.
+public func attemptInOneLog(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  stoppingAfter bound: Duration, atASignal: AtASignal
+) throws -> (end: End, log: String) {
   try refuseNoTime(bound, for: words)
   return try inScratch(of: words) { scratch in
     let output = "\(scratch)/output"
@@ -100,10 +141,33 @@ public func attempt(
       words, in: folder, environment: environment, output: .file(output),
       errors: .file(output), atASignal: atASignal, scratch: scratch
     ).wait(stoppingAfter: bound)
-    let text = try trimmedText(ofFile: output, printedBy: words, whichEndedWith: end)
-    return (made: (end, text), endToSay: end)
+    let log = try trimmedText(ofFile: output, printedBy: words, whichEndedWith: end)
+    return (made: (end, log), endToSay: end)
   }
 }
+
+// The two below are here for the compiler's words alone: it takes them for a use of the one text that attempt gave before,
+// which its own words at the call above would not send to attemptInOneLog.
+
+@available(
+  *, unavailable,
+  message:
+    "attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
+)
+public func attempt(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  stoppingAfter bound: Duration = programTimeBound
+) throws -> (end: End, text: String) { fatalError("no call of it compiles") }
+
+@available(
+  *, unavailable,
+  message:
+    "attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
+)
+public func attempt(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  stoppingAfter bound: Duration, atASignal: AtASignal
+) throws -> (end: End, text: String) { fatalError("no call of it compiles") }
 
 /// What a program printed up to its end, its errors apart. What the program started runs on after that end; where the
 /// program runs past `bound`, it is ended together with what it started. Refused where it ended otherwise than with

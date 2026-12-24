@@ -45,7 +45,7 @@ func aPathIsOneWordOfAShellAsARefusalShowsIt(path: String) throws {
   let read = try attempt(["sh", "-c", "printf '<%s>' \(quotedForAShell(path))"])
   #expect(read.end == .exited(0))
   // by its bytes, as two strings may be equal to Swift that a system tells apart
-  #expect(Array(read.text.utf8) == Array("<\(path)>".utf8))
+  #expect(Array(read.output.utf8) == Array("<\(path)>".utf8))
 }
 
 /// What it says of a program that the system refused with EPERM, which no program at hand is refused with.

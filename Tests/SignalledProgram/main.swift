@@ -293,7 +293,7 @@ func isRunning(_ pid: Int32) throws -> Bool {
     ["ps", "-o", "stat=", "-p", "\(pid)"], stoppingAfter: timeThatOnlyAFaultTakes,
     atASignal: .runsAsCleanup
   )
-  .text
+  .output
   return !state.isEmpty && !state.hasPrefix("Z")
 }
 
@@ -581,8 +581,11 @@ func readBackWithNoFileLeftToOpen() throws {
   }
   switch words.dropFirst(2).first ?? "" {
   case "attempt": print("it gave \(try attempt(itsWords))")
+  case "attemptInOneLog": print("it gave \(try attemptInOneLog(itsWords))")
   case "answer": print("it gave \(try answer(itsWords))")
-  case let other: throw Refused("the third word of \(place) is \(other): give attempt or answer")
+  case let other:
+    throw Refused(
+      "the third word of \(place) is \(other): give attempt, attemptInOneLog or answer")
   }
 }
 
@@ -1693,7 +1696,7 @@ func work() throws {
     if file == "PIPE" { try refuseWhereIsNotTaken(SIGPIPE, named: "SIGPIPE") }
     // before the first start, which leaves SIGPIPE ignored in this process then
     _ = signal(file == "PIPE" ? SIGPIPE : SIGUSR1, SIG_IGN)
-    let (end, _) = try attempt(["sh", "-c", #"kill -$1 $$; echo survived"#, "sh", file])
+    let (end, _) = try attemptInOneLog(["sh", "-c", #"kill -$1 $$; echo survived"#, "sh", file])
     print("the program ended with \(end)")
   case "another-thread-holds-a-stream":
     guard let opened = unsafe fopen("/dev/null", "r") else {
@@ -1970,13 +1973,17 @@ func work() throws {
           try withNoFileLeftToOpen {
             print("it gave \(try attempt(sleeping, stoppingAfter: .seconds(1)))")
           }
+        case "attemptInOneLog":
+          try withNoFileLeftToOpen {
+            print("it gave \(try attemptInOneLog(sleeping, stoppingAfter: .seconds(1)))")
+          }
         case "answer":
           try withNoFileLeftToOpen {
             print("it gave \(try answer(sleeping, stoppingAfter: .seconds(1)))")
           }
         case let other:
           throw Refused(
-            "the third word of \(place) is \(other): give killThenEndWhatItStarted, wait, run, attempt or answer"
+            "the third word of \(place) is \(other): give killThenEndWhatItStarted, wait, run, attempt, attemptInOneLog or answer"
           )
         }
       } catch let refused as Refused {
@@ -1992,7 +1999,7 @@ func work() throws {
       for name in ["one", "two"] {
         Thread {
           do {
-            print("\(name) printed \(try attempt(["sh", "-c", script, "sh", file, name]).text)")
+            print("\(name) printed \(try attempt(["sh", "-c", script, "sh", file, name]).output)")
           } catch {
             print("\(name) was refused: \(error)")
           }
@@ -2066,7 +2073,7 @@ func work() throws {
       say(try program.killThenEndWhatItStarted())
       // the empty folder holds no program to start
       if file == "/dev/null" {
-        let (end, text) = try attempt(
+        let (end, text) = try attemptInOneLog(
           ["sh", "-c", "echo printed; exec sleep 300"], stoppingAfter: .seconds(1))
         print("it printed \(text)")
         say(end)

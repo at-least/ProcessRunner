@@ -37,7 +37,7 @@ public func run(
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
   stoppingAfter bound: Duration = programTimeBound
-) throws -> (end: End, text: String) { fatalError("unavailable") }
+) throws -> (end: End, output: String, errors: String) { fatalError("unavailable") }
 
 @available(
   *, unavailable,
@@ -49,7 +49,31 @@ public func attempt(
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
   stoppingAfter bound: Duration, atASignal: AtASignal
-) throws -> (end: End, text: String) { fatalError("unavailable") }
+) throws -> (end: End, output: String, errors: String) { fatalError("unavailable") }
+
+@available(
+  *, unavailable,
+  message: """
+    a dictionary does not say whether the program has this process's other variables too: write environment: \
+    .ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone
+    """
+)
+public func attemptInOneLog(
+  _ words: [String], in folder: String? = nil, environment: [String: String],
+  stoppingAfter bound: Duration = programTimeBound
+) throws -> (end: End, log: String) { fatalError("unavailable") }
+
+@available(
+  *, unavailable,
+  message: """
+    a dictionary does not say whether the program has this process's other variables too: write environment: \
+    .ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone
+    """
+)
+public func attemptInOneLog(
+  _ words: [String], in folder: String? = nil, environment: [String: String],
+  stoppingAfter bound: Duration, atASignal: AtASignal
+) throws -> (end: End, log: String) { fatalError("unavailable") }
 
 @available(
   *, unavailable,

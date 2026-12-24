@@ -3,9 +3,9 @@ import ProcessTable
 import SignalsAtTheStart
 import Synchronization
 
-/// The time that `run`, `attempt` and `answer` give a program before it is taken as hung, unless their caller gives its own
-/// bound: one that waits for a lock another process holds (SwiftPM's build folder), or for a thread blocked for good, would
-/// hold its caller without end. A wait of `Running` has it only where its caller writes it, as in
+/// The time that `run`, `attempt`, `attemptInOneLog` and `answer` give a program before it is taken as hung, unless their
+/// caller gives its own bound: one that waits for a lock another process holds (SwiftPM's build folder), or for a thread
+/// blocked for good, would hold its caller without end. A wait of `Running` has it only where its caller writes it, as in
 /// `wait(stoppingAfter: programTimeBound)`.
 public let programTimeBound: Duration = .seconds(3600)
 

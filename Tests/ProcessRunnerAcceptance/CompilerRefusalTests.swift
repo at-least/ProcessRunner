@@ -30,7 +30,7 @@ private func compilersErrors(
     }
     let file = "\(folder)/call.swift"
     try Data(lines.joined().utf8).write(to: URL(fileURLWithPath: file))
-    let text = try attempt(words + [file], stoppingAfter: timeThatOnlyAFaultTakes).text
+    let text = try attemptInOneLog(words + [file], stoppingAfter: timeThatOnlyAFaultTakes).log
     let errors = calls.indices.map { index in
       text.split(separator: "\n").filter { $0.contains("call.swift:\(index + 1):") }
         .compactMap { $0.firstMatch(of: /: (?:error|warning): (.+)/).map { String($0.output.1) } }
@@ -40,15 +40,17 @@ private func compilersErrors(
 }
 
 private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
+private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
 
 @Test func aDictionaryGivenAsTheEnvironmentIsRefusedByTheCompilerWithTheWordsToWrite() throws {
   let dictionary = "environment: [\"A\": \"1\"]"
-  let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
   let calls = [
     "try run([\"true\"], \(dictionary), \(toFiles))",
     "try run([\"true\"], \(dictionary), \(toFiles), \(marked))",
     "try attempt([\"true\"], \(dictionary))",
     "try attempt([\"true\"], \(dictionary), \(marked))",
+    "try attemptInOneLog([\"true\"], \(dictionary))",
+    "try attemptInOneLog([\"true\"], \(dictionary), \(marked))",
     "try answer([\"true\"], \(dictionary))",
     "try answer([\"true\"], \(dictionary), \(marked))",
     "try Running([\"true\"], \(dictionary), \(toFiles))",
@@ -75,6 +77,7 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     [
       "try run([\"true\"], \(toFiles), atASignal: \(mark))",
       "try attempt([\"true\"], atASignal: \(mark))",
+      "try attemptInOneLog([\"true\"], atASignal: \(mark))",
       "try answer([\"true\"], atASignal: \(mark))",
     ]
   }
@@ -93,12 +96,28 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
   let stopped = "'stopped' has been renamed to 'stoppedByThisProcess': it holds a Stop"
   // the compiler says no message where a pattern binds what a case holds: it names a label
   let label = "'isNowStoppedByThisProcess"
+  let theTwo =
+    "attempt gives the output and the errors apart, as (end, output, errors), for whoever reads the output; for both in one "
+    + "text, in the order they were written, to show it to a reader, write attemptInOneLog, which gives (end, log)"
   let uses: [(use: String, names: String)] = [
     ("_ = try program.wait()", "'stoppingAfter'"),
     ("_ = try program.wait(stoppingAfter: 60)", "'Duration'"),
     ("_ = try program.wait(upTo: 0.5)", "'Duration'"),
     ("_ = try attempt([\"true\"], stoppingAfter: 60)", "'Duration'"),
     ("_ = try Running([\"true\"], \(toFiles), endingWithin: 60)", "'Duration'"),
+    ("print(try attempt([\"true\"]).text)", theTwo),
+    ("let (end, text) = try attempt([\"true\"]); print(end, text)", theTwo),
+    ("let (end, _) = try attempt([\"true\"]); print(end)", theTwo),
+    ("if case (.exited(0), let text) = try attempt([\"true\"]) { print(text) }", theTwo),
+    (
+      "let (end, text) = try attempt([\"true\"], \(marked)); print(end, text)",
+      theTwo
+    ),
+    // by its first line alone it is the call of now, and the compiler says what that gives
+    (
+      "let result = try attempt([\"true\"]); print(result.text)",
+      "'(end: End, output: String, errors: String)' has no member 'text'"
+    ),
     ("print(\"\\(programBound) s\")", "'programTimeBound': it is a Duration"),
     ("_ = try program.wait(stoppingAfter: programBound)", "'programTimeBound'"),
     ("_ = Running.secondsToEnd", "'timeToEnd'"),
@@ -164,7 +183,10 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     }
   }
   let hour = " = programTimeBound"
-  #expect(bounds == ["run": hour, "attempt": hour, "answer": hour, "wait": " of none"])
+  #expect(
+    bounds == [
+      "run": hour, "attempt": hour, "attemptInOneLog": hour, "answer": hour, "wait": " of none",
+    ])
 }
 
 /// A parameter or a default that one of them lacks has the compiler refuse a dictionary by words of its own.
@@ -180,6 +202,8 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     let declarations = text.matches(of: /public (?:func \w+|init)\([^{]*/)
       .map { $0.output.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
       .filter { $0.contains(" environment: ") }
+      // what attempt gave before is there for the compiler's words alone
+      .filter { !$0.contains("text: String)") }
     if file == fileOfTheRefusedCalls {
       copies.formUnion(declarations)
     } else {
@@ -192,8 +216,8 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     }
   }
   #expect(
-    originals.count == 8,
-    "Running, programOnPath and the two forms of run, attempt and answer take one: found \(originals)"
+    originals.count == 10,
+    "Running, programOnPath and the two forms of run, attempt, attemptInOneLog and answer take one: found \(originals)"
   )
   #expect(
     originals == copies,

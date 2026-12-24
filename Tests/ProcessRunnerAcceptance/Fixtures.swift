@@ -57,7 +57,7 @@ func processNamed(in file: String) throws -> pid_t {
 /// One killed and not yet waited for is a zombie: none that runs. On Linux one whose main thread alone has ended is shown as
 /// a zombie too, and with an l, as it has more threads: it runs.
 func isRunning(_ pid: pid_t) throws -> Bool {
-  let state = try attempt(["ps", "-o", "stat=", "-p", "\(pid)"]).text
+  let state = try attempt(["ps", "-o", "stat=", "-p", "\(pid)"]).output
   return !state.isEmpty && (!state.hasPrefix("Z") || state.contains("l"))
 }
 
