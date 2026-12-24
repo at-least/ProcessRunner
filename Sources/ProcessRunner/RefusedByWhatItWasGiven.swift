@@ -10,8 +10,13 @@ func refuseAnOutputThatIsTheInput(
   _ input: String, before words: [String], in folder: String?, steps: [StepOfAStart]
 ) throws(Refused) {
   guard isRegularFile(input) else { return }
-  let files = filesAsTheProgramHasThem(steps)
   let descriptorOfTheInput = input.descriptorItNames
+  #if os(Linux)
+    // the system refuses that input itself, which the start opens first, and empties nothing: the program has no descriptor from
+    // 3 up by then, and 0 is closed just before it is opened. Of this process's own it has 1 and 2 still, and reads by them
+    if let descriptorOfTheInput, ![1, 2].contains(descriptorOfTheInput) { return }
+  #endif
+  let files = filesAsTheProgramHasThem(steps)
   let written = files.filter { file, path in
     let isByThatDescriptor =
       file.use != .input && descriptorOfTheInput != nil

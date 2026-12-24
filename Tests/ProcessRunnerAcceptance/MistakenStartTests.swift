@@ -69,7 +69,9 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
 
 /// The system has a link of its own by the input's name, and nobody is to put a file in its place. macOS empties nothing by such
 /// a name, and opens the descriptor again for what it is open for: where that is reading and writing, the library alone keeps
-/// the program from writing into the file that it reads. In a process of its own, as it changes its input.
+/// the program from writing into the file that it reads. Linux has closed that descriptor in the program by then, and refuses
+/// the input before it opens the output: who was sent to another output first would be refused again. In a process of its own,
+/// as it changes its input.
 @Test func anOutputThatIsTheInputOfThisProcessIsToBeReplacedByItsOwnPath() async {
   await #expect(processExitsWith: .success) {
     try inFolder { folder in
@@ -83,46 +85,86 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
           "give another file in output:, and put that in the place of \(place) \(onceDone)"
         }
         let itsInput = "the file which this process has as its standard input"
-        let rows: [(input: String, output: String?, errors: String?, its: String, mend: String)] = [
-          ("/dev/stdin", names, nil, "its output (\(names))", another(inThePlaceOf: names)),
-          ("/dev/stdin", "/dev/stdin", nil, "its output", another(inThePlaceOf: itsInput)),
-          (
-            "/dev/fd/0", "/dev/stdin", nil, "its output (/dev/stdin)",
-            another(inThePlaceOf: itsInput)
-          ),
-          (
-            "/dev/fd/\(opened)", "/dev/fd/\(opened)", nil, "its output",
-            another(inThePlaceOf: "the file which this process has as its descriptor \(opened)")
-          ),
-          (
-            "/dev/stdin", nil, "/dev/fd/0", "its errors (/dev/fd/0)", "give another file in errors:"
-          ),
-          (
-            "/dev/stdin", names, "/dev/stdin", "its output (\(names)) and its errors",
-            "give another file in output: and one of its own in errors:, and put that of output: alone in the place of "
-              + "\(names) \(onceDone)"
-          ),
-        ]
-        for (input, output, errors, its, mend) in rows {
+        let rows:
+          [(
+            input: String, named: Int32, output: String?, errors: String?, its: String,
+            mend: String
+          )] = [
+            ("/dev/stdin", 0, names, nil, "its output (\(names))", another(inThePlaceOf: names)),
+            (
+              "/dev/fd/\(opened)", opened, names, nil, "its output (\(names))",
+              another(inThePlaceOf: names)
+            ),
+            ("/dev/stdin", 0, "/dev/stdin", nil, "its output", another(inThePlaceOf: itsInput)),
+            (
+              "/dev/fd/0", 0, "/dev/stdin", nil, "its output (/dev/stdin)",
+              another(inThePlaceOf: itsInput)
+            ),
+            (
+              "/dev/fd/\(opened)", opened, "/dev/fd/\(opened)", nil, "its output",
+              another(
+                inThePlaceOf: "the file which this process has as its descriptor \(opened)")
+            ),
+            (
+              "/dev/stdin", 0, nil, "/dev/fd/0", "its errors (/dev/fd/0)",
+              "give another file in errors:"
+            ),
+            (
+              "/dev/stdin", 0, names, "/dev/stdin", "its output (\(names)) and its errors",
+              "give another file in output: and one of its own in errors:, and put that of output: alone in the place of "
+                + "\(names) \(onceDone)"
+            ),
+          ]
+        for (input, named, output, errors, its, mend) in rows {
           let refused = refusal {
             _ = try Running(
               ["sort"], input: input, output: output.map { .file($0) } ?? nowhere,
               errors: errors.map { .file($0) } ?? nowhere)
           }
-          var whatFollows = "which the system empties before the program reads it"
           #if canImport(Darwin)
-            if output != names {
-              whatFollows =
-                "which the program would write into while it reads it, where this process has it open for writing too"
-            }
+            let whatFollows =
+              output == names
+              ? "which the system empties before the program reads it"
+              : "which the program would write into while it reads it, where this process has it open for writing too"
+            let wanted =
+              "cannot start sort: its input and \(its) are one file, \(input), \(whatFollows): \(mend)"
+          #else
+            let wanted =
+              "cannot start sort or open \(input): No such file or directory: it is the file of its input that cannot be "
+              + "opened: that names descriptor \(named), which is closed in the program by then: give the path of the file "
+              + "itself in input:"
           #endif
-          #expect(
-            refused
-              == "cannot start sort: its input and \(its) are one file, \(input), \(whatFollows): \(mend)"
-          )
+          #expect(refused == wanted)
           #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
         }
         close(opened)
+      }
+    }
+  }
+}
+
+/// The program has this process's own 1 and 2 as its input is opened, on Linux too, so it would be started, with that file
+/// emptied by its path. In a process of its own, as its output and its errors are the input here.
+@Test func anOutputThatIsTheInputIsRefusedWhereThatIsGivenByTheOutputOrTheErrorsOfThisProcess()
+  async
+{
+  await #expect(processExitsWith: .success) {
+    try inFolder { folder in
+      let names = "\(folder)/names.txt"
+      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+      for (input, named) in [("/dev/stdout", Int32(1)), ("/dev/fd/2", 2)] {
+        let (own, itsInput) = (dup(named), unsafe open(names, O_RDWR))
+        dup2(itsInput, named)
+        let refused = refusal {
+          _ = try Running(["sort"], input: input, output: .file(names), errors: nowhere)
+        }
+        dup2(own, named)
+        #expect(
+          refused
+            == "cannot start sort: its input and its output (\(names)) are one file, \(input), which the system empties before "
+            + "the program reads it: give another file in output:, and put that in the place of \(names) once the program has "
+            + "ended with exit status 0")
+        #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
       }
     }
   }

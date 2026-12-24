@@ -144,6 +144,10 @@ public struct Running: ~Copyable, Sendable {
   /// /dev/stdin, /dev/fd/0 and /proc/self/fd/0. Spelled otherwise, as by a link to /dev/stdin, by /dev/./stdin or by
   /// /proc/thread-self/fd/0, it is not seen, and Linux empties the input and starts the program.
   ///
+  /// On Linux an `input` that names descriptor 0, or one from 3 up, is refused whatever `output` and `errors` are: that one is
+  /// closed in the program by then. The system refuses it before it opens another file, so none is emptied: give the path of
+  /// the file itself.
+  ///
   /// macOS empties no file by a path that names a descriptor. It opens that descriptor again, and only for what it is open for
   /// already. So it is the spelling of `input` that counts there too, where `output` or `errors` names the program's input by its
   /// descriptor, as by `.file("/dev/stdin")`, or by the descriptor that `input` names, and that is a file:
