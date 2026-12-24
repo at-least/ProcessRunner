@@ -1137,6 +1137,26 @@ func work() throws {
     }.start()
     try raiseSIGINT()
     _ = try program.wait(stoppingAfter: programBound)
+  case "a-signal-comes-as-what-a-killed-one-left-is-ended":
+    // what it started is asked by nobody else before its time to end is over
+    let program = try Running(
+      ["perl", "-e", startingOneInItsGroup, writingItsSignals, file], output: .ofThisProcess,
+      errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
+    let pid = program.pid
+    try untilReady()
+    Thread {
+      // it is waited for by the library alone, as the call below ends it
+      while kill(pid, 0) == 0 || errno != ESRCH { usleep(1_000) }
+      raise(SIGINT)
+      do {
+        try untilItsFileHoldsText()
+        raise(SIGINT)
+      } catch {
+        print("what it left was sent nothing: \(error)")
+        exit(1)
+      }
+    }.start()
+    _ = try program.killThenEndWhatItStarted()
   case "runs-one-that-writes-its-signals":
     // for the place below, whose program handles signals as this library does
     _ = try Running(

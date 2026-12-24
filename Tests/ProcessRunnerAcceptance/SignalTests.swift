@@ -353,6 +353,23 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
   }
 }
 
+/// The program itself was killed and is waited for by then. What it left in its group is asked by the signal, and not only killed once
+/// its time is over: here a second signal kills it, once it has written the first.
+@Test func aSignalAsksWhatAKilledProgramLeftInItsGroupToEnd() throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let (end, text) = try attempt(
+      [
+        try besideTheTests("signalled-program"),
+        "a-signal-comes-as-what-a-killed-one-left-is-ended", file,
+      ], stoppingAfter: boundOfAPlace)
+    let left = try processNamed(in: "\(file).pid")
+    #expect(try hasEndedOrIsKilled(left))
+    #expect((try? String(contentsOfFile: file, encoding: .utf8)) == "INT\n", "\(text)")
+    #expect(end == .signaled(SIGINT), "\(text)")
+  }
+}
+
 /// It throws for no signal, and gives up a program whose number may be another's: nothing says that it ended that one.
 @Test func aProgramThatThisProcessWaitedForItselfIsNotToldOfAsKilledAloneAfterASignal() throws {
   let (_, lines, _) = try signalled(in: "waited-for-elsewhere-and-killed-alone")
