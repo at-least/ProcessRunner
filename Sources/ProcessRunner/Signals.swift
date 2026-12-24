@@ -78,7 +78,9 @@ public func refuseIfInterrupted() throws(Refused) {
 /// what it left undone. With `mayStillRun` of a program that was ended for the signal, and its first words where it was `killed`:
 /// with no `mayStillRun` it is of the programs of the work's that ran as the signal came, where the handler could not read what
 /// they had started. Its first words are of this process, as those of a program's refusal are of the program, which a signal may have
-/// ended too. Its words leave out what mends that the processes could not be read, which the value has.
+/// ended too. Its words leave out what mends that the processes could not be read, which the value has. They leave out too what gives
+/// a killed program longer to clean up: who reads them ended this process, or calls a library that starts the program, and neither
+/// writes that start.
 func refusalOfTheSignal(
   toStart words: [String]? = nil, killed: String? = nil, mayStillRun ofOne: MayStillRun? = nil
 ) -> Refused {

@@ -108,6 +108,21 @@ func aProgramThatIgnoresTheSignalIsKilledAndToldSo(place: Place) throws {
   #expect(sayTheKillAfter(signal: SIGINT, lines), "\(lines)")
 }
 
+/// Who reads it ended the process, or calls a library that starts the program: neither writes that start, so no argument of it is
+/// named. Whoever does write it has the advice in the words on `Running`'s start and in README.md.
+@Test func theRefusalOfASignalSaysThatTheProgramWasKilledAndAdvisesNoArgumentOfItsStart() throws {
+  let (lines, _) = try signalled(in: .ignored(file: itsFile))
+  let text = lines.joined(separator: "\n")
+  // the words of the program, as the report gives them
+  let words = try #require(
+    text.firstMatch(of: /\nended (.+) with signal 9 \(SIGKILL\), killed true/)?.output.1, "\(text)")
+  let refusal = try #require(text.firstRange(of: "\nrefused: "), "\(text)")
+  #expect(
+    text[refusal.upperBound...]
+      == "this process was asked to end by signal 2 (SIGINT). \(words), or a process of its group, was killed with its cleanup undone, "
+      + "so what that was to remove or to end may be left\ncleaned up")
+}
+
 /// A program that uses this library ends at once at a second signal, its cleanup undone, so one let go of after the signal
 /// it was sent, or sent one as it is let go of, is asked no second time.
 @Test(arguments: [Place.letGoAfterTheSignal(file: itsFile), .asOneLetGoOfEnds(file: itsFile)])

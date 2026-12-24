@@ -2,8 +2,8 @@ import Foundation
 
 /// Why something was not done, in the words its reader acts on. A refusal of something that is wrong says what is wrong
 /// and how it is mended, for whoever has to mend it, also where that is in the call. A refusal after a signal is of
-/// nothing wrong, as this process was asked to end: it says what was not done, and no mend but what gives a program longer that
-/// was killed with its cleanup undone. Nor does one of a program
+/// nothing wrong, as this process was asked to end: it says what was not done, or that a program was killed with its cleanup
+/// undone, and no mend. Nor does one of a program
 /// that ended by itself otherwise than with exit status 0, as the library cannot know what mends that: it gives the
 /// program's own words, or names the files they went to, and says nothing of them where they went to this process's own
 /// errors, as they stand above it there. Of a SIGKILL it says that the call which throws did not send it, and what to look at for

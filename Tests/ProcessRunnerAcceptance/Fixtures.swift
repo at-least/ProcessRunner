@@ -221,11 +221,16 @@ let stoppedByItsCaller = "its stop by its caller: \(isAskedAlone)"
 let isAskedAlone =
   "it was asked to end, and neither it nor its group was killed (what it had started in groups of its own may have been)"
 
-let isKilled = saidOfTheKill(of: "it")
+let isKilled = saidOfTheKillWithTheAdvice(of: "it")
+
+/// For whoever writes the program's start.
+func saidOfTheKillWithTheAdvice(of program: String) -> String {
+  saidOfTheKill(of: program)
+    + ". What gives a program longer to clean up once it is asked to end is endingWithin: at its start by Running"
+}
 
 func saidOfTheKill(of program: String) -> String {
-  "\(program), or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left. "
-    + "What gives a program longer to clean up once it is asked to end is endingWithin: at its start by Running"
+  "\(program), or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left"
 }
 
 /// The text of a place that says how long after the signal its call was over, without that and without the kill of its program.

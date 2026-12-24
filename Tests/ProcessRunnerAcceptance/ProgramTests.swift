@@ -3332,11 +3332,11 @@ private let runningInAGroupOfItsOwn =
           "it ended with \(past)\(isKilled)\(saidOfItsBound). \(mayStillRun)\nthe work went on"
         case .ofOneThatHadEnded:
           "its end is given: exit status 4\nrefused: PROGRAM had ended with exit status 4 before this call sent it anything, and what it had "
-            + "left was to be ended too. \(saidOfTheKill(of: "It")). \(mayStillRun)"
+            + "left was to be ended too. \(saidOfTheKillWithTheAdvice(of: "It")). \(mayStillRun)"
         // the kill that it tells of first is its own, of what that program left, and the last one is not
         case .ofOneThatASIGKILLHadEnded:
           "its end is given: signal 9 (SIGKILL)\nrefused: PROGRAM had ended with signal 9 (SIGKILL) before this call sent it anything, and "
-            + "what it had left was to be ended too. \(saidOfTheKill(of: "It")). \(mayStillRun)\(saidOfASIGKILL)"
+            + "what it had left was to be ended too. \(saidOfTheKillWithTheAdvice(of: "It")). \(mayStillRun)\(saidOfASIGKILL)"
         case .afterASignal:
           "its end is given: nil\nrefused: this process was asked to end by signal 2 (SIGINT). PROGRAM, \(saidOfTheKill(of: "").dropFirst(2)). \(mayStillRun)"
         case .anotherGroup, .anotherGroupOfAnotherUser:

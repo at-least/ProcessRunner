@@ -143,7 +143,7 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
       == true
     let how =
       if isKilled {
-        Self.saidOfTheKillAlone(of: "it")
+        Self.saidOfTheKill(of: "it")
       } else if isLeftToAnotherUser {
         "it was to end, and was not killed, as what is left of it runs as another user"
       } else {
@@ -155,12 +155,13 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
 }
 
 extension Stop {
-  /// Wherever it is known that a program was killed, with what gives it longer.
-  static func saidOfTheKill(of program: String) -> String {
-    "\(saidOfTheKillAlone(of: program)). \(whatGivesLongerToCleanUp)"
+  /// For a reader who writes the program's start, as whoever writes the call that ends it does.
+  static func saidOfTheKillWithTheAdvice(of program: String) -> String {
+    "\(saidOfTheKill(of: program)). \(whatGivesLongerToCleanUp)"
   }
 
-  fileprivate static func saidOfTheKillAlone(of program: String) -> String {
+  /// Wherever it is known that a program was killed. With no advice, as its reader may be one who writes no start of it.
+  static func saidOfTheKill(of program: String) -> String {
     "\(program), or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left"
   }
 
