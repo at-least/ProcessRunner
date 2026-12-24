@@ -870,6 +870,38 @@ func aProgramThatIsOnNoPathThatCanBeLookedAtIsRefusedWithWhatHinderedTheLook() t
   }
 }
 
+/// As one that another user is given in a shell of root's: the first name of the path cannot be looked at there, so none on the way to it
+/// is the closed one.
+@Test(
+  .enabled(if: isNotRoot, "root may enter every folder"),
+  arguments: [PathReadInItsFolder.program, .programOfBin, .programOfAPATHThatHoldsNone])
+func aProgramReadInAFolderThatMayItselfNotBeEnteredIsRefusedWithThatFolder(
+  use: PathReadInItsFolder
+) throws {
+  try inFolder { folder in
+    let closed = "\(folder)/closed"
+    defer { unsafe chmod(closed, 0o700) }
+    let text = try textInOneLog(
+      of: [
+        "sh", "-c", #"mkdir "$1" && cd "$1" && pwd -P && chmod 0 "$1" && shift && exec "$@""#, "sh",
+        closed,
+      ] + (try testProgram(in: .namesAPathThatIsReadInTheFolderItRunsIn(of: use))))
+    let its = String(text.prefix { $0 != "\n" })
+    let named =
+      "as this process may not enter \(its): give it the right to (ls -ld \(its) shows who has it)"
+    #if os(Linux)
+      #expect(text.contains(named))
+    #else
+      // macOS may give no path of such a folder, and the refusal says that then
+      if !text.contains(named) {
+        #expect(
+          text.contains(
+            "is read in the folder that this process runs in, and the system gives no path"))
+      }
+    #endif
+  }
+}
+
 /// By two links, the first of which names the second.
 @Test(.enabled(if: isNotRoot, "root may enter every folder"))
 func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeEntered() throws {

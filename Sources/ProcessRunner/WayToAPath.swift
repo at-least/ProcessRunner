@@ -30,7 +30,9 @@ struct WayToAPath {
 }
 
 /// The first folder on the way to the path that this process may not enter, as this process reads it. Where a link leads through one, it
-/// is that of what the link names, as ls -ld shows the link alone. Nil where none is found, as each may be entered by now.
+/// is that of what the link names, as ls -ld shows the link alone. Where a path that is not from the root cannot be read at its first name
+/// already, it is the folder that this process runs in. Nil where none is found, as each may be entered by now, and where it is that last
+/// one and the system gives no path of it.
 func firstClosedFolder(on path: String) -> String? {
   var path = path
   for _ in 0..<WayToAPath.mostLinks {
@@ -46,7 +48,10 @@ func firstClosedFolder(on path: String) -> String? {
     guard let closed else { return nil }
     guard let followed = way.following(theLinkAt: closed) else {
       let folder = way.path(upTo: closed)
-      return fileStatus(folder) == nil ? nil : folder
+      if fileStatus(folder) != nil { return folder }
+      if errno != EACCES || closed != way.places.first || path.bytesBegin(with: "/") { return nil }
+      let here = FileManager.default.currentDirectoryPath
+      return here.isEmpty ? nil : here
     }
     path = followed
   }
