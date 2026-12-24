@@ -2328,6 +2328,42 @@ private let runningInAGroupOfItsOwn =
   }
 #endif
 
+/// The number of such a group may be given to another before the program itself is over. Here the one process of it leaves the group
+/// once the program was asked, comes back to make one of that number, and only then lets the program end: that group is sent nothing.
+@Test func aGroupThatIsGoneWhileTheProgramEndsIsNotAskedByItsNumberAfter() throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let script = #"""
+      my ($file, $program) = ($ARGV[0], $$);
+      sub made { open(F, ">$_[0].part"); print F $$; close F; rename("$_[0].part", $_[0]) }
+      sub hold { select(undef, undef, undef, $_[0]) }
+      $SIG{TERM} = sub { made("$file.asked") };
+      defined(my $child = fork) or exit 5;
+      if (!$child) {
+        $SIG{TERM} = sub { made("$file.signaled"); exit 0 };
+        setpgrp(0, 0) or exit 6;
+        made($file);
+        hold(0.01) until -e "$file.asked";
+        # far more than one turn of the library's, which looks every 2 milliseconds
+        setpgrp(0, $program) or exit 6;
+        hold(3);
+        setpgrp(0, 0) or exit 6;
+        made("$file.back");
+        hold(1) for 1 .. 300;
+        exit 0;
+      }
+      hold(0.01) until -e "$file.back";
+      """#
+    let program = try Running(
+      ["perl", "-e", script, file], output: nowhere, errors: nowhere,
+      endingWithin: timeThatOnlyAFaultTakes)
+    try waitForFile(file)
+    #expect(try program.end() == .stopped(Stop(after: nil, isKilled: false)))
+    #expect(try wasRunningAndIsKilled(processNamed(in: file)))
+    #expect(!FileManager.default.fileExists(atPath: "\(file).signaled"))
+  }
+}
+
 /// Its number may be another's by then. Here it is that of its group still, which is sent nothing.
 @Test(arguments: ["endAfterWhatItStarted", "killThenEndWhatItStarted", "askToEnd", "let-go"])
 func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsNumber(call: String)

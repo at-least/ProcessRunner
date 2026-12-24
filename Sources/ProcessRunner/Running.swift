@@ -121,7 +121,7 @@ public struct Running: ~Copyable, Sendable {
     isKilledFirst: Bool = false, leavesWhatOneThatHadEndedLeft: Bool = false
   ) -> Ended {
     // it sends nothing, and may take long: it reads each process, and holds for a handler that another thread is in
-    let others = noLookNamesWhatItLeft() ? (found: [], notRead: nil) : otherGroupsItStarted()
+    var others = noLookNamesWhatItLeft() ? (found: [], notRead: nil) : otherGroupsItStarted()
     var ended = Ended()
     // directly before the first signal, as `endIsTaken(of:)` says
     do { ended.endBefore = try itsEndNow() } catch { ended.isTaken = true }
@@ -143,7 +143,7 @@ public struct Running: ~Copyable, Sendable {
     } else {
       unsafe programs[slot].signalOnce(SIGTERM, to: pid)
     }
-    let group = endGroup()
+    let group = endGroup(droppingThoseGoneFrom: &others.found)
     ended.isKilled = ended.isKilled || group.isKilled
     let left = endGroups(others.found, within: grace)
     let notRead = others.notRead ?? group.notRead ?? left.notRead
@@ -876,7 +876,10 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// The program may not be over once this has waited long enough: it is no longer in the list that the handler reads then, and
   /// its end is left to `waitOnAThreadOfItsOwn(for:)`.
-  private borrowing func endGroup() -> (
+  ///
+  /// The groups that it had started are asked only after this, by their numbers: one that is gone meanwhile is taken out at each
+  /// turn, as its number may be given to another group by then.
+  private borrowing func endGroup(droppingThoseGoneFrom others: inout Set<pid_t>) -> (
     itsEnd: End?, isKilled: Bool, known: [MayStillRun.Group], notRead: ProcessesNotRead?
   ) {
     var itsEnd: End?
@@ -887,6 +890,7 @@ public struct Running: ~Copyable, Sendable {
     var hasEnded = false
     var looks: LooksForGroupsEnded?
     while true {
+      others = others.filter(isThere)
       if !isWaitedFor {
         var end = ChildEnd()
         if unsafe readChildEnd(pid, &end) != 0 {
