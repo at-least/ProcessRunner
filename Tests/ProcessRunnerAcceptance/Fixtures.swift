@@ -35,6 +35,17 @@ func runningUntilThere(_ file: String, then ending: String) -> [String] {
   ]
 }
 
+/// For what throws in a test that runs in a process of its own (`processExitsWith:`): an error that such a test lets out ends that
+/// process by a trap, and of the error nothing is said anywhere.
+func sayingWhatIsThrown<Made>(
+  sourceLocation: SourceLocation = #_sourceLocation, _ work: () throws -> Made
+) throws -> Made {
+  do { return try work() } catch {
+    Issue.record(error, sourceLocation: sourceLocation)
+    throw error
+  }
+}
+
 /// The rights of files and folders hold for no root, as in a container.
 let isNotRoot = geteuid() != 0
 

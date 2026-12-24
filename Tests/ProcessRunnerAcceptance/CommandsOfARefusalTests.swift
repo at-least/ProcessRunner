@@ -165,35 +165,23 @@ func eachCommandToLookThatARefusalGivesShowsWhatItIsGivenFor(of text: TextWithCo
   .enabled(if: isNotRoot, "neither a limit of processes nor the rights of a folder hold for root"))
 func eachCommandThatShowsALimitOrTheTemporaryFolderShowsIt() async {
   await #expect(processExitsWith: .success) {
-    // no limit is a number here: RLIM_INFINITY is -1 in Glibc, which rlim_t does not hold, and an expression with a cast on macOS
-    #if canImport(Darwin)
-      let (ofProcesses, ofFiles, noLimit) = (RLIMIT_NPROC, RLIMIT_NOFILE, rlim_t(Int64.max))
-    #else
-      let (ofProcesses, ofFiles, noLimit) = (
-        __rlimit_resource_t(__RLIMIT_NPROC.rawValue), __rlimit_resource_t(RLIMIT_NOFILE.rawValue),
-        rlim_t.max
-      )
-    #endif
-    for (resource, tooFew) in [(ofProcesses, rlim_t(1)), (ofFiles, 3)] {
-      var limit = rlimit()
-      unsafe getrlimit(resource, &limit)
-      let before = limit.rlim_cur
-      limit.rlim_cur = tooFew
-      unsafe setrlimit(resource, &limit)
-      let refused = refusal { try run(["true"], output: .ofThisProcess, errors: .ofThisProcess) }
-      limit.rlim_cur = before
-      unsafe setrlimit(resource, &limit)
-      let shown = before == noLimit ? "unlimited" : "\(before)"
-      let looked = try LookByCommands(of: refused ?? "no refusal", toShow: [[shown]])
+    try sayingWhatIsThrown {
+      for (limit, tooFew) in [(LimitOfThisProcess.ofProcesses, 1), (.ofOpenFiles, 3)] {
+        let refused = try limit.whileLowered(to: tooFew) {
+          refusal { try run(["true"], output: .ofThisProcess, errors: .ofThisProcess) }
+        }
+        let looked = try LookByCommands(
+          of: refused ?? "no refusal", toShow: [[try limit.asAShellPrintsIt()]])
+        #expect(looked.wrong + looked.notRun == [])
+      }
+      let before = umask(0o300)
+      let refused = refusal { _ = try attempt(["true"]) }
+      umask(before)
+      let folder = FileManager.default.temporaryDirectory.path
+      // the room that is left, and how many files more, each as a part of a hundred too
+      let looked = try LookByCommands(
+        of: refused ?? "no refusal", toShow: [["d", folder], ["%"], ["%"]])
       #expect(looked.wrong + looked.notRun == [])
     }
-    let before = umask(0o300)
-    let refused = refusal { _ = try attempt(["true"]) }
-    umask(before)
-    let folder = FileManager.default.temporaryDirectory.path
-    // the room that is left, and how many files more, each as a part of a hundred too
-    let looked = try LookByCommands(
-      of: refused ?? "no refusal", toShow: [["d", folder], ["%"], ["%"]])
-    #expect(looked.wrong + looked.notRun == [])
   }
 }

@@ -284,12 +284,6 @@ let writingToBothOutputs = [
   "sh", "-c", "echo the program\\'s output; echo the program\\'s error >&2; exit ${1:-0}", "sh",
 ]
 
-#if canImport(Darwin)
-  let filesALimitIsOf = RLIMIT_NOFILE
-#else
-  let filesALimitIsOf = __rlimit_resource_t(RLIMIT_NOFILE.rawValue)
-#endif
-
 /// Holds until the program has written the file, and refuses after `timeThatOnlyAFaultTakes`.
 func waitForTheFile(_ path: String, _ isWritten: () throws -> Bool) throws {
   let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
@@ -453,15 +447,12 @@ func sayWhatEndedThenWait(for program: consuming Running) throws {
   _ = try program.wait(stoppingAfter: programTimeBound)
 }
 
-/// None but `left`, for a call that opens files of its own before its program is started. Gives what lets files be opened again.
-func leaveNoFileToOpen(but left: Int = 0) -> () -> Void {
-  var files = rlimit()
-  unsafe getrlimit(filesALimitIsOf, &files)
-  let before = files.rlim_cur
+/// None but `left`, for a call that opens files of its own before its program is started. Gives what lets files be opened again,
+/// or ends this process with what the system says where that cannot be done.
+func leaveNoFileToOpen(but left: Int = 0) throws -> () -> Void {
   // the numbers a start names, its three files and the first it closes: under a limit below them it is refused as it is
   // prepared, before it looks for a signal, so they are allowed and each is taken
-  files.rlim_cur = 4 + rlim_t(left)
-  unsafe setrlimit(filesALimitIsOf, &files)
+  let putBack = try LimitOfThisProcess.ofOpenFiles.lower(to: 4 + left)
   var taken: [Int32] = []
   while case let descriptor = unsafe open("/dev/null", O_RDONLY), descriptor != -1 {
     taken.append(descriptor)
@@ -469,13 +460,16 @@ func leaveNoFileToOpen(but left: Int = 0) -> () -> Void {
   for _ in 0..<left { if let descriptor = taken.popLast() { close(descriptor) } }
   return { [taken] in
     for descriptor in taken { close(descriptor) }
-    files.rlim_cur = before
-    unsafe setrlimit(filesALimitIsOf, &files)
+    // in a defer, where nothing can be thrown
+    do { try putBack() } catch {
+      print("\(error)")
+      exit(1)
+    }
   }
 }
 
-func withNoFileLeftToOpen(but left: Int = 0, _ work: () throws -> Void) rethrows {
-  let letFilesBeOpened = leaveNoFileToOpen(but: left)
+func withNoFileLeftToOpen(but left: Int = 0, _ work: () throws -> Void) throws {
+  let letFilesBeOpened = try leaveNoFileToOpen(but: left)
   // the cleanup's program opens files again
   defer { letFilesBeOpened() }
   try work()
@@ -877,7 +871,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     switch call {
     case .letGo: _ = consume program
     case .endWithNoFileLeftToOpen:
-      let letFilesBeOpened = leaveNoFileToOpen()
+      let letFilesBeOpened = try leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       print("the program \(pid) ended with \(try program.end())")
     case .waitAfterASignal:
@@ -1294,7 +1288,7 @@ func work() throws {
       endingWithin: timeThatOnlyAFaultTakes,
       atASignal: call == .waitForOneOfTheCleanup ? .runsAsCleanup : .endsAsWork)
     print("its number is \(program.pid)")
-    let letFilesBeOpened = leaveNoFileToOpen()
+    let letFilesBeOpened = try leaveNoFileToOpen()
     // the cleanup's program opens files again
     defer { letFilesBeOpened() }
     try raiseSIGINT()
@@ -1978,7 +1972,7 @@ func work() throws {
         output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .milliseconds(200))
       try untilReady(beside: file)
       print("its number is \(program.pid)")
-      let letFilesBeOpened = leaveNoFileToOpen()
+      let letFilesBeOpened = try leaveNoFileToOpen()
       program.askToEnd()
       letFilesBeOpened()
       // a second is asked nothing, and does not take away what the first left unknown
@@ -1996,7 +1990,7 @@ func work() throws {
           child, file,
         ], output: .ofThisProcess, errors: .ofThisProcess)
       try untilItHoldsText(file)
-      withNoFileLeftToOpen { program.askToEnd() }
+      try withNoFileLeftToOpen { program.askToEnd() }
       program.askToEnd()
       try Data().write(to: URL(fileURLWithPath: "\(file).may-end"))
       try holdUntilItHasEnded(program.pid)
@@ -2009,7 +2003,7 @@ func work() throws {
       // closed for the one that lets the start go on, as that opens the output
       let spare = unsafe open("/dev/null", O_RDONLY)
       try startOneOfTheseWords(["true"], beside: file) { output in
-        let letFilesBeOpened = leaveNoFileToOpen()
+        let letFilesBeOpened = try leaveNoFileToOpen()
         close(spare)
         guard unsafe open(output, O_RDONLY) == spare else {
           letFilesBeOpened()
@@ -2042,7 +2036,7 @@ func work() throws {
       case .fromTheFirstLook: break
       case .afterASignal: try raiseSIGINT()
       }
-      let letFilesBeOpened = leaveNoFileToOpen()
+      let letFilesBeOpened = try leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       say(try program.endWhatItStartedThenItself())
     case .endsOneWithNoFileLeftToOpen(let file, let call):
@@ -2051,12 +2045,12 @@ func work() throws {
         switch call {
         case .killThenEndWhatItStarted:
           let program = try startOneThatStartsAnotherGroup(writingTo: file)
-          let letFilesBeOpened = leaveNoFileToOpen()
+          let letFilesBeOpened = try leaveNoFileToOpen()
           defer { letFilesBeOpened() }
           say(try program.killThenEndWhatItStarted())
         case .wait:
           let program = try startOneThatStartsAnotherGroup(writingTo: file)
-          let letFilesBeOpened = leaveNoFileToOpen()
+          let letFilesBeOpened = try leaveNoFileToOpen()
           defer { letFilesBeOpened() }
           say(try program.wait(stoppingAfter: .seconds(1)))
         case .run:
@@ -2087,7 +2081,7 @@ func work() throws {
         + #"echo "$2""#
       let haveEnded = DispatchSemaphore(value: 0)
       // two for each, and one that a start opens by itself and closes, one start at a time
-      let letFilesBeOpened = leaveNoFileToOpen(but: 5)
+      let letFilesBeOpened = try leaveNoFileToOpen(but: 5)
       for name in ["one", "two"] {
         Thread {
           do {
@@ -2114,7 +2108,7 @@ func work() throws {
         hadBeenAsked ? sleeping : ["true"], output: .ofThisProcess, errors: .ofThisProcess)
       if couldBeLookedAt { program.askToEnd() }
       if !hadBeenAsked || couldBeLookedAt { try holdUntilItHasEnded(program.pid) }
-      let letFilesBeOpened = leaveNoFileToOpen()
+      let letFilesBeOpened = try leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       if hadBeenAsked, !couldBeLookedAt {
         program.askToEnd()
@@ -2136,7 +2130,7 @@ func work() throws {
         sleeping, output: .ofThisProcess, errors: .ofThisProcess,
         endingWithin: timeThatOnlyAFaultTakes)
       try raiseSIGINT()
-      let letFilesBeOpened = leaveNoFileToOpen()
+      let letFilesBeOpened = try leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       _ = try program.wait(stoppingAfter: programTimeBound)
     case .endsOneWhereProcHoldsNoProcess(let newRoot):
@@ -2178,7 +2172,7 @@ func work() throws {
       // so that its number alone says that the processes could not be read
       try waitForTheFile("the table") { try program.processes().count == 2 }
       print("its number is \(program.pid)")
-      let letFilesBeOpened = leaveNoFileToOpen()
+      let letFilesBeOpened = try leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       do {
         print("it runs as \(try program.processes())")
@@ -2202,7 +2196,9 @@ func work() throws {
       defer { letFilesBeOpened?() }
       say(
         try program.endWhatItStartedThenItself { _ in
-          if letFilesBeOpened == nil { letFilesBeOpened = leaveNoFileToOpen() }
+          do {
+            if letFilesBeOpened == nil { letFilesBeOpened = try leaveNoFileToOpen() }
+          } catch { print("files are left to open: \(error)") }
           return true
         })
     case .letsGoOfOneThatLeavesWhatNobodyWaitsFor(let file, let first):

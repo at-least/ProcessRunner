@@ -278,29 +278,22 @@ func aFileThatIsNoProgramAndNamesNoneIsRefusedWithWhatItsFirstLineHasToHold(text
 @Test(.enabled(if: isNotRoot, "no limit of processes holds for root"))
 func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   await #expect(processExitsWith: .success) {
-    var limit = rlimit()
-    #if canImport(Darwin)
-      let ofProcesses = RLIMIT_NPROC
-    #else
-      let ofProcesses = __rlimit_resource_t(__RLIMIT_NPROC.rawValue)
-    #endif
-    unsafe getrlimit(ofProcesses, &limit)
-    limit.rlim_cur = 1
-    let (output, errors) = try inFolder { ("\($0).output", "\($0).errors") }
-    try Data("before\n".utf8).write(to: URL(fileURLWithPath: output))
-    defer { try? FileManager.default.removeItem(atPath: output) }
-    unsafe setrlimit(ofProcesses, &limit)
-    let refused = #expect(throws: Refused.self) {
-      try run(["true"], output: .file(output), errors: .file(errors))
+    try sayingWhatIsThrown {
+      let (output, errors) = try inFolder { ("\($0).output", "\($0).errors") }
+      try Data("before\n".utf8).write(to: URL(fileURLWithPath: output))
+      defer { try? FileManager.default.removeItem(atPath: output) }
+      let refused = try LimitOfThisProcess.ofProcesses.whileLowered(to: 1) {
+        refusal { try run(["true"], output: .file(output), errors: .file(errors)) }
+      }
+      // it opened none of its files, and what looks for the cause after it does not either
+      #expect(try String(contentsOfFile: output, encoding: .utf8) == "before\n")
+      #expect(!FileManager.default.fileExists(atPath: errors))
+      #expect(
+        refused
+          == "cannot start true: Resource temporarily unavailable: a limit of processes is reached, that of this user "
+          + "(bash -c 'ulimit -u' shows it), that of the service or the container this process runs in, or the whole system's: "
+          + "end some that run, or raise the limit")
     }
-    // it opened none of its files, and what looks for the cause after it does not either
-    #expect(try String(contentsOfFile: output, encoding: .utf8) == "before\n")
-    #expect(!FileManager.default.fileExists(atPath: errors))
-    #expect(
-      refused?.description
-        == "cannot start true: Resource temporarily unavailable: a limit of processes is reached, that of this user "
-        + "(bash -c 'ulimit -u' shows it), that of the service or the container this process runs in, or the whole system's: "
-        + "end some that run, or raise the limit")
   }
 }
 
@@ -353,21 +346,15 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   /// In a process of its own, as the limit is that of the process.
   @Test func aStartThatCannotBePreparedSaysWhatToLookAt() async {
     await #expect(processExitsWith: .success) {
-      let ofFiles = __rlimit_resource_t(RLIMIT_NOFILE.rawValue)
-      var limit = rlimit()
-      unsafe getrlimit(ofFiles, &limit)
-      let before = limit.rlim_cur
-      limit.rlim_cur = 3
-      unsafe setrlimit(ofFiles, &limit)
-      let refused = #expect(throws: Refused.self) {
-        try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+      try sayingWhatIsThrown {
+        let refused = try LimitOfThisProcess.ofOpenFiles.whileLowered(to: 3) {
+          refusal { try run(["true"], output: .ofThisProcess, errors: .ofThisProcess) }
+        }
+        #expect(
+          refused
+            == "cannot prepare true: Bad file descriptor: what mends it is not known here. Look at this process's limit "
+            + "of open files (ulimit -n), which has to be above 3, and at the memory left to it")
       }
-      limit.rlim_cur = before
-      unsafe setrlimit(ofFiles, &limit)
-      #expect(
-        refused?.description
-          == "cannot prepare true: Bad file descriptor: what mends it is not known here. Look at this process's limit "
-          + "of open files (ulimit -n), which has to be above 3, and at the memory left to it")
     }
   }
 
