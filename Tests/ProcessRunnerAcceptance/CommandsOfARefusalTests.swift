@@ -142,22 +142,19 @@ enum TextWithCommands: String, CaseIterable {
 /// sends the reader away from the cause.
 @Test(arguments: TextWithCommands.allCases)
 func eachCommandToLookThatARefusalGivesShowsWhatItIsGivenFor(of text: TextWithCommands) throws {
+  let itsCase = "\(#function), \(text)"
   if text.isOfRights, !isNotRoot {
-    try Test.cancel("the rights of files and folders hold for no root")
+    try sayAndCancel("the rights of files and folders hold for no root", inTheCase: itsCase) {
+      try Test.cancel("\($0)")
+    }
   }
-  var notRun: [String] = []
   try inFolder { folder in
     try text.hand(in: folder) { text, shown in
       let looked = try LookByCommands(of: text, toShow: shown)
       #expect(looked.wrong == [])
-      notRun = looked.notRun
+      try looked.cancelWhereOneWasNotRun(inTheCase: itsCase) { try Test.cancel("\($0)") }
     }
   }
-  if notRun.isEmpty { return }
-  // the package of the tests says nothing of one case of a test that is cancelled
-  let missing = notRun.joined(separator: "; ")
-  print("\(#function), \(text): \(missing)")
-  try Test.cancel("\(missing)")
 }
 
 /// In a process of its own, as the limits and the umask are those of the process, and are as before again for the commands.

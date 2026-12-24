@@ -74,7 +74,6 @@ func aTextWithACommandThatMayDoMoreThanLookIsRefusedWithItsWords(command: String
       of: refused.description,
       toShow: [["- \(file.path)"], [program], [program], ["execve(2)"], ["\(getpid())"]])
     #expect(looked.wrong == [])
-    if looked.notRun.isEmpty { return }
-    try Test.cancel("\(looked.notRun.joined(separator: "; "))")
+    try looked.cancelWhereOneWasNotRun(inTheCase: #function) { try Test.cancel("\($0)") }
   }
 #endif

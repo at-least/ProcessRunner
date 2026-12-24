@@ -1,3 +1,4 @@
+import Foundation
 import ProcessRunner
 
 // The commands to look at something that the library's texts give, each in the one form that they give it. A command that changes or
@@ -93,10 +94,23 @@ private func whatIsMissing(for command: String) throws -> String? {
   return nil
 }
 
+/// Set, to anything, where the machine is to have every program that a text names: one-gate.Dockerfile sets it for its image.
+private let variableOfAMachineThatLacksNone = "PROCESS_RUNNER_TESTS_LACK_NO_PROGRAM"
+
+/// Prints why a case of a test is not run, and cancels it by `cancel`, a call of `Test.cancel`: the package of the tests prints
+/// nothing of one case of a test that is cancelled. That package is not imported here, as the test program is linked with this.
+public func sayAndCancel(
+  _ why: String, inTheCase named: String, by cancel: (String) throws -> Never
+) throws -> Never {
+  print("\(named): \(why)")
+  try cancel(why)
+}
+
 /// What came of the commands to look at something that a text gives, each run by the `-c` of a shell as the text has it.
 public struct LookByCommands {
-  /// Of each that ended with another exit status than 0, or did not show what it is given for, with what it printed; and of a
-  /// text that gives more or fewer of them than are to show something.
+  /// Of each that ended with another exit status than 0, or did not show what it is given for, with what it printed; of a text
+  /// that gives more or fewer of them than are to show something; and of each that the machine lacks a program for, where it is
+  /// to lack none.
   public private(set) var wrong: [String] = []
   /// Of each that this machine lacks a program for, with its name.
   public private(set) var notRun: [String] = []
@@ -111,7 +125,14 @@ public struct LookByCommands {
     }
     for (command, words) in zip(commands, shown) {
       if let missing = try whatIsMissing(for: command) {
-        notRun.append("this machine has no \(missing), so \(command) was not run")
+        let said = "this machine has no \(missing), so \(command) was not run"
+        if ProcessInfo.processInfo.environment[variableOfAMachineThatLacksNone] == nil {
+          notRun.append(said)
+        } else {
+          wrong.append(
+            "\(said), and is to lack none, as \(variableOfAMachineThatLacksNone) is set: look at the packages of "
+              + "one-gate.Dockerfile")
+        }
         continue
       }
       // fuser prints the most of what it shows as errors
@@ -123,5 +144,13 @@ public struct LookByCommands {
           "\(command) ended with \(end) and did not show \(notShown), but printed: \(log)")
       }
     }
+  }
+  /// For a test that has expected `wrong` to be empty: cancels it by `cancel` where a command was not run, but not one in which
+  /// another was wrong, which is to fail.
+  public func cancelWhereOneWasNotRun(
+    inTheCase named: String, by cancel: (String) throws -> Never
+  ) throws {
+    if !wrong.isEmpty || notRun.isEmpty { return }
+    try sayAndCancel(notRun.joined(separator: "; "), inTheCase: named, by: cancel)
   }
 }
