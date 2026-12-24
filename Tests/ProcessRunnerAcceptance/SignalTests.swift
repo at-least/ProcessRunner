@@ -43,6 +43,24 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(lines == ["refused: ended by signal 2", "cleaned up"])
 }
 
+/// The place gives one before it starts anything, as every place does, and then another.
+@Test func aReportGivenLaterTakesThePlaceOfTheFirst() throws {
+  let (_, lines, _) = try signalled(in: "gives-a-second-report")
+  #expect(
+    lines.filter { line in
+      ["came ", "programs signaled ", "ended "].contains { line.hasPrefix($0) }
+    } == [
+      "came to the second", "programs signaled to the second", "ended to the second",
+    ], "\(lines)")
+}
+
+/// A process sent it, the program, which is the one that ended for it too.
+@Test func aReportIsToldWhoSentTheSignalAndTheNumberOfTheProgramThatEnded() throws {
+  let (_, lines, _) = try signalled(in: "gives-a-second-report")
+  #expect(lines.contains("the sender is the program: true"), "\(lines)")
+  #expect(lines.contains("the one that ended is the program: true"), "\(lines)")
+}
+
 /// `run` gives its program no other seconds to end than the library's own, so how the program ended is not looked at: a
 /// machine that is held may have it killed.
 @Test func aSignalInTheWaitOfRunIsWhatItThrows() throws {
@@ -710,7 +728,8 @@ private let placesThatNeedASignal:
   [(place: String, second: String?, signal: String, said: String)] =
     [
       "let-go-after-the-signal", "let-go-in-the-cleanup", "refused-as-the-signal-comes", "group",
-      "in-a-wait", "in-the-wait-of-run", "attempts-one-that-sends-the-signal", "with-no-report",
+      "in-a-wait", "gives-a-second-report", "in-the-wait-of-run",
+      "attempts-one-that-sends-the-signal", "with-no-report",
       "other-group", "twice",
       "as-one-let-go-of-ends", "as-one-past-its-time-ends", "as-one-ends-after-what-it-started",
       "cleanup-as-the-signal-comes", "during-a-start-of-the-cleanup",

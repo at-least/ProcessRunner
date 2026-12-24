@@ -19,9 +19,10 @@ public enum OutputDestination: Equatable, Sendable {
   /// This process's own standard output, or its own standard errors: the program writes there by itself, and this
   /// process sees none of it.
   case ofThisProcess
-  /// The file at the path, made where it is not there, emptied first. A program's output and its errors may be one file.
-  /// A path that does not begin with "/" is read in this process's folder, and not in the one `in:` names, where the
-  /// program reads such paths itself.
+  /// The file at the path, emptied first, or made where it is not there, with the rights 0644 less those that this process's
+  /// umask takes away: who else may read it hangs on that, and on the folder it is in. A program's output and its errors may
+  /// be one file. A path that does not begin with "/" is read in this process's folder, and not in the one `in:` names,
+  /// where the program reads such paths itself.
   case file(String)
 }
 

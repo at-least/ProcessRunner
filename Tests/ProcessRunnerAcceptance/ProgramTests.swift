@@ -403,6 +403,22 @@ private func saidByThePlace(of use: String) throws -> String {
   }
 }
 
+/// The umask is that of a process of its own, which a shell gives it.
+@Test(arguments: [(umask: "000", rights: 0o644), (umask: "027", rights: 0o640)])
+func aFileThatAStartMakesHasTheRights0644LessTheUmask(umask: String, rights: Int) throws {
+  try inFolder { folder in
+    _ = try attempt([
+      "sh", "-c", #"umask "$1"; shift; exec "$@""#, "sh", umask,
+      try besideTheTests("signalled-program"),
+      "writes-into-files-and-ends-with-another-status-than-0", "\(folder)/file",
+    ])
+    for file in ["file.output", "file.errors"] {
+      let attributes = try FileManager.default.attributesOfItem(atPath: "\(folder)/\(file)")
+      #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == rights, "\(file)")
+    }
+  }
+}
+
 @Test func aStartDoesNotWaitForAStreamThatAnotherThreadHolds() throws {
   let (end, text) = try attempt(
     [try besideTheTests("signalled-program"), "another-thread-holds-a-stream"],

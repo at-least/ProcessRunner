@@ -84,6 +84,26 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
   }
 }
 
+/// Read in the sources, as a call that is given no bound shows which it has only once that is over.
+@Test func eachCallThatNamesNoBoundHasTheProgramBound() throws {
+  let library = sources.appending(path: "ProcessRunner")
+  var bounds: [String: String] = [:]
+  for file in try FileManager.default.contentsOfDirectory(atPath: library.path)
+  where file.hasSuffix(".swift") && file != fileOfTheRefusedCalls {
+    let text = try String(contentsOf: library.appending(path: file), encoding: .utf8)
+    // one that takes `atASignal:` has no default, as the compiler's refusal above holds
+    for match in text.matches(of: /public (?:consuming )?func (\w+)\(([^{]*)/)
+    where match.output.2.contains("stoppingAfter ") && !match.output.2.contains("atASignal:") {
+      let bound = match.output.2.firstMatch(of: /stoppingAfter seconds: Int( = \w+)?/)
+      bounds[String(match.output.1)] = bound.map { String($0.output.1 ?? " has none") }
+    }
+  }
+  #expect(
+    bounds
+      == Dictionary(
+        uniqueKeysWithValues: ["run", "attempt", "answer", "wait"].map { ($0, " = programBound") }))
+}
+
 /// A parameter or a default that one of them lacks has the compiler refuse a dictionary by words of its own.
 @Test func eachPublicCallThatTakesAnEnvironmentHasACopyThatRefusesADictionaryAndDiffersInThatAlone()
   throws

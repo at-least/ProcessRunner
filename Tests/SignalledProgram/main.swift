@@ -1,6 +1,7 @@
 import Foundation
 import ProcessRunner
 import SignalsAtTheStart
+import Synchronization
 
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a
 /// file to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for
@@ -107,6 +108,29 @@ if place != "with-no-report" {
         print("ended \($0.words), killed \($0.isKilled), still runs \($0.stillRuns)")
         if place.hasPrefix("ignored") { print("its seconds to end were \($0.seconds)") }
         startInTheEndedOfTheReport()
+      }))
+}
+
+/// What the report of `gives-a-second-report` was told: who sent the signal, and which program ended for it.
+let senderOfTheSignal = Atomic<Int32>(0)
+let programThatEnded = Atomic<Int32>(0)
+
+func giveASecondReport() {
+  unsafe setSignalReport(
+    SignalReport(
+      came: { _, _, info in
+        #if canImport(Darwin)
+          let sender = unsafe info?.pointee.si_pid
+        #else
+          let sender = unsafe info?.pointee._sifields._kill.si_pid
+        #endif
+        senderOfTheSignal.store(sender ?? -1, ordering: .sequentiallyConsistent)
+        write("came to the second\n")
+      },
+      programsSignaled: { _, _ in write("programs signaled to the second\n") },
+      ended: {
+        programThatEnded.store($0.pid, ordering: .sequentiallyConsistent)
+        print("ended to the second")
       }))
 }
 
@@ -738,6 +762,21 @@ func work() throws {
       throw Refused("\(place) takes a third word")
     }
     print("it gave \(try attempt(["perl", "-e", script, file]))")
+  case "gives-a-second-report":
+    try refuseWhereSIGINTIsNotTaken()
+    giveASecondReport()
+    // the shell sends it by itself, and starts no other process for that
+    let program = try Running(
+      ["sh", "-c", "kill -INT $PPID; exec sleep 300"], output: .ofThisProcess,
+      errors: .ofThisProcess, endingWithin: secondsThatOnlyAFaultTakes)
+    let pid = program.pid
+    defer {
+      let sender = senderOfTheSignal.load(ordering: .sequentiallyConsistent)
+      let ended = programThatEnded.load(ordering: .sequentiallyConsistent)
+      print("the sender is the program: \(sender == pid)")
+      print("the one that ended is the program: \(ended == pid)")
+    }
+    _ = try program.wait()
   case "before-a-wait":
     let program = try Running(
       ["sh", "-c", trapping, "sh", file], output: .ofThisProcess, errors: .ofThisProcess,
