@@ -26,7 +26,11 @@ final class PrintedFile: Sendable {
     var descriptor = unsafe open(path, O_RDONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
     if (0...2).contains(descriptor) {
       // of a process that has closed its own input, output or errors: it would read this file as its input, or its prints would
-      // fail for a file that it does not know of
+      // fail for a file that it does not know of. A program that another thread starts before the move, with this process's own
+      // output or errors (`.ofThisProcess`), has this file as that one on macOS, though this process has none to give: its prints
+      // fail, as the file is open for reading alone. On Linux it is closed as that program begins. The lock of the starts
+      // (`oneStartAtATime`) would shut that out, and is not taken: a start holds it for as long as a pipe among its files has no
+      // other end, and a call that is refused with no wait, as each of the work's is after a signal, would wait here for that one
       let own = descriptor
       descriptor = fcntl(own, F_DUPFD_CLOEXEC, 3)
       let error = errno
