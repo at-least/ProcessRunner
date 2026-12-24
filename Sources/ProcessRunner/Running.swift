@@ -108,8 +108,7 @@ public struct Running: ~Copyable, Sendable {
   /// and not by a path from the root, and a script has that "bin/tool" or "./tool" as its `$0`. The program has `input`,
   /// `output` and `errors` as its standard files: the path of `input` is read in this process's folder, as that of `.file`
   /// is, and not in the one `in:` names. It leads a process group of its own, with no signal blocked, none ignored but
-  /// those ignored when this process began, as `handleSignals()` says, and no other file of this process open, and on Linux
-  /// what it runs is the first the kernel kills for memory. Once it is let go of, its wait is past its time or a signal
+  /// those ignored when this process began, as `handleSignals()` says, and no other file of this process open. Once it is let go of, its wait is past its time or a signal
   /// ends its wait, it is asked to end, unless it was before, and is killed `grace` seconds later with its cleanup undone
   /// where that is not over: one that needs longer to delete what it made, or to end what it started, is given its seconds
   /// here, as in `endingWithin: 60`. The call that ends it, or the end of the scope that lets go of it, may hold its thread
@@ -119,6 +118,11 @@ public struct Running: ~Copyable, Sendable {
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
   /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the
   /// start of a program that reads that file, or that writes where the stream writes.
+  ///
+  /// On Linux what the program runs is the first the kernel kills out of memory: this process has the score for that while it
+  /// starts one. The program starts with this process's own score where the system lets that be read or raised by nobody, or
+  /// has no file left to open for it. Where this process cannot be given its own score back, the program is ended and the
+  /// start is refused, as this process would be among the first that is killed with no word of it.
   ///
   /// The first start in a process takes SIGINT, SIGTERM, SIGHUP and SIGPIPE from then on, as `handleSignals()` says.
   /// Once one of them has asked this process to end the start is refused, unless `atASignal` says that it is the
@@ -297,42 +301,65 @@ public struct Running: ~Copyable, Sendable {
     if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() {
       throw refusalOfTheSignal(toStart: words)
     }
-    // held from this thread until the program is in the list that the handler reads; another thread may take one
-    // meanwhile, whose handler looks at the list before the program is in it
-    var before = sigset_t()
-    var handled = signalsHandled()
-    unsafe pthread_sigmask(SIG_BLOCK, &handled, &before)
-    defer { unsafe pthread_sigmask(SIG_SETMASK, &before, nil) }
-    // a slot is picked and claimed by one thread at a time, so two programs started at once never take one
-    let (started, status) = try slotsTaken.withLock { known throws(Refused) in
-      guard let slot = (0..<programSlots).first(where: { pidOfTheProgram(in: $0) == 0 }) else {
-        throw Refused(
-          "cannot start \(Self.firstWords(of: words)): \(programSlots) programs are started and not waited for: wait for "
-            + "one of them, or let go of it, before this start")
+    let started: pid_t
+    let status: Int32
+    let scoreNotSetBack: ScoreNotSetBack?
+    do {
+      // held from this thread until the program is in the list that the handler reads; another thread may take one
+      // meanwhile, whose handler looks at the list before the program is in it
+      var before = sigset_t()
+      var handled = signalsHandled()
+      unsafe pthread_sigmask(SIG_BLOCK, &handled, &before)
+      defer { unsafe pthread_sigmask(SIG_SETMASK, &before, nil) }
+      // a slot is picked and claimed by one thread at a time, so two programs started at once never take one
+      (started, status, scoreNotSetBack) = try slotsTaken.withLock { known throws(Refused) in
+        guard let slot = (0..<programSlots).first(where: { pidOfTheProgram(in: $0) == 0 }) else {
+          throw Refused(
+            "cannot start \(Self.firstWords(of: words)): \(programSlots) programs are started and not waited for: wait for "
+              + "one of them, or let go of it, before this start")
+        }
+        var started = pid_t()
+        let (status, scoreNotSetBack) = scoredToDieFirst {
+          unsafe posix_spawn(&started, program, &actions, &attributes, argv, envp)
+        }
+        guard status == 0 else { return (started, status, scoreNotSetBack) }
+        _ = killedAndNotWaitedFor.withLock { $0.remove(started) }
+        // before the number: another thread's handler that finds the number reads what this says of it
+        unsafe programs[slot].isOfTheCleanup.store(
+          isOfTheCleanup, ordering: .sequentiallyConsistent)
+        unsafe programs[slot].number.store(started, ordering: .sequentiallyConsistent)
+        known[started] = Self.firstWords(of: words)
+        if !isOfTheCleanup, let signal = interruptingSignal {
+          signalOnce(signalThatAsksToEnd(atTheFirst: signal), to: started, in: slot)
+        }
+        return (started, status, scoreNotSetBack)
       }
-      var started = pid_t()
-      let status = scoredToDieFirst {
-        unsafe posix_spawn(&started, program, &actions, &attributes, argv, envp)
-      }
-      guard status == 0 else { return (started, status) }
-      _ = killedAndNotWaitedFor.withLock { $0.remove(started) }
-      // before the number: another thread's handler that finds the number reads what this says of it
-      unsafe programs[slot].isOfTheCleanup.store(isOfTheCleanup, ordering: .sequentiallyConsistent)
-      unsafe programs[slot].number.store(started, ordering: .sequentiallyConsistent)
-      known[started] = Self.firstWords(of: words)
-      if !isOfTheCleanup, let signal = interruptingSignal {
-        signalOnce(signalThatAsksToEnd(atTheFirst: signal), to: started, in: slot)
-      }
-      return (started, status)
     }
     // looked at with no other start held
     guard status == 0 else {
-      throw RefusedStart(
+      let refused = RefusedStart(
         words: words, program: program, folder: folder, steps: steps, scratch: scratch,
         error: status
       ).refusal()
+      guard let scoreNotSetBack else { throw refused }
+      throw Refused("\(refused); and \(scoreNotSetBack.said). \(scoreNotSetBack.whatFollows)")
     }
-    pid = started
+    if let scoreNotSetBack {
+      let ended = Self(started: started, grace: grace, isOfTheCleanup: isOfTheCleanup).letGo()
+      let mayRun =
+        ended.notRead.map {
+          ", but what it had started in groups of its own may still run, \($0.whyItMayRun())"
+        } ?? ""
+      throw Refused(
+        "cannot start \(Self.firstWords(of: words)): \(scoreNotSetBack.said). The program had started, and was ended\(mayRun). "
+          + scoreNotSetBack.whatFollows)
+    }
+    self.init(started: started, grace: grace, isOfTheCleanup: isOfTheCleanup)
+  }
+
+  /// Of a program that is in the list that the handler reads.
+  private init(started pid: pid_t, grace: Int, isOfTheCleanup: Bool) {
+    self.pid = pid
     self.grace = grace
     self.isOfTheCleanup = isOfTheCleanup
   }
@@ -872,16 +899,62 @@ private func signalOnce(_ signal: Int32, to pid: pid_t, in slot: Int) {
 /// them, so what dies is work that can run again. A program takes its score from its parent as it is made, so this
 /// process has the score while it starts one, and its own again after; a score written to the started program would
 /// miss what that had started by then. One caller at a time, as the score is the whole process's.
-private func scoredToDieFirst<Started>(_ start: () throws -> Started) rethrows -> Started {
+///
+/// By one descriptor, taken before the score is raised: another thread may have taken the last file by the time it is to be
+/// written back. Where none is to be had, as the system has no such file, lets it be read or raised by nobody or has no file
+/// left to open, the program starts with the score that this process has.
+private func scoredToDieFirst(
+  _ start: () -> Int32
+) -> (status: Int32, scoreNotSetBack: ScoreNotSetBack?) {
   #if os(Linux)
-    let file = URL(fileURLWithPath: "/proc/self/oom_score_adj")
-    // a system that lets no score be read or raised starts the program with the one it has
-    guard let own = try? Data(contentsOf: file), (try? Data("900".utf8).write(to: file)) != nil
-    else { return try start() }
-    defer { try? own.write(to: file) }
+    let file = scoreOfThisProcessOpened()
+    if file == -1 { return (start(), nil) }
+    defer { close(file) }
+    // as many as a number from -1000 to 1000 takes, and the end of its line
+    var own = [UInt8](repeating: 0, count: 6)
+    let size = unsafe read(file, &own, own.count)
+    let raised = Array("\(ScoreNotSetBack.raised)".utf8)
+    guard size > 0, unsafe write(file, raised, raised.count) == raised.count else {
+      return (start(), nil)
+    }
+    let status = start()
+    if unsafe write(file, own, size) == size { return (status, nil) }
+    let error = errno
+    let number = String(decoding: own[..<size].filter { $0 != UInt8(ascii: "\n") }, as: UTF8.self)
+    return (status, ScoreNotSetBack(own: number, error: error))
+  #else
+    return (start(), nil)
   #endif
-  return try start()
 }
+
+/// This process's own score, which it is left without.
+private struct ScoreNotSetBack {
+  static let raised = 900
+  let own: String
+  /// The system's number of its error.
+  let error: Int32
+
+  var said: String {
+    unsafe "the score by which the kernel chooses what it kills out of memory was raised to \(Self.raised) for this start, for this "
+      + "process too, and could not be set back to \(own): \(String(cString: strerror(error)))"
+  }
+  /// With what mends it, as a sentence without its full stop.
+  var whatFollows: String {
+    "This process is now among the first that the kernel kills, and what it starts by another way too: write it back by echo "
+      + "\(own) > /proc/\(getpid())/oom_score_adj run as root, or start this process again"
+  }
+}
+
+#if os(Linux)
+  /// Its descriptor, or -1. From 3 up, as a program is given 0, 1 and 2: where this process has one of those closed, a path of
+  /// the program's files that names it, as /dev/stdout, would be of this file.
+  private func scoreOfThisProcessOpened() -> Int32 {
+    let opened = unsafe open("/proc/self/oom_score_adj", O_RDWR | O_CLOEXEC)
+    if opened == -1 || opened > 2 { return opened }
+    defer { close(opened) }
+    return fcntl(opened, F_DUPFD_CLOEXEC, 3)
+  }
+#endif
 
 /// Where a program of that name is looked for, in turn, each as the system reads it in the folder the program starts in: a
 /// path from the root in its place names nothing where that folder has none, or where one above it may not be entered. An

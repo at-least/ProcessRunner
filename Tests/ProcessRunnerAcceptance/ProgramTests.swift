@@ -1181,6 +1181,52 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
       try #require(own == "500\n")
     }
   }
+
+  private func startedWithAScoreOf500(in place: String, _ words: String...) throws -> [String] {
+    try inFolder { folder in
+      try attempt(
+        [try besideTheTests("signalled-program"), place, "\(folder)/file"] + words,
+        stoppingAfter: 2 * secondsThatOnlyAFaultTakes
+      ).text.replacing(folder, with: "FOLDER").split(separator: "\n").map(String.init)
+    }
+  }
+
+  /// The score was written back by a second opening of its file, whose failure nobody heard: this process was then among the
+  /// first that the kernel kills, and the next start took 900 for its own score.
+  @Test func aProcessKeepsItsOwnScoreWhereAnotherThreadTakesTheLastFilesDuringTheStart() throws {
+    #expect(
+      try startedWithAScoreOf500(in: "starts-one-as-another-thread-takes-the-last-files") == [
+        "the program ended with exit status 0", "the score is 500", "the work went on",
+        "cleaned up",
+      ])
+  }
+
+  /// No system at hand refuses it: the place puts another file in the place of the one it is written by, which is open for
+  /// reading alone.
+  @Test(arguments: ["starts", "is-refused"])
+  func aScoreThatCannotBeWrittenBackIsToldOnceTheProgramHasEnded(program: String) throws {
+    let lines = try startedWithAScoreOf500(
+      in: "starts-one-whose-score-cannot-be-written-back", program)
+    try #require(lines.count == 5, "\(lines)")
+    let pid = lines[1].split(separator: " ").last ?? ""
+    #expect(
+      [lines[0], lines[2]] == ["no child is left: true", "the score is 900"], "\(lines)")
+    let start =
+      program == "starts"
+      ? "refused: cannot start sleep 300: "
+      : "refused: cannot start FOLDER/file: No such file or directory: the program is there, but not what the system runs it by. "
+        + "Of a script that is the interpreter that its first line names, which head -n 1 FOLDER/file | cat -v shows (a ^M after "
+        + "the name is of a line end of Windows, and makes it another name): install that one, or mend the line. Of any other "
+        + "program it is the loader it was built for: get the program that was built for this system; and "
+    #expect(
+      lines[3] == start
+        + "the score by which the kernel chooses what it kills out of memory was raised to 900 for this start, for this process "
+        + "too, and could not be set back to 500: Bad file descriptor. "
+        + (program == "starts" ? "The program had started, and was ended. " : "")
+        + "This process is now among the first that the kernel kills, and what it starts by another way too: write it back by echo "
+        + "500 > /proc/\(pid)/oom_score_adj run as root, or start this process again")
+    #expect(lines[4] == "cleaned up")
+  }
 #endif
 
 /// The program itself ends when it is asked to: what it started, in its group or in one of its own, has to be killed.

@@ -5,8 +5,9 @@ import SignalsAtTheStart
 /// What a process of its own does for a test, by the first word: each starts a program, which the second word names a
 /// file to write for, and cleans up after. That word is a folder for `readmes-cleanup`, a signal's name for
 /// `ignored-by-itself`, its number for `raises-a-signal-it-ignored-itself`, and what the names of two files begin with
-/// for `during-a-start`, `during-a-start-of-the-cleanup`, `asked-to-end-during-another-start` and
-/// `ended-after-what-it-started-during-another-start` and
+/// for `during-a-start`, `during-a-start-of-the-cleanup`, `asked-to-end-during-another-start`,
+/// `ended-after-what-it-started-during-another-start`, `starts-one-as-another-thread-takes-the-last-files`,
+/// `starts-one-whose-score-cannot-be-written-back` and
 /// `starts-a-script-of-no-interpreter-whose-first-pipe-has-no-other-end-left` (`.input` and `.output` follow it), for
 /// `says-who-locks` (`.input`, `.output` and `.errors`) and for
 /// `writes-into-files-and-ends-with-another-status-than-0` (`.output` and `.errors`). The third word of
@@ -38,6 +39,7 @@ import SignalsAtTheStart
 /// root, where no /proc is.
 /// `starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed` takes none too, or a file to write for:
 /// it starts a script of no interpreter then, whose output goes to a file.
+/// The third word of `starts-one-whose-score-cannot-be-written-back` is starts or is-refused: what becomes of its program.
 /// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
 /// program that a place leaves running holds no pipe of `swift test` open.
 let words = CommandLine.arguments.dropFirst()
@@ -542,6 +544,64 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     }
     try Data().write(to: URL(fileURLWithPath: "\(file).is-over"))
     print("the other place ended with \(try other.wait(stoppingAfter: secondsThatOnlyAFaultTakes))")
+  }
+
+  let scoreOfThisProcess = URL(fileURLWithPath: "/proc/self/oom_score_adj")
+
+  /// Starts a program with this process's score at 500, and has `meanwhile` done on another thread once the start has raised it
+  /// and has opened the program's input. The start goes on once that thread opens the output, whose path it is given. What
+  /// `meanwhile` gives is done once the start is over. The score as it is then is printed, and of a start that is refused
+  /// whether its program is no child of this process any more.
+  func startOneOfTheseWords(
+    _ itsWords: [String],
+    and meanwhile: @escaping @Sendable (_ output: String) throws -> () -> Void
+  ) throws {
+    try Data("500".utf8).write(to: scoreOfThisProcess)
+    let (input, output) = try pipesOfAStart()
+    let (isOver, isDone) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+    Thread {
+      while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
+      do {
+        let after = try meanwhile(output)
+        isOver.wait()
+        after()
+      } catch {
+        print("meanwhile: \(error)")
+        _ = unsafe open(output, O_RDONLY)
+      }
+      isDone.signal()
+    }.start()
+    defer {
+      isDone.wait()
+      let score = (try? String(contentsOf: scoreOfThisProcess, encoding: .utf8)) ?? "not read"
+      print("the score is \(score.split(separator: "\n").joined())")
+    }
+    do {
+      defer { isOver.signal() }
+      let program = try Running(
+        itsWords, input: input, output: .file(output), errors: .ofThisProcess)
+      // one that a fault leaves running is stopped at once
+      let seconds = itsWords == ["true"] ? secondsThatOnlyAFaultTakes : 0
+      print("the program ended with \(try program.wait(stoppingAfter: seconds))")
+    } catch {
+      print("no child is left: \(waitpid(-1, nil, WNOHANG) == -1 && errno == ECHILD)")
+      print("its number is \(getpid())")
+      throw error
+    }
+  }
+
+  /// The descriptor by which the start writes the score back is one of a file that is open for reading alone from then on.
+  func haveTheScoreNotWrittenBack() throws {
+    let its = try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").first {
+      let file = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\($0)")
+      return file?.hasSuffix("/oom_score_adj") == true
+    }
+    guard let its, let descriptor = Int32(its) else {
+      throw Refused("the start holds no descriptor of the score")
+    }
+    let another = unsafe open("/dev/null", O_RDONLY)
+    dup2(another, descriptor)
+    close(another)
   }
 
   func goOnPastAKilledProgramThatIsNotOver() throws {
@@ -1458,6 +1518,26 @@ func work() throws {
     case "holds-back-the-end-of-the-program-of-another-place":
       try holdBackTheEndOfTheProgramOfAnotherPlace()
     case "goes-on-past-a-killed-program-that-is-not-over": try goOnPastAKilledProgramThatIsNotOver()
+    case "starts-one-as-another-thread-takes-the-last-files":
+      // given up for the one that lets the start go on, as that opens the output
+      let spare = unsafe open("/dev/null", O_RDONLY)
+      try startOneOfTheseWords(["true"]) { output in
+        let letFilesBeOpened = leaveNoFileToOpen()
+        close(spare)
+        guard unsafe open(output, O_RDONLY) == spare else {
+          letFilesBeOpened()
+          throw Refused("the output is not opened as \(spare)")
+        }
+        return letFilesBeOpened
+      }
+    case "starts-one-whose-score-cannot-be-written-back":
+      let isRefused = words.dropFirst(2).first == "is-refused"
+      if isRefused { try writeScriptOfNoInterpreter() }
+      try startOneOfTheseWords(isRefused ? [file] : ["sleep", "300"]) { output in
+        try haveTheScoreNotWrittenBack()
+        _ = unsafe open(output, O_RDONLY)
+        return {}
+      }
     case "starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed":
       let isGivenAFile = words.count > 1
       if isGivenAFile { try writeScriptOfNoInterpreter() }
