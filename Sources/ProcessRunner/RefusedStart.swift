@@ -95,8 +95,9 @@ struct RefusedStart {
         + "as by a file that it reads"
     case EAGAIN:
       return
-        "a limit of processes is reached, that of this user (ulimit -u), that of the service or the container this "
-        + "process runs in, or the whole system's: end some that run, or raise the limit"
+        // by the name of a shell, as the sh of Debian and Ubuntu knows no -u
+        "a limit of processes is reached, that of this user (bash -c 'ulimit -u' shows it), that of the service or "
+        + "the container this process runs in, or the whole system's: end some that run, or raise the limit"
     case ENOMEM:
       return
         "the system has too little memory for one more process: end what holds much of it, or start the program where "

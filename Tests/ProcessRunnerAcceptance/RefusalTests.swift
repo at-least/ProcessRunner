@@ -299,8 +299,8 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     #expect(
       refused?.description
         == "cannot start true: Resource temporarily unavailable: a limit of processes is reached, that of this user "
-        + "(ulimit -u), that of the service or the container this process runs in, or the whole system's: end some that "
-        + "run, or raise the limit")
+        + "(bash -c 'ulimit -u' shows it), that of the service or the container this process runs in, or the whole system's: "
+        + "end some that run, or raise the limit")
   }
 }
 
