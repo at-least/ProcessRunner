@@ -2656,6 +2656,32 @@ private let runningInAGroupOfItsOwn =
     }
   }
 
+  /// Something that the program left running makes the file shorter in the midst of the read, as the place says. On a machine
+  /// that is held it may come too late, once all was read: the file says which it was.
+  @Test(arguments: ["attempt", "attemptInOneLog", "answer"])
+  func aTextThatIsMadeShorterAsTheCallReadsItIsRefused(call: String) throws {
+    try inFolder { folder in
+      let file = "\(folder)/file"
+      let (_, text) = try attemptInOneLog(
+        [
+          try besideTheTests("signalled-program"),
+          "gives-a-text-that-is-made-shorter-as-it-is-read", file, call,
+        ], stoppingAfter: timeThatOnlyAFaultTakes)
+      guard try String(contentsOfFile: file, encoding: .utf8) == "in time" else {
+        print(
+          "\(#function): all was read before the file was made shorter: its refusal was not looked at"
+        )
+        return
+      }
+      let held =
+        call == "attemptInOneLog"
+        ? "but its output and its errors together held 62914560 bytes as it ended, and hold "
+        : "but its output held 62914560 bytes as it ended, and holds "
+      #expect(text.hasPrefix("refused: perl -e "), "\(text.prefix(300))")
+      #expect(text.contains(" ended with exit status 0, \(held)"), "\(text.suffix(800))")
+    }
+  }
+
   /// As a program does that has closed its input: what it opens next has the number 0, and the program's file is not to be that.
   @Test func theFileOfAProgramIsNotTheInputOfAProcessThatHasClosedItsOwn() async {
     await #expect(processExitsWith: .success) {

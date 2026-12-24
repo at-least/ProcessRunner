@@ -47,9 +47,21 @@ private func inAFile(holding text: String, _ work: (PrintedFile) throws -> Void)
   try inAFile(holding: printed + "printed later") { file in
     let upToThePlace = try file.text(upTo: printed.utf8.count).text
     #expect(upToThePlace == printed)
-    // a file that has become shorter since its size was looked at
-    let upToItsEnd = try file.text(upTo: 1_000_000).text
-    #expect(upToItsEnd == printed + "printed later")
+  }
+}
+
+/// The size is what the file held at the program's end: a part of that is not given as the whole.
+@Test(arguments: ["", "a\n", String(repeating: "a", count: 200_000)])
+func aTextOfWhichThereIsLessThanAtTheProgramsEndIsNotGiven(printed: String) throws {
+  try inAFile(holding: printed) { file in
+    let thrown = #expect(throws: BytesNotGiven.self) {
+      try file.text(upTo: printed.utf8.count + 1)
+    }
+    guard case .shorter(let found) = thrown else {
+      Issue.record("it was not read: \(String(describing: thrown))")
+      return
+    }
+    #expect(found == printed.utf8.count)
   }
 }
 
@@ -70,16 +82,84 @@ func ofTheEndOfATextItsLineEndsAloneGo(printed: String, given: String) throws {
   }
 }
 
-/// What a program left running may empty the file, or shorten it, once its size was read.
-@Test(arguments: [(0, 0), (1, 1), (70_000, 1)])
-func theEndOfATextIsFoundWhereTheFileHasBecomeShorterSinceItsSizeWasRead(left: Int, end: Int) throws
-{
-  try inAFile(holding: "a" + String(repeating: "\n", count: 200_000)) { file in
-    let size = try file.size()
-    let status = unsafe truncate(file.path, off_t(left))
+/// Has run a program that printed `printed` to its output and as much to its errors, and ended with `status`.
+private func havingPrinted(
+  _ printed: String, status: Int32, inOneFile isInOneFile: Bool = false,
+  _ work: (Printed, _ folder: String) throws -> Void
+) throws {
+  let folder = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)"
+  ).path
+  try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: false)
+  defer { try? FileManager.default.removeItem(atPath: folder) }
+  try work(
+    try Printed(
+      by: [
+        "sh", "-c", #"printf %s "$1"; printf %s "$1" >&2; exit "$2""#, "sh", printed, "\(status)",
+      ],
+      in: nil, environment: .ofThisProcess(), isInOneFile: isInOneFile,
+      outputUpTo: programOutputBound, stoppingAfter: programTimeBound, atASignal: .endsAsWork,
+      scratch: folder), folder)
+}
+
+/// It is made shorter between the program's end and the read, as by what the program left running.
+@Test(arguments: [0, 3])
+func aTextMadeShorterAfterTheProgramsEndIsRefusedWithBothSizes(left: Int) throws {
+  let causeAndMend =
+    "something that the program left running made the file shorter, and a part of it is not given as the whole: have the "
+    + "program wait for what it starts before it ends, or have that write elsewhere, as by > /dev/null 2>&1"
+  for (use, isInOneFile, its) in [
+    (FileOfAStart.Use.output, false, "its output held 7 bytes as it ended, and holds \(left) now"),
+    (.errors, false, "its errors held 7 bytes as it ended, and hold \(left) now"),
+    (
+      .output, true,
+      "its output and its errors together held 14 bytes as it ended, and hold \(left) now"
+    ),
+  ] {
+    try havingPrinted("printed", status: 0, inOneFile: isInOneFile) { printed, folder in
+      let status = unsafe truncate("\(folder)/\(use.rawValue)", off_t(left))
+      try #require(status == 0)
+      let refused = #expect(throws: Refused.self) { try printed.textToShow(of: use) }
+      #expect(
+        refused?.description
+          == "\(Running.firstWords(of: printed.words)) ended with exit status 0, but \(its): \(causeAndMend)"
+      )
+      #expect(refused?.end == nil)
+    }
+  }
+}
+
+/// What is shown is what the program itself had printed: something that it left running writes to its errors after its end.
+@Test func theLastLinesAreThoseOfTheProgramsEnd() throws {
+  let lines = (1...50).map { "line \($0)" }.joined(separator: "\n")
+  try havingPrinted(lines, status: 3) { printed, folder in
+    let errors = try FileHandle(forWritingTo: URL(fileURLWithPath: "\(folder)/errors"))
+    try errors.seekToEnd()
+    try errors.write(contentsOf: Data("\nprinted later".utf8))
+    try errors.close()
+    let shown = (11...50).map { "line \($0)" }.joined(separator: "\n")
+    let said = try printed.lastLines(of: .errors)
+    #expect(
+      said
+        == "(the first 71 of the 390 bytes of its errors are left out, which are the first 10 of 50 lines)\n\(shown)"
+    )
+  }
+  // and none, where the program itself had printed none: its output is shown in their place then
+  try havingPrinted("", status: 3) { printed, folder in
+    try Data("printed later".utf8).write(to: URL(fileURLWithPath: "\(folder)/errors"))
+    let said = try printed.lastLines(of: .errors)
+    #expect(said == nil)
+  }
+}
+
+/// For a reader, who has more of what is there than of nothing.
+@Test(arguments: [(0, nil), (3, "pri")])
+func theLastLinesOfAFileMadeShorterAreWhatIsThere(left: Int, shown: String?) throws {
+  try havingPrinted("printed", status: 3) { printed, folder in
+    let status = unsafe truncate("\(folder)/errors", off_t(left))
     try #require(status == 0)
-    let found = try file.endOfItsText(before: size)
-    #expect(found == end)
+    let said = try printed.lastLines(of: .errors)
+    #expect(said == shown)
   }
 }
 

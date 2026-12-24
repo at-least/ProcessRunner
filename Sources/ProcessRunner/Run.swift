@@ -96,7 +96,13 @@ private func whereItsWordsAre(
 ///
 /// Each of the two files is open in this process from before the start until this call is over, and is looked at and read by that
 /// alone, whatever the program does to its name. Where no file is left to open the start is refused, before the program has done
-/// anything. Refused too where the system does not read back what it printed, as from a disk that fails: the folder it printed
+/// anything. What is given is what the two held at the look at their sizes right after the program's end: nothing that the program
+/// left running prints after that is given, and where something makes a file shorter after that, the call is refused, with both
+/// sizes, as a part is never given as the whole. What stays unknown is what is done between the program's end and that look, as
+/// nothing tells it from what the program itself did; and a file that is made shorter after it, and written full again before it
+/// is read.
+///
+/// Refused too where the system does not read back what it printed, as from a disk that fails: the folder it printed
 /// into is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
 /// Refused too where that folder cannot be removed, which may hold what was printed still. Of a program that ran past `bound`
 /// either refusal has the `.stoppedByThisProcess` as its `end`; an end of the program's own is in its words alone, as it is not
@@ -207,9 +213,11 @@ public func attempt(
 /// `outputUpTo` is as at `attempt(_:in:environment:outputUpTo:stoppingAfter:)`: the bound of the output, and of the errors by
 /// themselves, though they are not given. Refused, as there, where the output is no UTF-8.
 ///
-/// This process has the two files open, as at `attempt`. Refused too, with nothing of what it printed, where the system does not
-/// read that back: the folder it printed into is left then, for that to be read there, and the refusal says how both are done,
-/// to read it and to remove the folder. Refused too where that folder cannot be removed, which may hold what was printed still.
+/// This process has the two files open, as at `attempt`, and the output is refused as there where something made it shorter after
+/// the program's end. Of the errors of a program that failed what is there is shown then. Refused too, with nothing of what it
+/// printed, where the system does not read that back: the folder it printed into is left then, for that to be read there, and
+/// the refusal says how both are done, to read it and to remove the folder. Refused too where that folder cannot be removed,
+/// which may hold what was printed still.
 ///
 /// The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it
 /// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
@@ -264,7 +272,7 @@ private func refuseNoOutput(_ bytes: Int, for words: [String]) throws(Refused) {
 }
 
 /// A program that has been run, with what it printed in files of its folder, or in one.
-private struct Printed {
+struct Printed {
   let words: [String]
   let end: End
   /// With what each held at the program's end, or as it was ended for that where this was more. The same file twice where it is in
@@ -334,8 +342,24 @@ private struct Printed {
       end: end)
   }
 
+  private func refusal(of file: PrintedFile, thatHeld size: Int, andNowHolds now: Int) -> Refused {
+    let its =
+      file.holds.count > 1
+      ? "its output and its errors together held \(size) bytes as it ended, and hold \(now) now"
+      : "its \(file.holds[0].rawValue) held \(size) bytes as it ended, and \(file.holds[0] == .errors ? "hold" : "holds") \(now) now"
+    let causeAndMend =
+      "something that the program left running made the file shorter, and a part of it is not given as the whole: have the "
+      + "program wait for what it starts before it ends, or have that write elsewhere, as by > /dev/null 2>&1"
+    return Refused(
+      "\(Running.firstWords(of: words)) ended with "
+        + end.followed(
+          by: ", but \(its): \(causeAndMend)",
+          or: "\(its.prefix(1).uppercased() + its.dropFirst()): \(causeAndMend)"),
+      end: onlyAStop(end))
+  }
+
   /// For a reader: with U+FFFD for what is no UTF-8.
-  func textToShow(of use: FileOfAStart.Use) throws(NotReadBack) -> String {
+  func textToShow(of use: FileOfAStart.Use) throws -> String {
     try textAndFirstOfNoUTF8(of: use).text
   }
 
@@ -353,22 +377,26 @@ private struct Printed {
       end: onlyAStop(end))
   }
 
-  private func textAndFirstOfNoUTF8(of use: FileOfAStart.Use) throws(NotReadBack) -> (
+  private func textAndFirstOfNoUTF8(of use: FileOfAStart.Use) throws -> (
     text: String, firstOfNoUTF8: ByteOfNoUTF8?
   ) {
     let (file, size) = printed(as: use)
     do {
       return try file.text(upTo: size)
     } catch {
-      throw NotReadBack(
-        file.path, error, printedBy: words, whichEndedWith: end, end: onlyAStop(end))
+      switch error {
+      case .notRead(let notRead):
+        throw NotReadBack(
+          file.path, notRead, printedBy: words, whichEndedWith: end, end: onlyAStop(end))
+      case .shorter(let now): throw refusal(of: file, thatHeld: size, andNowHolds: now)
+      }
     }
   }
 
   /// For the refusal of an end, which has it whatever else is wrong.
   func lastLines(of use: FileOfAStart.Use) throws(NotReadBack) -> String? {
-    let file = printed(as: use).file
-    do { return try file.lastLines(of: use) } catch {
+    let (file, size) = printed(as: use)
+    do { return try file.lastLines(of: use, upTo: size) } catch {
       throw NotReadBack(
         file.path, error, printedBy: words, whichEndedWith: end, end: end)
     }
@@ -376,7 +404,7 @@ private struct Printed {
 }
 
 /// The system refused a read of what a program printed: the folder it is in is not removed then.
-private struct NotReadBack: Error {
+struct NotReadBack: Error {
   /// With the file, the system's words and what to look at, and nothing of the folder.
   let description: String
   /// Where the call is refused for that in any case, and a stop always: nothing else tells the caller then that the bound was

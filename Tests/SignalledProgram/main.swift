@@ -24,9 +24,10 @@ import Synchronization
 /// call that the place makes, as its `switch` names them. The third of
 /// `lets-go-of-one-that-leaves-what-nobody-waits-for` is what the program does first in perl, as setpgrp(0, 0), or
 /// empty. That of `ends-one-with-no-file-left-to-open` and of `refused-after-a-signal-with-still-no-file-left-to-open`
-/// is the call that the place makes, as the `switch` of each names it. That of `prints-with-few-files-left-to-open` and of
-/// `cannot-read-back-what-its-program-printed` is attempt, attemptInOneLog or answer. The fourth of the former is how many
-/// files are left. That of the latter is the exit status of its program; the fifth is a script in perl by which that writes
+/// is the call that the place makes, as the `switch` of each names it. That of
+/// `gives-a-text-that-is-made-shorter-as-it-is-read`, of `prints-with-few-files-left-to-open` and of
+/// `cannot-read-back-what-its-program-printed` is attempt, attemptInOneLog or answer. The fourth of the second is how many
+/// files are left. That of the third is the exit status of its program; the fifth is a script in perl by which that writes
 /// the path of the folder it prints into, to the second word with `.folder` after it; and the sixth is the file there that it
 /// prints into, output or errors. The third of
 /// `attempts-one-that-sends-the-signal` is the script in perl of its program, which is given the second. The third of
@@ -561,17 +562,7 @@ func sayThePeakOfMemory() throws {
         + #"for my $i (1 .. $ARGV[0] + $ARGV[1]) { print if $i <= $ARGV[0]; print STDERR if $i <= $ARGV[1] } exit $ARGV[2]"#,
     ] + more[1...]
   do {
-    let given: [String]
-    switch more[0] {
-    case "attempt":
-      let (_, output, errors) = try attempt(itsWords)
-      given = [output, errors]
-    case "attemptInOneLog": given = [try attemptInOneLog(itsWords).log]
-    case "answer": given = [try answer(itsWords)]
-    case let other:
-      throw Refused(
-        "the third word of \(place) is \(other): give attempt, attemptInOneLog or answer")
-    }
+    let given = try textsThatTheCallOfTheThirdWordGives(of: itsWords)
     print("it gave \(given.map(\.utf8.count)) bytes")
   } catch { print("refused: \(error)") }
   print("the peak of its memory was \(try peakOfMemory()) KiB")
@@ -635,17 +626,52 @@ private func haveTheDescriptorNotRead(of path: String) throws {
 }
 
 func sayWhatTheCallOfTheThirdWordGives(of itsWords: [String]) throws {
+  print("it gave \(try textsThatTheCallOfTheThirdWordGives(of: itsWords))")
+}
+
+private func textsThatTheCallOfTheThirdWordGives(of itsWords: [String]) throws -> [String] {
   switch words.dropFirst(2).first ?? "" {
   case "attempt":
     let (_, output, errors) = try attempt(itsWords)
-    print("it gave \([output, errors])")
-  case "attemptInOneLog": print("it gave \([try attemptInOneLog(itsWords).log])")
-  case "answer": print("it gave \([try answer(itsWords)])")
+    return [output, errors]
+  case "attemptInOneLog": return [try attemptInOneLog(itsWords).log]
+  case "answer": return [try answer(itsWords)]
   case let other:
     throw Refused(
       "the third word of \(place) is \(other): give attempt, attemptInOneLog or answer")
   }
 }
+
+#if os(Linux)
+  /// Its program prints 60 MiB and leaves a process, which makes the file shorter once the call has read some of it: it holds this
+  /// process at short intervals (SIGSTOP), and reads in /proc how much that has read by then. It writes to the second word
+  /// whether it came to that before all was read.
+  func giveATextThatIsMadeShorterAsItIsRead() throws {
+    let script = #"""
+      my ($own, $size) = (getppid, 60 << 20);
+      sub of_it { open(my $f, "<", "/proc/$own/$_[0]") or die "$!"; join "", <$f> }
+      sub read_by_it { of_it("io") =~ /^rchar: (\d+)/m or die; $1 }
+      syswrite STDOUT, "x" x (1 << 20) for 1 .. 60;
+      my $before = read_by_it();
+      exit 0 if fork;
+      for (1 .. 100000) {
+        kill STOP => $own;
+        1 until of_it("stat") =~ /\) T /;
+        my $read = read_by_it() - $before;
+        if ($read > 1 << 20) {
+          truncate STDOUT, 5 if $read < $size;
+          open(my $f, ">", $ARGV[0]); print $f $read < $size ? "in time" : "too late"; close $f;
+          kill CONT => $own;
+          exit 0;
+        }
+        kill CONT => $own;
+        select undef, undef, undef, 0.001;
+      }
+      """#
+    let given = try textsThatTheCallOfTheThirdWordGives(of: ["perl", "-e", script, file])
+    print("it gave \(given.map(\.utf8.count)) bytes")
+  }
+#endif
 
 /// The work begins while the programs are not asked to end yet, where the signal is handled slowly, and no file is left to
 /// open until it is handled, however soon the work ends.
@@ -1925,6 +1951,10 @@ func work() throws {
     }
   case "cannot-read-back-what-its-program-printed":
     try readBackByADescriptorThatIsNotOpenForThat()
+  #if os(Linux)
+    case "gives-a-text-that-is-made-shorter-as-it-is-read":
+      try giveATextThatIsMadeShorterAsItIsRead()
+  #endif
   case "prints-with-few-files-left-to-open":
     guard let left = Int(try fourthWord()) else { throw Refused("the fourth word is no number") }
     try withNoFileLeftToOpen(but: left) {

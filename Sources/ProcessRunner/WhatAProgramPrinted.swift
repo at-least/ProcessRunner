@@ -3,6 +3,13 @@ import Foundation
 /// The system's number of why a file could not be opened or read.
 struct FileNotRead: Error { let error: Int32 }
 
+/// Why bytes that a file held at the program's end are not given.
+enum BytesNotGiven: Error {
+  case notRead(FileNotRead)
+  /// The file has become shorter since, as by what the program left running, and holds so many now, or did a moment ago.
+  case shorter(now: Int)
+}
+
 /// A file that the library has a program print into, to give what it holds. It is made and opened before the program is started,
 /// and closed as nothing holds this any more. It is looked at and read by its descriptor alone: a program may remove the name of
 /// its file, or have another file there, a pipe too, and print on.
@@ -41,8 +48,8 @@ final class PrintedFile: Sendable {
     return Int(found.st_size)
   }
 
-  /// Fewer where the file has become shorter since.
-  func bytes(_ places: Range<Int>) throws(FileNotRead) -> [UInt8] {
+  /// All of them, as a part would be taken for the whole.
+  private func bytes(_ places: Range<Int>) throws(BytesNotGiven) -> [UInt8] {
     var bytes = [UInt8](repeating: 0, count: places.count)
     var count = 0
     while count < places.count {
@@ -53,31 +60,28 @@ final class PrintedFile: Sendable {
       }
       if read < 0 {
         if errno == EINTR { continue }
-        throw FileNotRead(error: errno)
+        throw .notRead(FileNotRead(error: errno))
       }
-      if read == 0 { break }
+      if read == 0 {
+        let itsEnd = places.lowerBound + count
+        // it may end before the part that was asked for
+        throw .shorter(now: min(itsEnd, (try? size()) ?? itsEnd))
+      }
       count += read
     }
-    bytes.removeLast(places.count - count)
     return bytes
   }
 
   /// The place behind the last byte before `place` that is no line end there: 0 where there is no other. A line end is each
   /// "\n" and each "\r\n", and nothing else: no "\r" alone, no form feed, no U+2028, which Swift takes for one too. Read
   /// backwards in parts, as nothing bounds how many there are.
-  func endOfItsText(before place: Int) throws(FileNotRead) -> Int {
+  private func endOfItsText(before place: Int) throws(BytesNotGiven) -> Int {
     var end = place
     // whether what stands behind `end` is a "\n", whose "\r" is a part of it
     var isBeforeALineFeed = false
     while end > 0 {
       let start = max(0, end - 65_536)
-      let part = try bytes(start..<end)
-      // what the program left running may have made the file shorter since its size was read
-      if part.count < end - start {
-        end = start + part.count
-        isBeforeALineFeed = false
-      }
-      for byte in part.reversed() {
+      for byte in try bytes(start..<end).reversed() {
         guard byte == UInt8(ascii: "\n") || (byte == UInt8(ascii: "\r") && isBeforeALineFeed) else {
           return end
         }
@@ -88,9 +92,9 @@ final class PrintedFile: Sendable {
     return 0
   }
 
-  /// What it holds as far as `size`, with U+FFFD for what is no UTF-8, and the first byte of that; without the
+  /// What it held at the program's end, which is `size`, with U+FFFD for what is no UTF-8, and the first byte of that; without the
   /// line ends at its end. Read in parts, so that it is held once.
-  func text(upTo size: Int) throws(FileNotRead) -> (
+  func text(upTo size: Int) throws(BytesNotGiven) -> (
     text: String, firstOfNoUTF8: ByteOfNoUTF8?
   ) {
     // looked for in the file: to take them from the text would copy it
@@ -101,7 +105,6 @@ final class PrintedFile: Sendable {
     var start = 0
     while start < size {
       var part = try bytes(start..<min(start + 65_536, size))
-      if part.isEmpty { break }
       // what may be a character's first bytes alone is read again with the rest of it
       if start + part.count < size,
         let last = part.indices.suffix(3).last(where: { part[$0] >= 0xC0 }),
@@ -125,10 +128,24 @@ final class PrintedFile: Sendable {
   /// The last lines of a program's output or errors, for a refusal to show: nil where that holds nothing but line ends. The
   /// end of the file is read alone, so that neither the refusal nor the memory it takes follows what the program printed, be it one
   /// line with no end. What is left out is said first: in bytes, and in lines where they are known, which is where all of it
-  /// was read.
-  func lastLines(of use: FileOfAStart.Use) throws(FileNotRead) -> String? {
+  /// was read. Of a file that has become shorter than `size`, what it held at the program's end, it is what is there.
+  func lastLines(of use: FileOfAStart.Use, upTo size: Int) throws(FileNotRead) -> String? {
+    var size = size
+    while true {
+      do { return try lastLinesOfAll(of: use, upTo: size) } catch {
+        switch error {
+        case .notRead(let notRead): throw notRead
+        // less each time
+        case .shorter(let now): size = now
+        }
+      }
+    }
+  }
+
+  private func lastLinesOfAll(of use: FileOfAStart.Use, upTo size: Int) throws(BytesNotGiven)
+    -> String?
+  {
     let (linesShown, bytesShown) = (40, 16_384)
-    let size = try size()
     let end = try endOfItsText(before: size)
     if end == 0 { return nil }
     let startOfThoseRead = max(0, end - bytesShown)
