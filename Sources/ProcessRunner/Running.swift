@@ -242,6 +242,10 @@ public struct Running: ~Copyable, Sendable {
   /// the words on this type say, and `endWhatItStartedThenItself()` for five times that and 40 seconds more: with
   /// `endingWithin: .zero` too, which kills the program as soon as it was asked to end.
   ///
+  /// A secret goes to the program by a variable, in `environment:`, or by a file that it reads, and never by one of `words`: each
+  /// refusal shows the first 12 of those, as `firstWords(of:)` gives them, and the system shows all of them to its other users,
+  /// as by `ps`.
+  ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
   /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the
   /// start of a program that reads that file, or that writes where the stream writes.

@@ -10,6 +10,8 @@ import Foundation
 /// Where the start is refused, the files of `output` and `errors` are as they were if this library refused it, as for a
 /// program that is on no PATH, and emptied already if the system refused the program, as a script whose interpreter is not
 /// there: the words at the start of `Running` say which refusal has emptied which.
+///
+/// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   output: OutputDestination, errors: OutputDestination,
@@ -99,6 +101,8 @@ private func whereItsWordsAre(
 ///
 /// The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it
 /// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
+///
+/// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
@@ -136,6 +140,8 @@ public func attempt(
 ///
 /// `outputUpTo` is how many bytes the two may have together. All else is as at
 /// `attempt(_:in:environment:outputUpTo:stoppingAfter:)`.
+///
+/// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
@@ -204,6 +210,8 @@ public func attempt(
 ///
 /// The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it
 /// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
+///
+/// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
