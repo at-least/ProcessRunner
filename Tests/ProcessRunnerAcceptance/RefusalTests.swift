@@ -468,7 +468,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     }
     #expect(
       text
-        == "its number is \(pid)\n\(given)\nasked what it runs as: what the program \(pid) had started cannot be named, as the "
+        == "its number is \(pid)\nasked what it runs as: what the program \(pid) had started cannot be named, as the "
         + "system's processes could not be read (/proc held no process): look for it with ps -eo pid,ppid,pgid,args\(mend)\n"
         + "\(given)\nit ended with its stop by its caller: \(isKilled). \(notKnown)\(mend)\n\(ofAnAttempt)the work went on\ncleaned up"
     )
@@ -1024,7 +1024,7 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
     #expect(throws: Refused.self) { _ = try answer(["false"]) },
   ] {
     #expect(refused?.end == .exited(1))
-    #expect(refused?.whyTheProcessesWereNotRead == nil)
+    #expect(refused?.mayStillRun == nil)
   }
 }
 

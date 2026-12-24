@@ -488,7 +488,9 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
       default: ["it ended with \(stoppedAfter1Second). \(notKnown)", "the work went on"]
       }
     let ofTheCall = lines.filter { !$0.hasPrefix("ended sleep 300 ") }
-    #expect(ofTheCall.suffix(said.count + 2) == [causeGiven] + said + ["cleaned up"], "\(lines)")
+    // `processes()` ends nothing, so what may still run is not its to say: it throws for this cause alone
+    let given = call == "processes" ? noCauseGiven : causeGiven
+    #expect(ofTheCall.suffix(said.count + 2) == [given] + said + ["cleaned up"], "\(lines)")
   }
 
   /// The processes that run are files there, and what a program started is then not known.

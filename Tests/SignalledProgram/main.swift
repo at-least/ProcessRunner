@@ -881,13 +881,20 @@ func writeScriptOfNoInterpreter() throws {
 
 /// As the refusal gives it by its value, in quotes, and as the end does.
 func sayWhyTheProcessesWereNotRead(_ error: any Error) {
-  let refused = error as? Refused
-  sayWhyTheProcessesWereNotRead(refused?.mayStillRun, or: refused?.whyTheProcessesWereNotRead)
+  sayWhyTheProcessesWereNotRead((error as? Refused)?.mayStillRun)
 }
 
-func sayWhyTheProcessesWereNotRead(_ mayStillRun: MayStillRun?, or itself: String? = nil) {
-  let why = mayStillRun?.notKnown.map { $0.why + $0.when } ?? itself
-  print("why the processes were not read: \(why.map { "\"\($0)\"" } ?? "nil")")
+func sayWhyTheProcessesWereNotRead(_ mayStillRun: MayStillRun?) {
+  let said = mayStillRun?.notKnown.map { notKnown in
+    let when =
+      switch notKnown.when {
+      case .atThisCall: ""
+      case .asItWasAskedToEnd: " as the program was asked to end"
+      case .asTheSignalCame: " as the signal came"
+      }
+    return "\"\(notKnown.why)\(when)\""
+  }
+  print("why the processes were not read: \(said ?? "nil")")
 }
 
 func sayTheEnd(of refused: Refused) {
@@ -2048,7 +2055,6 @@ func work() throws {
       do {
         print("it runs as \(try program.processes())")
       } catch {
-        sayWhyTheProcessesWereNotRead(error)
         print("asked what it runs as: \(error)")
       }
       say(try program.killThenEndWhatItStarted())
@@ -2071,7 +2077,6 @@ func work() throws {
       do {
         print("it runs as \(try program.processes())")
       } catch {
-        sayWhyTheProcessesWereNotRead(error)
         print("asked what it runs as: \(error)")
       }
       program.askToEnd()

@@ -133,23 +133,7 @@ private let rowsOfATable = 1 << 18
 struct ProcessesNotRead: Error {
   /// The system's number of it, as `readProcessTable` gives it.
   let error: Int32
-  var when = When.atThisCall
-
-  enum When {
-    case atThisCall
-    /// As `askToEnd()` asked the program, which may have ended at that what links to it what it had started.
-    case asItWasAskedToEnd
-    /// As the first signal came, by its handler, and not at a call of this process.
-    case asTheSignalCame
-
-    fileprivate var inWords: String {
-      switch self {
-      case .atThisCall: ""
-      case .asItWasAskedToEnd: " as the program was asked to end"
-      case .asTheSignalCame: " as the signal came"
-      }
-    }
-  }
+  var when = MayStillRun.NotKnown.When.atThisCall
 
   private var cause: String {
     switch error {
@@ -199,14 +183,14 @@ struct ProcessesNotRead: Error {
   /// With no mend where that is of the signal, as `Refused` says.
   var notKnown: MayStillRun.NotKnown {
     MayStillRun.NotKnown(
-      why: cause, when: when.inWords, mend: when == .asTheSignalCame ? nil : mend)
+      why: cause, when: when, mend: when == .asTheSignalCame ? nil : mend)
   }
 
   /// `said` is what was not done, which this gives the reason of.
   func refusal(_ said: String) -> Refused {
     Refused(
-      "\(said), as the system's processes could not be read (\(cause)): look for it with ps -eo pid,ppid,pgid,args. \(mend)",
-      whyTheProcessesWereNotRead: cause)
+      "\(said), as the system's processes could not be read (\(cause)): look for it with ps -eo pid,ppid,pgid,args. \(mend)"
+    )
   }
 }
 

@@ -8,7 +8,7 @@ private let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent(
 private let fileOfTheRefusedCalls = "EnvironmentGivenAsADictionary.swift"
 
 /// The compiler's errors of each call and all it said, on the sources as they are and calls that no test can hold, as they do
-/// not build. Each is a statement, which may name a `program`, an `end` and what a report was `told`. Each C target is given to it by a module map of the test's own, so that nothing of the build folder is read.
+/// not build. Each is a statement, which may name a `program`, an `end`, what a report was `told` and what was thrown, as `refused`. Each C target is given to it by a module map of the test's own, so that nothing of the build folder is read.
 private func compilersErrors(
   ofEach calls: [String]
 ) throws -> (errors: [[String]], text: String) {
@@ -26,7 +26,7 @@ private func compilersErrors(
     for file in try FileManager.default.contentsOfDirectory(atPath: library).sorted()
     where file.hasSuffix(".swift") { words.append("\(library)/\(file)") }
     let lines = calls.enumerated().map {
-      "func call\($0)(_ mark: AtASignal, _ program: consuming Running, _ end: End, _ told: EndedProgram) throws { \($1) }\n"
+      "func call\($0)(_ mark: AtASignal, _ program: consuming Running, _ end: End, _ told: EndedProgram, _ refused: Refused) throws { \($1) }\n"
     }
     let file = "\(folder)/call.swift"
     try Data(lines.joined().utf8).write(to: URL(fileURLWithPath: file))
@@ -107,6 +107,7 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     ("try program.killAlone()", "'killThenEndWhatItStarted()'"),
     ("try program.endAfterWhatItStarted()", "'endAfterWhatItStarted(where:)' is unused"),
     ("try program.end()", "'end()' is unused"),
+    ("_ = refused.whyTheProcessesWereNotRead", "read mayStillRun?.notKnown?.why"),
     ("_ = isInterrupted", "write interruptingSignal != nil"),
     ("_ = try programOnPath(\"git\", path: \"/bin\")", "write environment:"),
     ("let asked = program; asked.askToEnd()", "'asked' is a 'let' constant"),

@@ -2170,7 +2170,7 @@ private let runningInAGroupOfItsOwn =
     let pid = try #require(text.firstMatch(of: /^its number is ([0-9]+)\n/)?.output.1)
     #expect(
       text
-        == "its number is \(pid)\n\(causeGiven)\nasked what it runs as: what the program \(pid) had started cannot be named"
+        == "its number is \(pid)\nasked what it runs as: what the program \(pid) had started cannot be named"
         + notLookedFor
         + "\nit ended with signal 15\nthe work went on\ncleaned up")
   }

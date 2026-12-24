@@ -99,14 +99,31 @@ public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
   public struct NotKnown: Equatable, Sendable {
     /// Why the system's processes could not be read, in words for a sentence, as "no file was left to open".
     public var why: String
-    /// When that was, where it was before the program was ended, as " as the signal came", with a space before it: they may be
-    /// read by now, and what a look would have found then is not found any more. Empty else.
-    public var when: String
+    /// When they could not be read. They may be read by now where that was before the call that ended the program, and what a look
+    /// would have found then is not found any more.
+    public var when: When
     /// What mends it, in sentences whose last has no full stop. Nil where nothing is to be mended by now, as where it was as a
     /// signal came.
     public var mend: String?
 
-    public init(why: String, when: String = "", mend: String? = nil) {
+    public enum When: Equatable, Sendable {
+      /// As the program was ended, by the call that says it.
+      case atThisCall
+      /// As `Running.askToEnd()` asked the program, which may have ended at that what links to it what it had started.
+      case asItWasAskedToEnd
+      /// As the first signal came, by its handler, and not at a call of this process.
+      case asTheSignalCame
+
+      fileprivate var inWords: String {
+        switch self {
+        case .atThisCall: ""
+        case .asItWasAskedToEnd: " as the program was asked to end"
+        case .asTheSignalCame: " as the signal came"
+        }
+      }
+    }
+
+    public init(why: String, when: When = .atThisCall, mend: String? = nil) {
       self.why = why
       self.when = when
       self.mend = mend
@@ -169,7 +186,7 @@ public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
     }
     if let notKnown {
       let looked =
-        "as the system's processes could not be read\(notKnown.when) (\(notKnown.why)): look for it with ps -eo "
+        "as the system's processes could not be read\(notKnown.when.inWords) (\(notKnown.why)): look for it with ps -eo "
         + "pid,ppid,pgid,args"
       said.append(
         program.map {

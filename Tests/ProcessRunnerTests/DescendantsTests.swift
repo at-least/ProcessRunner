@@ -34,21 +34,23 @@ import Testing
 @Test func whyTheProcessesWereNotReadIsGivenInTheSystemsWordsAndWithWhenThatWas() {
   let mend = "Look for why the system refuses them to this process: on Linux they are read in /proc"
   let now = ProcessesNotRead(error: EACCES)
-  #expect(now.refusal("they cannot be named").whyTheProcessesWereNotRead == "Permission denied")
+  #expect(
+    now.refusal("they cannot be named").description
+      == "they cannot be named, as the system's processes could not be read (Permission denied): look for it with ps -eo "
+      + "pid,ppid,pgid,args. \(mend)")
   #expect(now.notKnown == MayStillRun.NotKnown(why: "Permission denied", mend: mend))
   #expect(
     ProcessesNotRead(error: EACCES, when: .asItWasAskedToEnd).notKnown
       == MayStillRun.NotKnown(
-        why: "Permission denied", when: " as the program was asked to end", mend: mend))
+        why: "Permission denied", when: .asItWasAskedToEnd, mend: mend))
   #expect(
     ProcessesNotRead(error: EACCES, when: .asTheSignalCame).notKnown
-      == MayStillRun.NotKnown(why: "Permission denied", when: " as the signal came"))
+      == MayStillRun.NotKnown(why: "Permission denied", when: .asTheSignalCame))
 }
 
 /// No test can take the last file of the whole system.
 @Test func whereTheWholeSystemHasNoFileLeftTheRefusalSaysWhatFreesOneThere() {
   let refused = ProcessesNotRead(error: ENFILE).refusal("it was ended, but another may still run")
-  #expect(refused.whyTheProcessesWereNotRead == "Too many open files in system")
   #expect(
     refused.description
       == "it was ended, but another may still run, as the system's processes could not be read (Too many open files in "
@@ -75,9 +77,6 @@ import Testing
 @Test func whereMoreProcessesRunThanThereIsRoomForTheRefusalSaysHowMany() {
   let refused = ProcessesNotRead(error: EOVERFLOW).refusal(
     "it was ended, but another may still run")
-  #expect(
-    refused.whyTheProcessesWereNotRead
-      == "more than 262144 processes are there, and this library has room for no more")
   #expect(
     refused.description
       == "it was ended, but another may still run, as the system's processes could not be read (more than 262144 processes "
@@ -224,9 +223,6 @@ private func running(_ pid: Int32) -> ProcessRow {
   @Test func whereAFileOfProcSaysNothingOfAProcessTheRefusalSaysThatAndSendsToWhatIsMountedThere() {
     let refused = ProcessesNotRead(error: EBADMSG).refusal(
       "it was ended, but another may still run")
-    #expect(
-      refused.whyTheProcessesWereNotRead == "a file of /proc did not say what is asked of a process"
-    )
     #expect(
       refused.description
         == "it was ended, but another may still run, as the system's processes could not be read (a file of /proc did not say "

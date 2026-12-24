@@ -29,7 +29,7 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
   turns alone knows which of its waits are to count, and writes the sum there.
 - The cause and the mend of every refusal as two values, or a second description for programs: which of the two a
   reader needs differs by the place that prints it, not by the refusal. A cause gets a value of its own (`end`,
-  `mayStillRun`, `notOnThePath`, `whyTheProcessesWereNotRead`) where a caller knows better than the library what follows from it.
+  `mayStillRun`, `notOnThePath`) where a caller knows better than the library what follows from it.
 - A field of `Refused` that says whether the program was started: what `Running(…)` throws and what its wait throws
   tells it. A caller of `run`, `attempt` or `answer` that has to know starts by `Running`.
 - A line of the library's own on standard error where a start is refused after a signal: it cannot tell a cleanup's

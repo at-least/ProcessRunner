@@ -24,12 +24,13 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// Where the cause is that no folder of the PATH holds the program, for a caller that knows how it is installed there.
   /// Nil where there was no PATH to look on.
   public let notOnThePath: NotOnThePath?
-  /// Where the cause is that the system's processes could not be read, as on Linux with no file left for this process to
-  /// open, so that `Running.processes()` cannot name them: why, in words for a sentence of the caller's, as "no file was left
-  /// to open", "/proc held no process", that a file of /proc did not say what is asked of a process or that more are there
-  /// than this library has room for, or the system's own of another error. That a program was ended and what it had started
-  /// could not be looked for is no refusal of its own: `mayStillRun` says it, by its `notKnown`.
-  public let whyTheProcessesWereNotRead: String?
+
+  @available(
+    *, unavailable,
+    message:
+      "read mayStillRun?.notKnown?.why, which has the cause where a program was ended and what it had started could not be looked for; Running.processes() throws for no other cause than that the processes could not be read"
+  )
+  public var whyTheProcessesWereNotRead: String? { fatalError("no call of it compiles") }
 
   public struct NotOnThePath: Equatable, Sendable {
     public let program: String
@@ -46,7 +47,7 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
 
   init(
     _ description: String, end: End? = nil, mayStillRun: MayStillRun? = nil,
-    notOnThePath: NotOnThePath? = nil, whyTheProcessesWereNotRead: String? = nil
+    notOnThePath: NotOnThePath? = nil
   ) {
     self.description = description
     self.end = end
@@ -56,7 +57,6 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
       self.mayStillRun = mayStillRun
     }
     self.notOnThePath = notOnThePath
-    self.whyTheProcessesWereNotRead = whyTheProcessesWereNotRead
   }
 }
 
