@@ -1965,7 +1965,9 @@ private let runningInAGroupOfItsOwn =
 #endif
 
 /// Its number may be another's by then. Here it is that of its group still, which is sent nothing.
-@Test func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsNumber() throws
+@Test(arguments: ["endAfterWhatItStarted", "killAlone"])
+func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsNumber(call: String)
+  throws
 {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
@@ -1975,7 +1977,13 @@ private let runningInAGroupOfItsOwn =
     try #require(waitpid(pid, nil, 0) == pid)
     let left = try processNamed(in: pidFile)
     var refusal = "none"
-    do { try program.endAfterWhatItStarted() } catch { refusal = "\(error)" }
+    do {
+      if call == "killAlone" {
+        try program.killAlone()
+      } else {
+        try program.endAfterWhatItStarted()
+      }
+    } catch { refusal = "\(error)" }
     #expect(try wasRunningAndIsKilled(left))
     #expect(refusal == refusalOfTheEndTakenElsewhere(pid))
   }

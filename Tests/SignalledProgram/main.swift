@@ -717,7 +717,8 @@ func work() throws {
       endingWithin: secondsThatOnlyAFaultTakes)
     try raiseSIGINT()
     _ = try program.wait()
-  case "waited-for-elsewhere", "waited-for-elsewhere-and-ended-after-what-it-started":
+  case "waited-for-elsewhere", "waited-for-elsewhere-and-ended-after-what-it-started",
+    "waited-for-elsewhere-and-killed-alone":
     let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
     let pid = program.pid
     try raiseSIGINT()
@@ -725,10 +726,12 @@ func work() throws {
     guard waitpid(pid, nil, 0) == pid else {
       throw Refused("cannot wait for \(pid): \(errno)")
     }
-    if place == "waited-for-elsewhere" {
-      _ = try program.wait()
-    } else {
-      try program.endAfterWhatItStarted()
+    switch place {
+    case "waited-for-elsewhere": _ = try program.wait()
+    case "waited-for-elsewhere-and-killed-alone":
+      print("its number is \(pid)")
+      try program.killAlone()
+    default: try program.endAfterWhatItStarted()
     }
   case "runs-one-that-writes-its-signals":
     // for the place below, whose program handles signals as this library does

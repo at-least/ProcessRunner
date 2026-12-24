@@ -284,6 +284,18 @@ func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(p
     ], "\(lines)")
 }
 
+/// It throws for no signal, and gives up a program whose number may be another's: nothing says that it ended that one.
+@Test func aProgramThatThisProcessWaitedForItselfIsNotToldOfAsKilledAloneAfterASignal() throws {
+  let (_, lines, _) = try signalled(in: "waited-for-elsewhere-and-killed-alone")
+  try #require(lines.count == 5, "\(lines)")
+  let pid = try #require(Int32(lines[2].split(separator: " ").last ?? ""), "\(lines)")
+  #expect(
+    lines == [
+      "came first", "programs signaled first", "its number is \(pid)",
+      "refused: \(refusalOfTheEndTakenElsewhere(pid))", "cleaned up",
+    ], "\(lines)")
+}
+
 #if os(Linux)
   /// They could be read as the signal came, and not as the wait lets go of the program.
   @Test func aWaitThatEndsAProgramForASignalSaysThatTheProcessesCouldNotBeReadThen() throws {

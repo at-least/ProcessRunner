@@ -597,8 +597,18 @@ public struct Running: ~Copyable, Sendable {
   /// group of its own is asked to end then. It does not throw for a signal, but where the processes cannot be read, as on
   /// Linux with no file left for this process to open, or could not be as a signal came, though they can be now: the program
   /// and its group are ended by then, and what it started in groups of their own may still run.
+  ///
+  /// Where this process waited for the program by another way it throws as the waits do, and nothing is sent to the
+  /// program's number, which may be another's: what the program left runs on. So it is after a signal too, and the `ended` of
+  /// a `SignalReport` is not told of such a one.
   public consuming func killAlone() throws {
     let pid = self.pid
+    // asked first, as nothing else tells whether the number is the program's still. One that has ended is no other case than
+    // one that runs: its number is its own, and its group is ended
+    do { _ = try Self.howItEnded(pid) } catch {
+      giveUp()
+      throw error
+    }
     let grace = self.grace
     let isOfTheCleanup = self.isOfTheCleanup
     let others = otherGroupsItStarted()
