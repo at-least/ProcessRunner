@@ -91,7 +91,7 @@ private func end(of waited: consuming Waited) -> End? {
 private let refusalOfAnEmptyFolder =
   "cannot start true: the path of the folder it is to start in is empty. FileManager.default.currentDirectoryPath is empty "
   + "where the system gives no path of the folder that this process runs in, as it was removed, its path is too long or, on "
-  + "macOS, a folder above it may not be entered, and most often such a path comes from there. Where it was removed, start "
+  + "macOS, it or a folder above it may not be entered, and most often such a path comes from there. Where it was removed, start "
   + "this process in a folder that is there. Where it is still there, leave in: out, and the program starts in it. Or, in "
   + "the code of this start, give in: the path of a folder"
 
@@ -309,6 +309,43 @@ private let saidOfAClosedFolder: [(use: PathReadInItsFolder, said: String)] = [
   ),
 ]
 
+/// What a refusal says where this process may not enter the folder that it runs in and that one has no path, before what to give.
+private let mayNotEnterItsOwnFolder =
+  "this process may not enter the folder that it runs in, of which the system gives no path: "
+private let givingTheRightOrStartingInAnother =
+  "give this process the right to enter that folder, or start this process in another folder, or give "
+
+private func mayNotBeLookedAtInItsOwnFolder(_ path: String) -> String {
+  "refused: cannot start \(path): \(path.prefix { $0 != " " }) cannot be looked at, as \(mayNotEnterItsOwnFolder)"
+    + "\(givingTheRightOrStartingInAnother)the path from the root of a file that this process may run"
+}
+
+private let saidOfAProgramInAClosedFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] = [
+  (.program, mayNotBeLookedAtInItsOwnFolder("./tool")),
+  (.programOfBin, mayNotBeLookedAtInItsOwnFolder("bin/sh -c exit 0")),
+  (
+    .programOfAPATHThatHoldsNone,
+    "refused: \(endingAtOnce): no folder of the PATH holds sh as a file that this process may run (bin). Whether the program is at "
+      + "bin/sh is not known, as \(mayNotEnterItsOwnFolder)where it is there, give this process the right to enter that folder. "
+      + "Or start this process in another folder, or give in the PATH the path from the root of a folder that holds the program. "
+      + "Or install sh in a folder of the PATH, or add its folder to the PATH"
+  ),
+]
+
+private let saidOfAFileOrAFolderInAClosedFolderWithNoPath:
+  [(use: PathReadInItsFolder, said: String)] = [
+    (
+      .output,
+      "refused: \(endingAtOnce) or open output: Permission denied: it is the file of its output that cannot be opened: "
+        + "\(mayNotEnterItsOwnFolder)\(givingTheRightOrStartingInAnother)output: a path from the root"
+    ),
+    (
+      .folder,
+      "refused: \(endingAtOnce): the folder folder it is to start in cannot be looked at, as \(mayNotEnterItsOwnFolder)"
+        + "\(givingTheRightOrStartingInAnother)in: a path from the root"
+    ),
+  ]
+
 private let deepName = String(repeating: "a", count: 200)
 
 /// Whether `saidByThePlace` can make its folder: on macOS it closes the one above it, which hinders no root.
@@ -337,10 +374,26 @@ func aClosedFolderNamedInOneWhosePathIsNotToBeHadIsRefusedWithWhereItsCommandIsR
   #expect(text == "\(said)\ncleaned up")
 }
 
+/// The tool and the folder are there, and bin/sh and the output are not, which this process cannot tell.
+@Test(
+  .enabled(if: isNotRoot, "root may enter every folder"),
+  arguments: saidOfAProgramInAClosedFolderWithNoPath
+    + saidOfAFileOrAFolderInAClosedFolderWithNoPath)
+func aPathReadInAClosedFolderWhosePathIsNotToBeHadIsRefusedWithThatCause(
+  use: PathReadInItsFolder, said: String
+) throws {
+  // by perl, as a shell that starts there may say that it cannot find where it is
+  let closingIt = ["perl", "-e", #"chmod 0, "." or die "$!"; exec @ARGV or die "$!""#]
+  let text = try saidByThePlace(of: use, startedBy: closingIt)
+  #expect(text == "\(said)\ncleaned up")
+}
+
 /// In a folder that is there and that Foundation gives no path of. On Linux it is one whose path is too long, as Linux gives
 /// the path of one under a folder that may not be entered. On macOS it is one under such a folder, as macOS takes no path
-/// that is too long from anyone.
-private func saidByThePlace(of use: PathReadInItsFolder) throws -> String {
+/// that is too long from anyone. `starter` is run there with the words of the place's program behind its own.
+private func saidByThePlace(of use: PathReadInItsFolder, startedBy starter: [String] = []) throws
+  -> String
+{
   #if os(Linux)
     let andIntoIt =
       #"for i in 1 2 3 4 5 6; do mkdir "$2" && cd "$2" || exit 5; done"#
@@ -362,7 +415,7 @@ private func saidByThePlace(of use: PathReadInItsFolder) throws -> String {
           + #" && mkdir -m 0 closed && printf '#!/no-such-folder-of-the-tests/sh\n' > of-none && chmod +x of-none && "#
           + "shift 2 && " + withProgramsOfItsOwn,
         "sh", folder, deepName,
-      ] + (try testProgram(in: .namesAPathThatIsReadInTheFolderItRunsIn(of: use))))
+      ] + starter + (try testProgram(in: .namesAPathThatIsReadInTheFolderItRunsIn(of: use))))
   }
 }
 
@@ -889,12 +942,12 @@ func aProgramThatIsOnNoPathThatCanBeLookedAtIsRefusedWithWhatHinderedTheLook() t
 }
 
 /// As one that another user is given in a shell of root's: the first name of the path cannot be looked at there, so none on the way to it
-/// is the closed one.
+/// is the closed one. Linux gives the path of such a folder, and macOS none.
 @Test(
   .enabled(if: isNotRoot, "root may enter every folder"),
-  arguments: [PathReadInItsFolder.program, .programOfBin, .programOfAPATHThatHoldsNone])
+  arguments: saidOfAProgramInAClosedFolderWithNoPath)
 func aProgramReadInAFolderThatMayItselfNotBeEnteredIsRefusedWithThatFolder(
-  use: PathReadInItsFolder
+  use: PathReadInItsFolder, saidWithNoPath: String
 ) throws {
   try inFolder { folder in
     let closed = "\(folder)/closed"
@@ -905,20 +958,24 @@ func aProgramReadInAFolderThatMayItselfNotBeEnteredIsRefusedWithThatFolder(
         closed,
       ] + (try testProgram(in: .namesAPathThatIsReadInTheFolderItRunsIn(of: use))))
     let its = String(text.prefix { $0 != "\n" })
-    let named =
-      use == .programOfAPATHThatHoldsNone
-      ? "Whether the program is at \(its)/bin/sh is not known, as this process may not enter \(its) (ls -ld \(its) shows who may)"
-      : "as this process may not enter \(its): give it the right to (ls -ld \(its) shows who has it)"
     #if os(Linux)
-      #expect(text.contains(named))
-    #else
-      // macOS may give no path of such a folder, and the refusal says that then
-      if !text.contains(named) {
-        #expect(
-          text.contains(
-            "is read in the folder that this process runs in, and the system gives no path"))
+      func ofAPath(_ path: String) -> String {
+        "\(its)/\(path), \(path) read in the folder it starts in, cannot be looked at, as this process may not enter \(its): give it "
+          + "the right to (ls -ld \(its) shows who has it), or give its path from that folder, or from the root"
       }
+      let said =
+        switch use {
+        case .program: "refused: cannot start ./tool: \(ofAPath("./tool"))"
+        case .programOfBin: "refused: cannot start bin/sh -c exit 0: \(ofAPath("bin/sh"))"
+        default:
+          "refused: \(endingAtOnce): no folder of the PATH holds sh as a file that this process may run (bin). Whether the program is "
+            + "at \(its)/bin/sh is not known, as this process may not enter \(its) (ls -ld \(its) shows who may): where it is there, "
+            + "give this process the right to enter that folder. Or install sh in a folder of the PATH, or add its folder to the PATH"
+        }
+    #else
+      let said = saidWithNoPath
     #endif
+    #expect(text == "\(its)\n\(said)\ncleaned up")
   }
 }
 

@@ -1185,7 +1185,7 @@ private func refuseWhereThatIsNoFolder(_ folder: String) throws(Refused) {
     throw Refused(
       "the path of the folder it is to start in is empty. "
         + "FileManager.default.currentDirectoryPath is empty where the system gives no path of the folder that this "
-        + "process runs in, as it was removed, its path is too long or, on macOS, a folder above it may not be entered, "
+        + "process runs in, as it was removed, its path is too long or, on macOS, it or a folder above it may not be entered, "
         + "and most often such a path comes from there. Where it was removed, start this process in a folder that is "
         + "there. Where it is still there, leave in: out, and the program starts in it. Or, in the code of this start, "
         + "give in: the path of a folder"
@@ -1196,6 +1196,11 @@ private func refuseWhereThatIsNoFolder(_ folder: String) throws(Refused) {
     isFolder.boolValue
   {
     return
+  }
+  if isReadInAClosedFolderWithNoPath(folder) {
+    throw Refused(
+      "the folder \(folder) it is to start in cannot be looked at, as \(mayNotEnterItsOwnFolderWithTheMends(orGive: "in: a path from the root"))"
+    )
   }
   let mend =
     readInAFolderWithNoPath(
@@ -1226,7 +1231,9 @@ private func found(
       )
     }
     let howItIsRead =
-      if why.isSaidWithACommand {
+      if case .isInAClosedFolderWithNoPath = why {
+        ""  // its own words say where it is read
+      } else if why.isSaidWithACommand {
         whereTheCommandsAreRun(file)
       } else {
         readInAFolderWithNoPath(

@@ -199,6 +199,8 @@ extension FileOfAStart {
       return
         "a folder of that path, or of the one it links to, is not there: make it before this start, as by mkdir -p "
         + "\(quotedForAShell(toMake)), or \(another)"
+    case EACCES where isReadInAClosedFolderWithNoPath(path):
+      return mayNotEnterItsOwnFolderWithTheMends(orGive: "\(use.rawValue): a path from the root")
     case EACCES:
       return
         "this process may not \(use == .input ? "read it" : "write it, or make it in its folder"): give it the right to "
@@ -354,7 +356,7 @@ func asReadHere(_ path: String, in folder: String?) -> String {
 /// That path for the words of a refusal, whose reader is in another folder, and for `programOnPath`, whose caller may hand it
 /// on to one. No file is looked at by it, as it may name nothing that this process finds where a folder above may not be
 /// entered. Foundation gives no path of this process's folder where that was removed, where it is longer than some 1000
-/// bytes, and on macOS also where a folder above it may not be entered: it stays as `asReadHere` gives it then, as / put
+/// bytes, and on macOS also where it or a folder above it may not be entered: it stays as `asReadHere` gives it then, as / put
 /// before it would name another file.
 func fromTheRoot(_ path: String, in folder: String? = nil) -> String {
   let path = asReadHere(path, in: folder)
@@ -362,9 +364,30 @@ func fromTheRoot(_ path: String, in folder: String? = nil) -> String {
   return path.bytesBegin(with: "/") || here.isEmpty ? path : "\(here)/\(path)"
 }
 
-/// What a refusal says of a path that `fromTheRoot` could give no path from the root. Nil for any other. `mend` is what is
-/// to be done where the folder it is read in is there. It has to fit each cause of that refusal, and names the path, as
-/// "that path" would be taken for the folder's. `argument` is that of the call which the path was given as, where it is no word.
+/// Whether the path is read in the folder that this process runs in, where this process may not enter that one and the system gives no path
+/// of it: on Linux as that is too long, on macOS of each such folder. Nothing in it can be looked at then, whatever the path names, and no
+/// command can name the folder.
+func isReadInAClosedFolderWithNoPath(_ path: String) -> Bool {
+  if path.bytesBegin(with: "/") || !FileManager.default.currentDirectoryPath.isEmpty {
+    return false
+  }
+  return fileStatus(".") == nil && errno == EACCES
+}
+
+/// What a refusal says of a path for which `isReadInAClosedFolderWithNoPath` holds. `given` is what the call may be given in its place.
+func mayNotEnterItsOwnFolderWithTheMends(orGive given: String) -> String {
+  "\(mayNotEnterItsOwnFolder): \(givingTheRightToEnterThat), or \(startingInAnother), or give \(given)"
+}
+
+let mayNotEnterItsOwnFolder =
+  "this process may not enter the folder that it runs in, of which the system gives no path"
+let givingTheRightToEnterThat = "give this process the right to enter that folder"
+let startingInAnother = "start this process in another folder"
+
+/// What a refusal says of a path that `fromTheRoot` could give no path from the root, and for which `isReadInAClosedFolderWithNoPath`
+/// does not hold, as it names the causes that are left. Nil for a path from the root. `mend` is what is to be done where the folder it
+/// is read in is there. It has to fit each cause of that refusal, and names the path, as "that path" would be taken for the folder's.
+/// `argument` is that of the call which the path was given as, where it is no word.
 func readInAFolderWithNoPath(
   _ path: String, whereThatIsThere mend: String, givenAs argument: String? = nil
 ) -> String? {
@@ -376,8 +399,7 @@ func readInAFolderWithNoPath(
     + "\(argument.map { "\($0): " } ?? "")a path from the root"
 }
 
-/// Behind a mend of another cause whose commands name such a path: who runs them is in another folder. Nothing for any other
-/// path.
+/// Behind a mend of another cause whose commands name such a path: who runs them is in another folder. Nothing for a path from the root.
 func whereTheCommandsAreRun(_ path: String) -> String {
   if path.bytesBegin(with: "/") { return "" }
   return

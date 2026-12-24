@@ -13,6 +13,8 @@ enum NoFileThatRuns {
   case mayNotBeRunByThisProcess
   /// With the first folder that this process may not enter on the way there, as this process reads its path.
   case isBehindAClosedFolder(String)
+  /// As `isReadInAClosedFolderWithNoPath` tells.
+  case isInAClosedFolderWithNoPath
   /// With the system's number of its error.
   case cannotBeLookedAt(Int32)
 
@@ -28,6 +30,7 @@ enum NoFileThatRuns {
         self = .linksThroughAFile(withWhatItsLinksName(path))
       case ENOENT: self = .isNotThere
       case ENOTDIR: self = .hasAFileInThePlaceOfAFolder
+      case EACCES where isReadInAClosedFolderWithNoPath(path): self = .isInAClosedFolderWithNoPath
       case EACCES:
         // none is found where the folder was opened since
         self =
@@ -59,6 +62,9 @@ enum NoFileThatRuns {
       "is a file that this process may not run: \(lettingThisProcessRun([path])); or \(another)"
     case .isBehindAClosedFolder(let folder):
       "\(isBehind(folder)), or \(another)"
+    // another path that is read in that folder would be refused as well
+    case .isInAClosedFolderWithNoPath:
+      "cannot be looked at, as \(mayNotEnterItsOwnFolderWithTheMends(orGive: "the path from the root of a file that this process may run"))"
     case .cannotBeLookedAt(let error):
       "cannot be looked at: \(unsafe String(cString: strerror(error))): \(another)"
     }
@@ -76,6 +82,9 @@ enum NoFileThatRuns {
       "Whether the program is at \(path) is not known, as this process may not enter \(fromTheRoot(folder)) (ls -ld "
         + "\(quotedForAShell(fromTheRoot(folder))) shows who may): where it is there, give this process the right to enter that folder"
         + whereTheCommandsAreRun(path)
+    case .isInAClosedFolderWithNoPath:
+      "Whether the program is at \(path) is not known, as \(mayNotEnterItsOwnFolder): where it is there, \(givingTheRightToEnterThat). Or "
+        + "\(startingInAnother), or give in the PATH the path from the root of a folder that holds the program"
     // no folder holds a file whose name is too long for the system
     case .cannotBeLookedAt(ENAMETOOLONG): nil
     case .cannotBeLookedAt(let error):
@@ -92,7 +101,7 @@ enum NoFileThatRuns {
     switch self {
     case .mayNotBeRunByThisProcess, .isBehindAClosedFolder: true
     case .isNotThere, .hasAFileInThePlaceOfAFolder, .linksToWhatIsNotThere, .linksThroughAFile,
-      .isAFolder, .isADeviceAPipeOrASocket, .cannotBeLookedAt:
+      .isAFolder, .isADeviceAPipeOrASocket, .isInAClosedFolderWithNoPath, .cannotBeLookedAt:
       false
     }
   }
