@@ -1,6 +1,7 @@
 import Foundation
 import ProcessRunner
 import SharedByTheTests
+import Synchronization
 import Testing
 
 /// The file that the programs of a place write, by its path in the folder that `signalled(in:)` has the place run in.
@@ -1027,15 +1028,32 @@ func aSignalThatHasAHandlerIsNotTakenAndTheFirstStartSaysSo(name: String, signal
   }
 }
 
+/// Written by the handler of the test below, which can hold nothing of the test's own.
+private let isTheTestsHandlerCalled = Atomic<Bool>(false)
+
 /// A process sets it after the library's to have the signal for itself, and may do so for each of the four. In a process of its
 /// own, as above.
 @Test func aHandlerSetAfterTheSignalsWereTakenIsLeftAndRefusesNoStart() async {
   await #expect(processExitsWith: .success) {
-    let handler: @convention(c) (Int32) -> Void = { _ in }
+    let handler: @convention(c) (Int32) -> Void = { _ in
+      isTheTestsHandlerCalled.store(true, ordering: .sequentiallyConsistent)
+    }
     try handleSignals()
     for number in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] { _ = signal(number, handler) }
     try handleSignals()
     try run(["true"], output: nowhere, errors: nowhere)
     for number in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] { #expect(isHandled(number, by: handler)) }
+    // to the process, as the thread that a test runs on takes no signal on Linux
+    kill(getpid(), SIGTERM)
+    let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
+    while !isTheTestsHandlerCalled.load(ordering: .sequentiallyConsistent),
+      interruptingSignal == nil,
+      ContinuousClock.now < limit
+    { usleep(1_000) }
+    // it is the handler's alone then: nothing of this library's stops for it
+    let isCalled = isTheTestsHandlerCalled.load(ordering: .sequentiallyConsistent)
+    #expect(isCalled)
+    #expect(interruptingSignal == nil)
+    try run(["true"], output: nowhere, errors: nowhere)
   }
 }
