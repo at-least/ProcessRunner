@@ -245,7 +245,8 @@ program that handles them as this library does, and end it at once with its clea
 ### A second signal
 
 A SIGINT or a SIGTERM that comes after the first signal, whichever that was, forces the end. Your process ends at once,
-its cleanup undone. Its programs are killed, the cleanup's too, but not what they started in groups of their own. A
+its cleanup undone, unless another thread than the one that the signal comes on ends it first, with a status of its own, as
+`handleSignals()` says. Its programs are killed, the cleanup's too, but not what they started in groups of their own. A
 SIGPIPE or a SIGHUP after the first signal does nothing, for the reason `handleSignals()` gives.
 
 ### Your own handling of a signal

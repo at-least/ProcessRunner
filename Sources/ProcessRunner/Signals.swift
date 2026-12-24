@@ -214,11 +214,13 @@ func tell(of program: EndedProgram) {
 ///
 /// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs, the cleanup's too, and ends this
 /// process at once, with its cleanup undone. A folder of `attempt`, `attemptInOneLog` or `answer` stays then, with what the
-/// program printed: it is process-runner-…, in the temporary folder, and open to this user alone. What the programs started in
-/// groups of their own runs on, and so does a program that another thread is just starting, whose number is not known yet. A
-/// SIGPIPE or a SIGHUP after the first signal does nothing, and the report is not told of it, as nobody asks by either for the
-/// end to be forced: each line a cleanup writes after the reader is gone raises a SIGPIPE, and as its terminal is closed a
-/// program of an interactive bash is sent two SIGHUP, one by the system and one by bash.
+/// program printed: it is process-runner-…, in the temporary folder, and open to this user alone. Where another thread than the
+/// one that this signal comes on waits or cleans up, that thread may see its programs end before the signal has ended this
+/// process, go on, and end the process by itself, with the status that it gives and the cleanup done in part or whole. What the
+/// programs started in groups of their own runs on, and so does a program that another thread is just starting, whose number is
+/// not known yet. A SIGPIPE or a SIGHUP after the first signal does nothing, and the report is not told of it, as nobody asks by
+/// either for the end to be forced: each line a cleanup writes after the reader is gone raises a SIGPIPE, and as its
+/// terminal is closed a program of an interactive bash is sent two SIGHUP, one by the system and one by bash.
 public func handleSignals() throws(Refused) {
   try handlersOfTheSystem.withLock { areTaken throws(Refused) in
     if areTaken { return }
