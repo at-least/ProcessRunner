@@ -3,13 +3,21 @@ import Foundation
 // What a start is refused for before any file is opened, as the system would do another thing than was asked, or lose what
 // a file holds, and say nothing of it.
 
-/// The system opens the input first, then empties the same file for the output, and the program finds nothing to read.
-func refuseToEmptyTheInput(
+/// The system opens the input first, then empties the same file for the output, and the program finds nothing to read. Where a
+/// path that names a descriptor empties nothing, as on macOS, and the input is given by such a path, the program has that
+/// descriptor's own rights to the file: by the same descriptor as its output it would write into what it still reads.
+func refuseAnOutputThatIsTheInput(
   _ input: String, before words: [String], in folder: String?, steps: [StepOfAStart]
 ) throws(Refused) {
   guard isRegularFile(input) else { return }
   let files = filesAsTheProgramHasThem(steps)
-  let written = files.filter { $0.file.isEmptied && isOneFile($0.path, input) }.map(\.file)
+  let descriptorOfTheInput = input.descriptorItNames
+  let written = files.filter { file, path in
+    let isByThatDescriptor =
+      file.use != .input && descriptorOfTheInput != nil
+      && path.descriptorItNames == descriptorOfTheInput
+    return (file.isEmptied || isByThatDescriptor) && isOneFile(path, input)
+  }.map(\.file)
   if written.isEmpty { return }
   let its = written.map {
     "its \($0.use.rawValue)\($0.path.bytesAre(input) ? "" : " (\($0.path))")"
@@ -31,11 +39,13 @@ func refuseToEmptyTheInput(
     default:
       "give another file in output: and one of its own in errors:, and put that of output: alone \(onceDone)"
     }
+  let whatFollows =
+    written.contains(where: \.isEmptied)
+    ? "which the system empties before the program reads it"
+    : "which the program would write into while it reads it, where this process has it open for writing too"
   throw Refused(
     "cannot start \(Running.firstWords(of: words))\(folder.map { " in \($0)" } ?? ""): its input and "
-      + "\(its.joined(separator: " and ")) are one file, \(input), which the system empties before the program reads it: "
-      + mend
-  )
+      + "\(its.joined(separator: " and ")) are one file, \(input), \(whatFollows): \(mend)")
 }
 
 /// The system ends each word, path and variable at a NUL, and would take what stands before it for the whole. It ends the

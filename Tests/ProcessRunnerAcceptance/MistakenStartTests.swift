@@ -67,39 +67,63 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
   }
 }
 
-/// The system has a link of its own by the input's name, and nobody is to put a file in its place. In a process of its own, as
-/// it changes its input.
+/// The system has a link of its own by the input's name, and nobody is to put a file in its place. macOS empties nothing by such
+/// a name, and opens the descriptor again for what it is open for: where that is reading and writing, the library alone keeps
+/// the program from writing into the file that it reads. In a process of its own, as it changes its input.
 @Test func anOutputThatIsTheInputOfThisProcessIsToBeReplacedByItsOwnPath() async {
   await #expect(processExitsWith: .success) {
     try inFolder { folder in
       let names = "\(folder)/names.txt"
       try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
-      let opened = unsafe open(names, O_RDONLY)
-      dup2(opened, 0)
-      for (input, output, shown, place) in [
-        ("/dev/stdin", names, " (\(names))", names),
-        ("/dev/stdin", "/dev/stdin", "", "the file which this process has as its standard input"),
-        (
-          "/dev/fd/0", "/dev/stdin", " (/dev/stdin)",
-          "the file which this process has as its standard input"
-        ),
-      ] {
-        let refused = refusal {
-          _ = try Running(["sort"], input: input, output: .file(output), errors: nowhere)
+      for rights in [O_RDONLY, O_RDWR] {
+        let opened = unsafe open(names, rights)
+        dup2(opened, 0)
+        let onceDone = "once the program has ended with exit status 0"
+        func another(inThePlaceOf place: String) -> String {
+          "give another file in output:, and put that in the place of \(place) \(onceDone)"
         }
-        #if canImport(Darwin)
-          if output != names {
-            #expect(refused == refusalOfTheInputsDescriptor(output, as: "output"))
-            continue
+        let itsInput = "the file which this process has as its standard input"
+        let rows: [(input: String, output: String?, errors: String?, its: String, mend: String)] = [
+          ("/dev/stdin", names, nil, "its output (\(names))", another(inThePlaceOf: names)),
+          ("/dev/stdin", "/dev/stdin", nil, "its output", another(inThePlaceOf: itsInput)),
+          (
+            "/dev/fd/0", "/dev/stdin", nil, "its output (/dev/stdin)",
+            another(inThePlaceOf: itsInput)
+          ),
+          (
+            "/dev/fd/\(opened)", "/dev/fd/\(opened)", nil, "its output",
+            another(inThePlaceOf: "the file which this process has as its descriptor \(opened)")
+          ),
+          (
+            "/dev/stdin", nil, "/dev/fd/0", "its errors (/dev/fd/0)", "give another file in errors:"
+          ),
+          (
+            "/dev/stdin", names, "/dev/stdin", "its output (\(names)) and its errors",
+            "give another file in output: and one of its own in errors:, and put that of output: alone in the place of "
+              + "\(names) \(onceDone)"
+          ),
+        ]
+        for (input, output, errors, its, mend) in rows {
+          let refused = refusal {
+            _ = try Running(
+              ["sort"], input: input, output: output.map { .file($0) } ?? nowhere,
+              errors: errors.map { .file($0) } ?? nowhere)
           }
-        #endif
-        #expect(
-          refused
-            == "cannot start sort: its input and its output\(shown) are one file, \(input), which the system empties before the "
-            + "program reads it: give another file in output:, and put that in the place of \(place) once the program has ended "
-            + "with exit status 0")
+          var whatFollows = "which the system empties before the program reads it"
+          #if canImport(Darwin)
+            if output != names {
+              whatFollows =
+                "which the program would write into while it reads it, where this process has it open for writing too"
+            }
+          #endif
+          #expect(
+            refused
+              == "cannot start sort: its input and \(its) are one file, \(input), \(whatFollows): \(mend)"
+          )
+          #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+        }
+        close(opened)
       }
-      #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
     }
   }
 }

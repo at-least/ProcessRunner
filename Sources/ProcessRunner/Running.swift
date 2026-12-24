@@ -139,13 +139,22 @@ public struct Running: ~Copyable, Sendable {
   /// A start is refused too, before any file is emptied, where its output or its errors would go to the file of the
   /// program itself, or to that of its input, by a link too: the system would empty that one before the program reads it.
   /// A device, as /dev/null or a terminal, holds nothing to empty, and may be both.
+  ///
   /// A path that names a descriptor is opened in the program, which has its input as 0 by then: one is seen by the spellings
   /// /dev/stdin, /dev/fd/0 and /proc/self/fd/0. Spelled otherwise, as by a link to /dev/stdin, by /dev/./stdin or by
-  /// /proc/thread-self/fd/0, it is not seen, and Linux empties the input and starts the program. macOS empties no file by a
-  /// path that names a descriptor, and refuses to open one for writing that is open for reading alone, as the program's input
-  /// is. There it is the spelling of `input` that counts: the file that this process has as its own input is seen by those
-  /// names alone. With `input: "/dev/./stdin"`, or a link to /dev/stdin, and that file's own path in `output` or `errors`, it is
-  /// emptied and the program started.
+  /// /proc/thread-self/fd/0, it is not seen, and Linux empties the input and starts the program.
+  ///
+  /// macOS empties no file by a path that names a descriptor. It opens that descriptor again, and only for what it is open for
+  /// already. So it is the spelling of `input` that counts there too, where `output` or `errors` names the program's input by its
+  /// descriptor, as by `.file("/dev/stdin")`, or by the descriptor that `input` names, and that is a file:
+  /// - With `input: "/dev/stdin"`, or another name of a descriptor that is seen, this library refuses the start, before any
+  ///   file is opened: nothing would be emptied, but where this process has that file open for writing too, the program would
+  ///   write into it while it reads it.
+  /// - With the file's own path as `input` the system refuses the start, as the program has its input open for reading alone.
+  /// - With a name of the descriptor that is not seen, as "/dev/./stdin" or a link to /dev/stdin, in `input`, or in `output` or
+  ///   `errors` where `input` names a descriptor, neither refuses it where this process has the file open for writing too, and
+  ///   the program writes into it. With such an `input` the file's own path in `output` or `errors` is not seen as the same
+  ///   file either: it is emptied, and the program started.
   ///
   /// A refused start may have emptied the files of `output` and `errors` all the same, or made them. It has where the
   /// system refused the program itself, as a script whose interpreter is not there, or the folder it was to start in: the
@@ -295,7 +304,7 @@ public struct Running: ~Copyable, Sendable {
           + "\(file.use == .output ? "goes" : "go") to the file of the program itself: give another file in \(use):"
       )
     }
-    try refuseToEmptyTheInput(input, before: words, in: folder, steps: steps)
+    try refuseAnOutputThatIsTheInput(input, before: words, in: folder, steps: steps)
     // what this process printed stays before what the program prints. A stream of the caller's own is the caller's to
     // flush, as the words on this start ask: fflush(nil) would wait for the lock of each stream there is, and one that
     // another thread reads would hold the start until its read ends
