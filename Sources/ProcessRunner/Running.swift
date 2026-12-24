@@ -474,7 +474,8 @@ public struct Running: ~Copyable, Sendable {
 
   /// Waits for its end. What the program started runs on after that end; where the program runs past `bound`, it is
   /// ended together with what it started, as one let go of is, and its end is `.stopped`, which says by its `Stop` whether it was
-  /// killed and what may still run. A bound of 0 or less is refused: `end()` ends a program now.
+  /// killed and what may still run. A bound of 0 or less is refused: `end()` ends a program now, and `wait(upTo: .zero)`
+  /// gives up one that has ended and leaves running what it started.
   ///
   /// `bound` counts from this call, and not from the program's start: one that `wait(upTo: .seconds(30))` was called for just
   /// before, and this with 570 seconds, has had 600, and its end has 570 seconds as `after`. A caller that waits in turns writes
@@ -499,7 +500,8 @@ public struct Running: ~Copyable, Sendable {
     if bound <= .zero {
       throw Refused(
         "wait(stoppingAfter:) was given \(bound.inWords) for \(words): write end() in its place, which asks the program to end now "
-          + "and gives its end, or give a bound above 0. The program is ended by this refusal, as one that is let go of is"
+          + "and gives its end, and ends what one that has ended left in its group; or wait(upTo: .zero), which gives up one that has ended "
+          + "and leaves running what it started; or give a bound above 0. The program is ended by this refusal, as one that is let go of is"
       )
     }
     let waited = try wait(upTo: bound)

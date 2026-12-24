@@ -1144,7 +1144,8 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
     #expect(
       refused
         == "wait(stoppingAfter:) was given \(said) for sleep 300: write end() in its place, which asks the program to end now and gives "
-        + "its end, or give a bound above 0. \(ended)")
+        + "its end, and ends what one that has ended left in its group; or wait(upTo: .zero), which gives up one that has ended and "
+        + "leaves running what it started; or give a bound above 0. \(ended)")
     #expect(try !isRunning(pid))
     let notStarted =
       "cannot start sleep 300: stoppingAfter: is \(said), and a bound is above 0: give the time that the program may run for, or start "
