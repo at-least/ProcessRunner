@@ -444,25 +444,25 @@ public struct Running: ~Copyable, Sendable {
       var handled = signalsHandled()
       unsafe pthread_sigmask(SIG_BLOCK, &handled, &before)
       defer { unsafe pthread_sigmask(SIG_SETMASK, &before, nil) }
-      (started, slot, status, scoreNotSetBack) = try oneStartAtATime.withLock { _ throws(Refused) in
-        guard let slot = (0..<ProgramSlots.count).first(where: { unsafe programs[$0].isFree })
-        else {
-          throw Refused(
-            "cannot start \(Self.firstWords(of: words)): \(ProgramSlots.count) programs are started and not waited for: wait for "
-              + "one of them, or let go of it, before this start")
+      (started, slot, status, scoreNotSetBack) = try ProgramSlot.RightToStart.oneStartAtATime
+        .withLock { right throws(Refused) in
+          guard let slot = right.freeSlot() else {
+            throw Refused(
+              "cannot start \(Self.firstWords(of: words)): \(ProgramSlots.count) programs are started and not waited for: wait for "
+                + "one of them, or let go of it, before this start")
+          }
+          var started = pid_t()
+          let (status, scoreNotSetBack) = right.scoredToDieFirst {
+            unsafe posix_spawn(&started, program, &actions, &attributes, argv, envp)
+          }
+          guard status == 0 else { return (started, slot, status, scoreNotSetBack) }
+          right.take(slot, for: started, isOfTheCleanup: isOfTheCleanup)
+          if !isOfTheCleanup, let signal = interruptingSignal {
+            unsafe programs[slot].signalOnce(
+              signalThatAsksToEnd(atTheFirst: signal), to: started)
+          }
+          return (started, slot, status, scoreNotSetBack)
         }
-        var started = pid_t()
-        let (status, scoreNotSetBack) = scoredToDieFirst {
-          unsafe posix_spawn(&started, program, &actions, &attributes, argv, envp)
-        }
-        guard status == 0 else { return (started, slot, status, scoreNotSetBack) }
-        unsafe programs[slot].take(for: started, isOfTheCleanup: isOfTheCleanup)
-        if !isOfTheCleanup, let signal = interruptingSignal {
-          unsafe programs[slot].signalOnce(
-            signalThatAsksToEnd(atTheFirst: signal), to: started)
-        }
-        return (started, slot, status, scoreNotSetBack)
-      }
     }
     // looked at with no other start held
     guard status == 0 else {
@@ -1079,46 +1079,39 @@ private var programs: UnsafeMutablePointer<ProgramSlot> {
   unsafe sharedWithTheHandler.pointee.programs.block
 }
 
-/// Held by a start from its look for a free slot until its program is in it, which is as long as the system takes to make the
-/// program: a pipe with a name among its files holds that until its other end is opened. Two starts at once would find the same
-/// slot free; and on Linux one would take the raised score for this process's own and leave it with that. macOS has no such
-/// score, and there it is the choice of the free slot alone that takes one start at a time. It guards no value: what is
-/// known of a program is held by its `Running`. It is a lock, as a start is made in a `defer` or a `deinit` and on threads that
-/// have no task, where no owner can be waited for.
-// one-owner: outside-the-process: this process's own score for the kernel's choice out of memory, one for the whole process, which a start on Linux raises, makes its program under and writes back
-private let oneStartAtATime = Mutex<Void>(())
-
-/// Starts a program by `start`. On Linux, out of memory, the kernel kills the process whose score is highest, and a
-/// session's own (an agent's, its shell's) is often larger than any one test: what this library starts is scored above
-/// them, so what dies is work that can run again. A program takes its score from its parent as it is made, so this
-/// process has the score while it starts one, and its own again after; a score written to the started program would
-/// miss what that had started by then. One caller at a time, as the score is the whole process's.
-///
-/// By one descriptor, taken before the score is raised: another thread may have taken the last file by the time it is to be
-/// written back. Where none is to be had, as the system has no such file, lets it be read or raised by nobody or has no file
-/// left to open, the program starts with the score that this process has.
-private func scoredToDieFirst(
-  _ start: () -> Int32
-) -> (status: Int32, scoreNotSetBack: ScoreNotSetBack?) {
-  #if os(Linux)
-    let file = scoreOfThisProcessOpened()
-    if file == -1 { return (start(), nil) }
-    defer { close(file) }
-    // as many as a number from -1000 to 1000 takes, and the end of its line
-    var own = [UInt8](repeating: 0, count: 6)
-    let size = unsafe read(file, &own, own.count)
-    let raised = Array("\(ScoreNotSetBack.raised)".utf8)
-    guard size > 0, unsafe write(file, raised, raised.count) == raised.count else {
+extension ProgramSlot.RightToStart {
+  /// Starts a program by `start`. On Linux, out of memory, the kernel kills the process whose score is highest, and a
+  /// session's own (an agent's, its shell's) is often larger than any one test: what this library starts is scored above
+  /// them, so what dies is work that can run again. A program takes its score from its parent as it is made, so this
+  /// process has the score while it starts one, and its own again after; a score written to the started program would
+  /// miss what that had started by then. By the right alone, as the score is the whole process's.
+  ///
+  /// By one descriptor, taken before the score is raised: another thread may have taken the last file by the time it is to be
+  /// written back. Where none is to be had, as the system has no such file, lets it be read or raised by nobody or has no file
+  /// left to open, the program starts with the score that this process has.
+  fileprivate func scoredToDieFirst(
+    _ start: () -> Int32
+  ) -> (status: Int32, scoreNotSetBack: ScoreNotSetBack?) {
+    #if os(Linux)
+      let file = scoreOfThisProcessOpened()
+      if file == -1 { return (start(), nil) }
+      defer { close(file) }
+      // as many as a number from -1000 to 1000 takes, and the end of its line
+      var own = [UInt8](repeating: 0, count: 6)
+      let size = unsafe read(file, &own, own.count)
+      let raised = Array("\(ScoreNotSetBack.raised)".utf8)
+      guard size > 0, unsafe write(file, raised, raised.count) == raised.count else {
+        return (start(), nil)
+      }
+      let status = start()
+      if unsafe write(file, own, size) == size { return (status, nil) }
+      let error = errno
+      let number = String(decoding: own[..<size].filter { $0 != UInt8(ascii: "\n") }, as: UTF8.self)
+      return (status, ScoreNotSetBack(own: number, error: error))
+    #else
       return (start(), nil)
-    }
-    let status = start()
-    if unsafe write(file, own, size) == size { return (status, nil) }
-    let error = errno
-    let number = String(decoding: own[..<size].filter { $0 != UInt8(ascii: "\n") }, as: UTF8.self)
-    return (status, ScoreNotSetBack(own: number, error: error))
-  #else
-    return (start(), nil)
-  #endif
+    #endif
+  }
 }
 
 /// This process's own score, which it is left without.

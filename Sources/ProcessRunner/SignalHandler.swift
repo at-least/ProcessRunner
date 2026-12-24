@@ -168,7 +168,7 @@ func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 {
 }
 
 /// The handler asks each program of the work's to end, as a signal sent to this process alone would leave them running. A slot is
-/// taken by a start that holds `oneStartAtATime`, and given up by the one that holds its program, which waits for nothing.
+/// taken by a start that has the `RightToStart`, and given up by the one that holds its program, which waits for nothing.
 @safe struct ProgramSlots: ~Copyable {
   static let count = 256
   /// Made with the value, as the handler may not allocate, and never freed.
@@ -204,10 +204,10 @@ struct ProgramSlot: ~Copyable {
   // one-owner: signal-handler: the handler of a signal tells by it an end that this library took from one that is gone by another way
   private let isWaitedForByThisLibrary = Atomic<Bool>(false)
 
-  var isFree: Bool { number.load(ordering: .sequentiallyConsistent) == 0 }
+  private var isFree: Bool { number.load(ordering: .sequentiallyConsistent) == 0 }
 
-  /// By a start alone, which holds `oneStartAtATime`, of a slot that is free.
-  func take(for pid: pid_t, isOfTheCleanup isMarked: Bool) {
+  /// Of a slot that is free, by the `RightToStart` alone.
+  private func take(for pid: pid_t, isOfTheCleanup isMarked: Bool) {
     // before the number: another thread's handler that finds the number reads what this says of it
     isOfTheCleanup.store(isMarked, ordering: .sequentiallyConsistent)
     isWaitedForByThisLibrary.store(false, ordering: .sequentiallyConsistent)
@@ -252,6 +252,36 @@ struct ProgramSlot: ~Copyable {
   private func sendWhereItIsItsOwn(_ signal: Int32, to pid: pid_t) {
     if !endIsTaken(of: pid) || isWaitedForByThisLibrary.load(ordering: .sequentiallyConsistent) {
       sendToTheGroup(pid, signal)
+    }
+  }
+}
+
+extension ProgramSlot {
+  /// What one start at a time may do: choose a free slot, have its program scored to die first (`scoredToDieFirst`, in
+  /// Running.swift) and put it into the slot. The value is in a lock and is not copied, and nothing else makes one: who does not hold the
+  /// lock has none of the three to call.
+  struct RightToStart: ~Copyable {
+    /// Held by a start from its look for a free slot until its program is in it, which is as long as the system takes to make the
+    /// program: a pipe with a name among its files holds that until its other end is opened. Two starts at once would find the same
+    /// slot free; and on Linux one would take the raised score for this process's own and leave it with that. macOS has no such
+    /// score, and there it is the choice of the free slot alone that takes one start at a time. It guards no data: what is
+    /// known of a program is held by its `Running`, and the handler reads the slots without it. It is a lock, as a start is made in a
+    /// `defer` or a `deinit` and on threads that have no task, where no owner can be waited for.
+    // one-owner: outside-the-process: this process's own score for the kernel's choice out of memory, one for the whole process, which a start on Linux raises, makes its program under and writes back
+    static let oneStartAtATime = Mutex(RightToStart())
+
+    private init() {}
+
+    /// Nil where each has a program.
+    func freeSlot() -> Int? {
+      (0..<ProgramSlots.count).first {
+        unsafe sharedWithTheHandler.pointee.programs.block[$0].isFree
+      }
+    }
+
+    func take(_ slot: Int, for pid: pid_t, isOfTheCleanup: Bool) {
+      unsafe sharedWithTheHandler.pointee.programs.block[slot].take(
+        for: pid, isOfTheCleanup: isOfTheCleanup)
     }
   }
 }
