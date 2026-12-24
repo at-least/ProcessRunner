@@ -64,7 +64,8 @@ wait takes with it what it left in its group.
   - With `output: .ofThisProcess, errors: .ofThisProcess` the program itself writes into your process's own output and errors. Your
     process neither sees nor changes what it writes.
   - `.file(path)` given for either sends that one into the file there, which is emptied first. Where the errors went to a file,
-    what `run` throws for a program that ended by itself names that file.
+    what `run` throws for a program that ended by itself names that file. Where the path is one of a pipe with a name, the start holds,
+    with no bound, until something else has opened the pipe's other end.
 - `answer` gives what a program printed to its output, and throws with its last errors unless it ends with exit
   status 0. What a program that succeeds wrote to its errors, as a warning, `answer` leaves out: `attempt` gives that.
 - `attempt` gives how a program ended, whatever the end, and what it printed to its output and to its errors, the two apart. It is
@@ -102,8 +103,8 @@ the program reads nothing.
 - `killThenEndWhatItStarted()` kills the program at once, and lets the filters it writes to end by themselves.
 - `pid` is its number, and `processes()` gives those of all the processes it runs as, to look at one that hangs before it is ended.
 
-The bound of a wait begins once the program is started, and a start has none: where a file that you give is a pipe with a name, the start
-holds until the pipe's other end is opened.
+The bound of a wait begins once the program is started, and a start has none: a pipe with a name holds it as `input:` too, until something
+has opened that for writing.
 
 ## How a program is found, and its variables
 
@@ -146,9 +147,11 @@ A program that cannot be started is refused by a `Refused`, whose description sa
 the program was stopped, and of `answer` also where it failed by itself. It is never `.exited(0)`: a program that ended so did what it was to
 do, and what is wrong is another thing.
 
-A wait throws in two cases:
+A wait throws in three cases:
 
 - a signal ended it (see [Signals](#signals));
+- it was given a time that it refuses, `wait(stoppingAfter:)` one of 0 or less and `wait(upTo:)` one below 0: the program is ended then.
+  `run`, `attempt`, `attemptInOneLog` and `answer` refuse a bound of 0 or less before they start the program;
 - your process took the program's end by another way, as by a wait for any child (see [Rare failures](#rare-failures)).
 
 `end()`, `endWhatItStartedThenItself()` and `killThenEndWhatItStarted()` throw too where the program had ended by itself and something of what
@@ -159,7 +162,7 @@ still run.
 
 Where your tool knows better than a refusal, as which package holds a program that no folder of the PATH does, throw
 `refused.replacingDescription(with: "…")`. It has your words, and keeps the `notOnThePath`, the `end` and the `mayStillRun` of the refusal, which
-code further out may read.
+code further out may read. Where `mayStillRun` is not nil, have your words hold what it says too, as nothing puts it there.
 
 ## Signals
 
