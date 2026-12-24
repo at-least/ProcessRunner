@@ -9,6 +9,11 @@ import Synchronization
 /// `wait(stoppingAfter: programTimeBound)`.
 public let programTimeBound: Duration = .seconds(3600)
 
+/// The bytes that `attempt`, `attemptInOneLog` and `answer` give a program for its output, and as many for its errors, unless their
+/// caller gives its own bound by `outputUpTo:`: 64 MiB, which is more than a program prints that is to be read whole, and which
+/// this process can hold. `run` has no such bound, as it reads nothing of what the program prints, nor has `Running`.
+public let programOutputBound = 64 << 20
+
 @available(
   *, unavailable, renamed: "programTimeBound",
   message: "it is a Duration, where programBound was a number of seconds"
@@ -513,18 +518,29 @@ public struct Running: ~Copyable, Sendable {
           + "and leaves running what it started; or give a bound above 0. The program is ended by this refusal, as one that is let go of is"
       )
     }
-    let waited = try wait(upTo: bound)
+    return try wait(stoppingAfter: bound, printingInto: []).end
+  }
+
+  /// As `wait(stoppingAfter:)`, of a bound above 0; and a program that has printed more into one of `files` than that may hold is
+  /// ended as one past its time is. With the size of each file: the last one seen, which is that after the program's end, or a
+  /// larger one that it was ended for.
+  consuming func wait(stoppingAfter bound: Duration, printingInto files: [PrintedFile]) throws
+    -> (end: End, sizes: [Int])
+  {
+    let waited = try wait(upTo: bound, orUntilOneIsPastItsBound: files)
     switch consume waited {
-    case .ended(let end): return end
+    case .ended(let end): return (end, files.map(\.size))
     case .running(let still):
+      let sizes = files.map(\.size)
+      let passed = zip(files, sizes).first { $0.bound < $1 }?.0
       let (words, pid) = (still.words, still.pid)
       let ended = try still.endThrowingForASignal(leavesWhatOneThatHadEndedLeft: true)
       var end = try Self.end(of: words, pid, ended)
       if case .stoppedByThisProcess(var stop) = end {
-        stop.after = bound
+        if let passed { stop.outputBoundPassed = passed.bound } else { stop.after = bound }
         end = .stoppedByThisProcess(stop)
       }
-      return end
+      return (end, zip(files, sizes).map { max($0.size, $1) })
     }
   }
 
@@ -584,8 +600,15 @@ public struct Running: ~Copyable, Sendable {
           + "as by max(.zero, …) of what is left of a time. The program is ended by this refusal, as one that is let go of is"
       )
     }
+    return try wait(upTo: time, orUntilOneIsPastItsBound: [])
+  }
+
+  /// As `wait(upTo:)`, of a time of 0 or more, but no longer than until one of `files` holds more than it may.
+  private consuming func wait(
+    upTo time: Duration, orUntilOneIsPastItsBound files: [PrintedFile]
+  ) throws -> Waited {
     let pid = self.pid
-    let end = Result { try endWithin(time) }
+    let end = Result { try endWithin(time, orUntilOneIsPastItsBound: files) }
     // not by `endThrowingForASignal`: that may return, and the program is needed below where no signal came
     if aSignalAskedItToEnd() {
       let ended = endForGood()
@@ -607,17 +630,23 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
-  /// Its end, or nil where it still runs after `time`, or as a signal that asked it to end came: that is looked for by
-  /// the caller, after this, so that the end is the signal's also where the program was waited for elsewhere. Its number
-  /// stays its own.
-  private borrowing func endWithin(_ time: Duration) throws -> End? {
+  /// Its end, or nil where it still runs after `time`, or as one of `files` holds more than it may, or as a signal that asked
+  /// it to end came: that is looked for by the caller, after this, so that the end is the signal's also where the program was
+  /// waited for elsewhere. Its number stays its own.
+  private borrowing func endWithin(
+    _ time: Duration, orUntilOneIsPastItsBound files: [PrintedFile]
+  ) throws -> End? {
     let limit = ContinuousClock.now + time
     // short at first, as most programs (git, a version) end in a few milliseconds
     var pause: useconds_t = 1_000
     while true {
       if let end = try itsEndNow() { return end }
       // polled once more after the time, so a program that ended within it is not given back
-      if aSignalAskedItToEnd() || ContinuousClock.now > limit { return nil }
+      if aSignalAskedItToEnd() || ContinuousClock.now > limit
+        || files.contains(where: { $0.size > $0.bound })
+      {
+        return nil
+      }
       usleep(pause)
       pause = min(pause * 2, 20_000)
     }
@@ -761,7 +790,9 @@ public struct Running: ~Copyable, Sendable {
     do {
       while true {
         // asked before the first look too: where this process waited for it by another way, its number may be another's
-        let hasEndedByItself = try endWithin(limit == nil ? .zero : .milliseconds(10)) != nil
+        let hasEndedByItself =
+          try endWithin(limit == nil ? .zero : .milliseconds(10), orUntilOneIsPastItsBound: [])
+          != nil
         if hasEndedByItself || aSignalAskedItToEnd() { break }
         if let limit, ContinuousClock.now > limit { break }
         let now: [ProcessRow]

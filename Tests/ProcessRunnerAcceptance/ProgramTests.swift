@@ -1095,6 +1095,10 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   #expect(said(Stop(after: half, isKilled: false)) == past + asked + saidOfItsBound)
   #expect(said(Stop(after: half, isKilled: true)) == "\(past): \(isKilled)\(saidOfItsBound)")
   #expect(said(Stop(after: nil, isKilled: false)) == byTheCaller + asked)
+  // its mend is the call's to say, which knows what the program wrote into
+  #expect(
+    said(Stop(after: nil, isKilled: false, outputBoundPassed: 64))
+      == "its stop past its bound of 64 bytes: \(isAskedAlone)")
   #expect(said(Stop(after: nil, isKilled: true)) == "\(byTheCaller): \(isKilled)")
   let known = MayStillRun(
     program: 12,
@@ -1411,6 +1415,138 @@ func anAnswersRefusalHoldsTheEndOfALineWithNoEndFromAWholeCharacterOn(
       == "word\n\(Running.firstWords(of: words)) ended with exit status 3")
 }
 
+/// The three calls that give what a program prints, as a text for each file it prints into.
+enum CallThatGivesText: CaseIterable {
+  case attempt, attemptInOneLog, answer
+
+  func texts(
+    of words: [String], outputUpTo bytes: Int = programOutputBound,
+    stoppingAfter bound: Duration = timeThatOnlyAFaultTakes
+  ) throws -> [String] {
+    switch self {
+    case .attempt:
+      let (_, output, errors) = try ProcessRunner.attempt(
+        words, outputUpTo: bytes, stoppingAfter: bound)
+      return [output, errors]
+    case .attemptInOneLog:
+      return [
+        try ProcessRunner.attemptInOneLog(words, outputUpTo: bytes, stoppingAfter: bound).log
+      ]
+    case .answer:
+      return [try ProcessRunner.answer(words, outputUpTo: bytes, stoppingAfter: bound)]
+    }
+  }
+
+  /// What a refusal for more than `bound` says behind the end.
+  func saidOfMore(_ stream: String, held: Int, than bound: Int) -> String {
+    let (its, mend) =
+      switch self {
+      case .attemptInOneLog:
+        (
+          "its output and its errors held \(held) bytes together",
+          "one .file(…) as output: and as errors:, and read that in parts"
+        )
+      case .attempt, .answer:
+        (
+          "its \(stream) held \(held) bytes",
+          "output: .file(…) and errors: .file(…), and read those in parts"
+        )
+      }
+    return
+      "\(its), more than the \(bound) of outputUpTo:, and a part of it is not given as the whole: have it print less, give a larger "
+      + "outputUpTo:, or call run with \(mend)"
+  }
+}
+
+/// It writes 6 bytes to the one and 70000 at once to the other, and would run for 300 seconds then.
+@Test(arguments: CallThatGivesText.allCases, ["output", "errors"])
+func aProgramThatPrintsMoreThanItsBoundIsEndedAndTheCallSaysWhatHeldMoreAndWhereItCanGo(
+  call: CallThatGivesText, stream: String
+) throws {
+  let words = [
+    "perl", "-e",
+    #"($more, $few) = $ARGV[0] eq "output" ? (*STDOUT, *STDERR) : (*STDERR, *STDOUT); "#
+      + #"syswrite $few, "a few\n"; syswrite $more, "x" x 70000; sleep 300"#, stream,
+  ]
+  let began = ContinuousClock.now
+  let refused = #expect(throws: Refused.self) { try call.texts(of: words, outputUpTo: 65_536) }
+  #expect(ContinuousClock.now - began < timeThatOnlyAFaultTakes)
+  let error = try #require(refused)
+  guard case .stoppedByThisProcess(let stop) = error.end else {
+    Issue.record("its end is no stop: \(error)")
+    return
+  }
+  #expect(stop.outputBoundPassed == 65_536)
+  #expect(stop.after == nil)
+  #expect(stop.mayStillRun == nil)
+  let held = call.saidOfMore(
+    stream, held: call == .attemptInOneLog ? 70_006 : 70_000, than: 65_536)
+  let shown =
+    switch (call, stream) {
+    case (.answer, "output"): "a few\n"
+    case (.answer, _):
+      "(the first 53616 of the 70000 bytes of its errors are left out, whose lines were not counted)\n"
+        + String(repeating: "x", count: 16_384) + "\n"
+    default: ""
+    }
+  #expect(
+    error.description
+      == "\(shown)\(Running.firstWords(of: words)) ended with its stop past its bound of 65536 bytes: "
+      + "\(stop.isKilled ? isKilled : isAskedAlone). I\(held.dropFirst())")
+}
+
+/// It may have ended by itself before its size was looked at: which of the two its end is hangs on the machine, and the call is
+/// refused for either.
+@Test(arguments: CallThatGivesText.allCases)
+func whatFillsTheBoundIsGivenWholeAndOneByteMoreIsRefused(call: CallThatGivesText) throws {
+  let bound = 100_000
+  func words(_ bytes: Int) -> [String] { ["perl", "-e", #"print "x" x $ARGV[0]"#, "\(bytes)"] }
+  let given = try call.texts(of: words(bound), outputUpTo: bound)
+  #expect(given.first == String(repeating: "x", count: bound))
+  let refused = #expect(throws: Refused.self) {
+    try call.texts(of: words(bound + 1), outputUpTo: bound)
+  }
+  let error = try #require(refused)
+  let held = call.saidOfMore("output", held: bound + 1, than: bound)
+  if error.end == .exited(0) {
+    #expect(
+      error.description
+        == "\(Running.firstWords(of: words(bound + 1))) ended with exit status 0, but \(held)")
+  } else {
+    #expect(error.description.hasSuffix(". I\(held.dropFirst())"), "\(error)")
+  }
+}
+
+/// A MiB to the one, which is all that its bound allows, by turns with a line to the other.
+@Test(arguments: ["output", "errors"])
+func aFloodOfTheOneOfOutputAndErrorsWithinItsBoundTakesNothingFromTheOther(flooded: String) throws {
+  let mebibyte = 1 << 20
+  let (end, output, errors) = try attempt(
+    [
+      "perl", "-e",
+      #"($flood, $lines) = $ARGV[0] eq "output" ? (*STDOUT, *STDERR) : (*STDERR, *STDOUT); "#
+        + #"for (1 .. 1024) { syswrite $flood, "x" x 1024; syswrite $lines, "line $_\n" }"#,
+      flooded,
+    ], outputUpTo: mebibyte, stoppingAfter: timeThatOnlyAFaultTakes)
+  let (flood, lines) = flooded == "output" ? (output, errors) : (errors, output)
+  #expect(end == .exited(0))
+  #expect(flood == String(repeating: "x", count: mebibyte))
+  #expect(lines == (1...1024).map { "line \($0)" }.joined(separator: "\n"))
+}
+
+@Test(arguments: CallThatGivesText.allCases, [0, -1])
+func aBoundOfNoBytesIsRefusedBeforeTheStart(call: CallThatGivesText, bytes: Int) throws {
+  try inFolder { folder in
+    let words = ["touch", "\(folder)/started"]
+    #expect(
+      refusal { _ = try call.texts(of: words, outputUpTo: bytes) }
+        == "cannot start \(Running.firstWords(of: words)): outputUpTo: is \(bytes), and a bound is above 0: give the bytes that "
+        + "the program may print, or, where nothing of them is to be read, call run with output: .file(\"/dev/null\")"
+    )
+    #expect(!FileManager.default.fileExists(atPath: "\(folder)/started"))
+  }
+}
+
 /// The peak of a process of its own, in KiB, whose `call` is made of a program that prints so many MiB and ends with `status`;
 /// and what that process says before it.
 private func peakOfMemory(
@@ -1427,6 +1563,15 @@ private func peakOfMemory(
   let peak = try #require(Int(found.2))
   print("\(#function): \(call) had \(peak) KiB at its peak")
   return (peak, String(found.1))
+}
+
+/// It prints 400 MiB to its output and as many to its errors: a process that held the bound of one would have 64 MiB.
+@Test(arguments: ["attempt", "attemptInOneLog", "answer"])
+func theMemoryOfACallDoesNotFollowWhatTheProgramPrints(call: String) throws {
+  let (peak, said) = try peakOfMemory(
+    of: call, mebibytesOfOutput: 400, mebibytesOfErrors: 400, status: 0)
+  #expect(said.contains("more than the 67108864 of outputUpTo:"), "\(said.suffix(600))")
+  #expect(peak < 48 * 1024)
 }
 
 /// Its errors are 60 MiB. A process that held them once would have more than those.

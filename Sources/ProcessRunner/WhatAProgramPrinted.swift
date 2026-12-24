@@ -1,5 +1,18 @@
 import Foundation
 
+/// A file that the library has a program print into, to give what it holds.
+struct PrintedFile {
+  let path: String
+  /// Which of the two it holds, or both.
+  let holds: [FileOfAStart.Use]
+  /// The bytes that it may hold.
+  let bound: Int
+
+  /// By its name alone, as this is asked again and again while the program runs. 0 where it is not there or cannot be asked for,
+  /// which the read of it says.
+  var size: Int { fileStatus(path).map { Int($0.st_size) } ?? 0 }
+}
+
 /// The system's number of why a file could not be read.
 struct FileNotRead: Error { let error: Int32 }
 
@@ -63,6 +76,28 @@ struct FileToRead: ~Copyable {
     }
     return 0
   }
+}
+
+/// What a program printed into a file, as far as `size`, with U+FFFD for what is no UTF-8. Read in parts, so that it is held once.
+func text(ofFile path: String, upTo size: Int) throws(FileNotRead) -> String {
+  let file = try FileToRead(path)
+  var text = ""
+  text.reserveCapacity(min(size, file.size))
+  var start = 0
+  while start < size {
+    var part = try file.bytes(start..<min(start + 65_536, size))
+    if part.isEmpty { break }
+    // what may be a character's first bytes alone is read again with the rest of it
+    if start + part.count < size,
+      let last = part.indices.suffix(3).last(where: { part[$0] >= 0xC0 }),
+      last > 0
+    {
+      part.removeSubrange(last...)
+    }
+    text += String(decoding: part, as: UTF8.self)
+    start += part.count
+  }
+  return text
 }
 
 /// The last lines of a program's output or errors, for a refusal to show: nil where that holds nothing but line ends. The

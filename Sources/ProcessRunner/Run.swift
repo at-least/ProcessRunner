@@ -79,6 +79,14 @@ private func whereItsWordsAre(
 /// started, and its end is `.stoppedByThisProcess`, which says what may still run: `output` and `errors` are what it had printed
 /// by then. A bound of 0 or less is refused.
 ///
+/// `outputUpTo` is how many bytes the output may have, and as many the errors, each of the two by itself, as both are held in this
+/// process's memory. A program that prints more is ended as one past its time is, and the call is refused, as a part is never
+/// given as the whole: the refusal says which of the two it was and how much that held, and has the end as its `end`, which is
+/// the program's own where that came first. The sizes are looked at each time that this call looks whether the program has
+/// ended, 20 milliseconds apart at the most, and once more after its end: what it writes between two looks, and in its time to
+/// end, stands beyond the bound on the disk of the temporary folder until this call is over. For a larger output, `run` has it
+/// written to a file, `output: .file(…)`, which the caller reads in parts. A bound of 0 or less is refused.
+///
 /// Refused too where what it printed cannot be read back: the folder it printed into is left then, for that to be read there,
 /// and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder cannot be removed,
 /// which may hold what was printed still. Of a program that ran past `bound` either refusal has the `.stoppedByThisProcess` as
@@ -88,29 +96,28 @@ private func whereItsWordsAre(
 /// is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter bound: Duration = programTimeBound
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, output: String, errors: String) {
   try attempt(
-    words, in: folder, environment: environment, stoppingAfter: bound, atASignal: .endsAsWork)
+    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    atASignal: .endsAsWork)
 }
 
-/// As `attempt(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what that
-/// does, and why the bound is named too.
+/// As `attempt(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what
+/// that does, and why the bound is named too.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter bound: Duration, atASignal: AtASignal
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, output: String, errors: String) {
   try refuseNoTime(bound, for: words)
+  try refuseNoOutput(bytes, for: words)
   return try inScratch(of: words) { scratch in
-    let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
-    let end = try Running(
-      words, in: folder, environment: environment, output: .file(output),
-      errors: .file(errors), atASignal: atASignal, scratch: scratch
-    ).wait(stoppingAfter: bound)
-    func read(_ file: String) throws(NotReadBack) -> String {
-      try trimmedText(ofFile: file, printedBy: words, whichEndedWith: end)
-    }
-    return (made: (end, try read(output), try read(errors)), endToSay: end)
+    let printed = try Printed(
+      by: words, in: folder, environment: environment, isInOneFile: false, outputUpTo: bytes,
+      stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
+    try printed.refuseWhatIsPastItsBound()
+    let (output, errors) = (try printed.text(of: .output), try printed.text(of: .errors))
+    return (made: (printed.end, output, errors), endToSay: printed.end)
   }
 }
 
@@ -119,30 +126,31 @@ public func attempt(
 /// the program answers, of one that ended with exit status 0 too, and nothing tells the two apart. `attempt` gives them apart,
 /// and `answer` the output alone.
 ///
-/// All else is as at `attempt(_:in:environment:stoppingAfter:)`.
+/// `outputUpTo` is how many bytes the two may have together. All else is as at
+/// `attempt(_:in:environment:outputUpTo:stoppingAfter:)`.
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter bound: Duration = programTimeBound
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, log: String) {
   try attemptInOneLog(
-    words, in: folder, environment: environment, stoppingAfter: bound, atASignal: .endsAsWork)
+    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    atASignal: .endsAsWork)
 }
 
-/// As `attemptInOneLog(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what
-/// that does, and why the bound is named too.
+/// As `attemptInOneLog(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal`
+/// tells what that does, and why the bound is named too.
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter bound: Duration, atASignal: AtASignal
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, log: String) {
   try refuseNoTime(bound, for: words)
+  try refuseNoOutput(bytes, for: words)
   return try inScratch(of: words) { scratch in
-    let output = "\(scratch)/output"
-    let end = try Running(
-      words, in: folder, environment: environment, output: .file(output),
-      errors: .file(output), atASignal: atASignal, scratch: scratch
-    ).wait(stoppingAfter: bound)
-    let log = try trimmedText(ofFile: output, printedBy: words, whichEndedWith: end)
-    return (made: (end, log), endToSay: end)
+    let printed = try Printed(
+      by: words, in: folder, environment: environment, isInOneFile: true, outputUpTo: bytes,
+      stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
+    try printed.refuseWhatIsPastItsBound()
+    return (made: (printed.end, try printed.text(of: .output)), endToSay: printed.end)
   }
 }
 
@@ -173,7 +181,9 @@ public func attempt(
 /// program runs past `bound`, it is ended together with what it started. Refused where it ended otherwise than with
 /// exit status 0, with the last 40 lines of its errors, or of its output where it wrote no error, and no more than their last
 /// 16 KiB, before the end's whole words, and with it as `end`: what may still run past `bound` is said by that, as
-/// `Running.wait(stoppingAfter:)` says. A bound of 0 or less is refused. Refused too, with nothing of what it printed, where
+/// `Running.wait(stoppingAfter:)` says. A bound of 0 or less is
+/// refused. `outputUpTo` is as at `attempt(_:in:environment:outputUpTo:stoppingAfter:)`: the bound of the output, and of the
+/// errors by themselves, though they are not given. Refused too, with nothing of what it printed, where
 /// that cannot be read back: the folder it printed into is left then, for that to be read there, and the refusal says how both
 /// are done, to read it and to remove the folder. Refused too where that folder cannot be removed, which may hold what was
 /// printed still. The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after
@@ -181,40 +191,130 @@ public func attempt(
 /// cleanup's.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter bound: Duration = programTimeBound
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> String {
   try answer(
-    words, in: folder, environment: environment, stoppingAfter: bound, atASignal: .endsAsWork)
+    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    atASignal: .endsAsWork)
 }
 
-/// As `answer(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what that
+/// As `answer(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what that
 /// does, and why the bound is named too.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter bound: Duration, atASignal: AtASignal
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> String {
   try refuseNoTime(bound, for: words)
+  try refuseNoOutput(bytes, for: words)
   return try inScratch(of: words) { scratch in
-    let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
-    let end = try Running(
-      words, in: folder, environment: environment, output: .file(output),
-      errors: .file(errors), atASignal: atASignal, scratch: scratch
-    ).wait(stoppingAfter: bound)
+    let printed = try Printed(
+      by: words, in: folder, environment: environment, isInOneFile: false, outputUpTo: bytes,
+      stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
+    let end = printed.end
     guard end == .exited(0) else {
-      func lastOnes(_ use: FileOfAStart.Use, _ file: String) throws(NotReadBack) -> String? {
-        do { return try lastLines(of: use, inFile: file) } catch {
-          throw NotReadBack(file, error, printedBy: words, whichEndedWith: end, end: end)
-        }
-      }
-      let said = try lastOnes(.errors, errors) ?? lastOnes(.output, output)
+      // an output past its bound is not the program's word on why it failed
+      let said =
+        try printed.lastLines(of: .errors)
+        ?? (printed.isPastItsBound(.output) ? nil : printed.lastLines(of: .output))
+      try printed.refuseWhatIsPastItsBound(after: said)
       throw Refused(
         (said.map { "\($0)\n" } ?? "") + "\(Running.firstWords(of: words)) ended with "
           + (said == nil
             ? end.followed(by: "; it printed no text", or: "It printed no text") : "\(end)"),
         end: end)
     }
-    let text = try trimmedText(ofFile: output, printedBy: words, whichEndedWith: end)
-    return (made: text, endToSay: nil)
+    try printed.refuseWhatIsPastItsBound()
+    return (made: try printed.text(of: .output), endToSay: nil)
+  }
+}
+
+/// Before the program is started.
+private func refuseNoOutput(_ bytes: Int, for words: [String]) throws(Refused) {
+  if bytes > 0 { return }
+  throw Refused(
+    "cannot start \(Running.firstWords(of: words)): outputUpTo: is \(bytes), and a bound is above 0: give the bytes that the "
+      + "program may print, or, where nothing of them is to be read, call run with output: .file(\"/dev/null\")"
+  )
+}
+
+/// A program that has been run, with what it printed in files of its folder, or in one.
+private struct Printed {
+  let words: [String]
+  let end: End
+  /// The same file twice where it is in one.
+  private let output, errors: (file: PrintedFile, size: Int)
+  private let isInOneFile: Bool
+
+  init(
+    by words: [String], in folder: String?, environment: ProgramEnvironment, isInOneFile: Bool,
+    outputUpTo bytes: Int, stoppingAfter bound: Duration, atASignal: AtASignal, scratch: String
+  ) throws {
+    let output = PrintedFile(
+      path: "\(scratch)/output", holds: isInOneFile ? [.output, .errors] : [.output], bound: bytes)
+    let errors =
+      isInOneFile
+      ? output : PrintedFile(path: "\(scratch)/errors", holds: [.errors], bound: bytes)
+    let (end, sizes) = try Running(
+      words, in: folder, environment: environment, output: .file(output.path),
+      errors: .file(errors.path), atASignal: atASignal, scratch: scratch
+    ).wait(stoppingAfter: bound, printingInto: isInOneFile ? [output] : [output, errors])
+    self.words = words
+    self.end = end
+    self.output = (output, sizes[0])
+    self.errors = (errors, sizes[sizes.count - 1])
+    self.isInOneFile = isInOneFile
+  }
+
+  private func printed(as use: FileOfAStart.Use) -> (file: PrintedFile, size: Int) {
+    use == .errors ? errors : output
+  }
+
+  func isPastItsBound(_ use: FileOfAStart.Use) -> Bool {
+    let (file, size) = printed(as: use)
+    return size > file.bound
+  }
+
+  /// `said` is what the refusal shows of what the program printed, before its own words. A part is not given as all there is.
+  func refuseWhatIsPastItsBound(after said: String? = nil) throws(Refused) {
+    let past = (isInOneFile ? [output] : [output, errors]).filter { $0.size > $0.file.bound }
+    guard let bound = past.first?.file.bound else { return }
+    let held = past.map { file, size in
+      "its \(file.holds.map(\.rawValue).joined(separator: " and its ")) held \(size) bytes"
+        + (file.holds.count > 1 ? " together" : "")
+    }.joined(separator: " and ")
+    let more = "more than the \(bound) of outputUpTo:, and a part of it is not given as the whole"
+    let mend =
+      "have it print less, give a larger outputUpTo:, or call run with "
+      + (isInOneFile
+        ? "one .file(…) as output: and as errors:, and read that in parts"
+        : "output: .file(…) and errors: .file(…), and read those in parts")
+    throw Refused(
+      (said.map { "\($0)\n" } ?? "") + "\(Running.firstWords(of: words)) ended with "
+        + end.followed(
+          by: ", but \(held), \(more): \(mend)",
+          or: "\(held.prefix(1).uppercased() + held.dropFirst()), \(more): \(mend)"),
+      end: end)
+  }
+
+  /// With no line end after the last.
+  func text(of use: FileOfAStart.Use) throws(NotReadBack) -> String {
+    let (file, size) = printed(as: use)
+    do {
+      var text = Substring(try ProcessRunner.text(ofFile: file.path, upTo: size))
+      while text.last?.isNewline == true { text.removeLast() }
+      return String(text)
+    } catch {
+      throw NotReadBack(
+        file.path, error, printedBy: words, whichEndedWith: end, end: onlyAStop(end))
+    }
+  }
+
+  /// For the refusal of an end, which has it whatever else is wrong.
+  func lastLines(of use: FileOfAStart.Use) throws(NotReadBack) -> String? {
+    let path = printed(as: use).file.path
+    do { return try ProcessRunner.lastLines(of: use, inFile: path) } catch {
+      throw NotReadBack(path, error, printedBy: words, whichEndedWith: end, end: end)
+    }
   }
 }
 
@@ -239,22 +339,6 @@ private struct NotReadBack: Error {
       + " cannot be read from \(path): \(unsafe String(cString: strerror(notRead.error))): \(mend)"
     self.end = end
   }
-}
-
-/// A program's output need be no UTF-8.
-private func trimmedText(
-  ofFile path: String, printedBy words: [String], whichEndedWith end: End
-) throws(NotReadBack) -> String {
-  let read: [UInt8]
-  do {
-    let file = try FileToRead(path)
-    read = try file.bytes(0..<file.size)
-  } catch {
-    throw NotReadBack(path, error, printedBy: words, whichEndedWith: end, end: onlyAStop(end))
-  }
-  var text = Substring(decoding: read, as: UTF8.self)
-  while text.last?.isNewline == true { text.removeLast() }
-  return String(text)
 }
 
 private func onlyAStop(_ end: End) -> End? {

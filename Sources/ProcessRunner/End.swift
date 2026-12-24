@@ -49,8 +49,11 @@ extension End {
 /// `after`, and a test of a caller's makes one.
 public struct Stop: Equatable, Sendable, CustomStringConvertible {
   /// The bound that it ran past, counted from the wait that was given it. Nil where the caller ended the program and no bound did,
-  /// as by `Running.end()`.
+  /// as by `Running.end()`, and where it was ended for what it had printed.
   public var after: Duration?
+  /// The bytes that its output or its errors were to have at the most, `outputUpTo:` of `attempt`, `attemptInOneLog` or `answer`,
+  /// where it was ended as it had printed more. Nil where that did not end it.
+  public var outputBoundPassed: Int?
   /// The program, or a process of its group, was killed, with its cleanup undone: what that was to remove or to end may be left.
   /// A process that the program started in a group of its own may be killed too where it does not end as it is asked, which this
   /// does not say. Where the processes cannot be read, this is true also of a group in which every process had ended and one is not
@@ -59,15 +62,22 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
   /// What of it may still run. Nil where nothing may, but for what the words on `Running` say that no look finds.
   public var mayStillRun: MayStillRun?
 
-  public init(after: Duration?, isKilled: Bool, mayStillRun: MayStillRun? = nil) {
+  public init(
+    after: Duration?, isKilled: Bool, mayStillRun: MayStillRun? = nil,
+    outputBoundPassed: Int? = nil
+  ) {
     self.after = after
     self.isKilled = isKilled
     self.mayStillRun = mayStillRun
+    self.outputBoundPassed = outputBoundPassed
   }
 
   /// It follows "ended with", and its first sentence is of that. It ends without a full stop, as each description here does.
   public var description: String {
-    let by = after.map { "its stop past its bound of \($0.inWords)" } ?? "its stop by its caller"
+    let bounds = [after?.inWords, outputBoundPassed.map { "\($0) bytes" }].compactMap(\.self)
+    let by =
+      bounds.isEmpty
+      ? "its stop by its caller" : "its stop past its bound of \(bounds.joined(separator: " and "))"
     let isLeftToAnotherUser =
       mayStillRun?.groups.contains { $0.number == mayStillRun?.program && $0.isOfAnotherUser }
       == true

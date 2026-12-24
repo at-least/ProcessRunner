@@ -189,6 +189,21 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
     ])
 }
 
+/// Of both forms of each, as a bound of the output is one that no call is made to name.
+@Test func eachCallThatGivesWhatAProgramPrintedHasTheBoundOfItUnlessItIsToldAnother() throws {
+  let file = sources.appending(path: "ProcessRunner/Run.swift")
+  let declarations = try String(contentsOf: file, encoding: .utf8)
+    .matches(of: /public func (\w+)\(([^{]*)/)
+    .filter { !$0.output.2.contains("text: String)") }
+  let bounded = declarations.filter {
+    $0.output.2.contains("outputUpTo bytes: Int = programOutputBound, stoppingAfter ")
+  }
+  let names = ["attempt", "attempt", "attemptInOneLog", "attemptInOneLog", "answer", "answer"]
+  #expect(bounded.map { String($0.output.1) } == names)
+  #expect(declarations.filter { $0.output.1 != "run" }.count == names.count)
+  #expect(programOutputBound == 64 * 1024 * 1024)
+}
+
 /// A parameter or a default that one of them lacks has the compiler refuse a dictionary by words of its own.
 @Test func eachPublicCallThatTakesAnEnvironmentHasACopyThatRefusesADictionaryAndDiffersInThatAlone()
   throws

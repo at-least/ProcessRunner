@@ -55,6 +55,10 @@ give it its time at its start, by `Running`'s `endingWithin: .seconds(60)`.
   for whoever reads the output, as a program that succeeds may write a warning to its errors.
 - `attemptInOneLog` gives how it ended and both in one text, in the order they were written, for whoever shows that to a
   reader. No data is to be read from it, as nothing tells a warning in it from the output.
+- These three give what a program printed as a text in your process's memory, so each bounds it: 64 MiB for the output and as
+  many for the errors, `programOutputBound`, unless the call has another in `outputUpTo:`. A program that prints more is ended,
+  and the call throws: a part is never given as the whole. A larger output is one for `run` with `output: .file(path)`,
+  whose file you read in parts.
 - `Running` is a program under way. Its start takes `output:` and `errors:` as `run` does, and `input:`, the path of a
   file the program reads; without it the program reads nothing. `wait` gives its end, also after `askToEnd()` asked it
   to end, or gives it back when it still runs after a time. `wait(stoppingAfter: programTimeBound)` gives it the hour that

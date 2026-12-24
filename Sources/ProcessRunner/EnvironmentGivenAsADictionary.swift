@@ -36,7 +36,7 @@ public func run(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter bound: Duration = programTimeBound
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, output: String, errors: String) { fatalError("unavailable") }
 
 @available(
@@ -48,7 +48,7 @@ public func attempt(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter bound: Duration, atASignal: AtASignal
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, output: String, errors: String) { fatalError("unavailable") }
 
 @available(
@@ -60,7 +60,7 @@ public func attempt(
 )
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter bound: Duration = programTimeBound
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, log: String) { fatalError("unavailable") }
 
 @available(
@@ -72,7 +72,7 @@ public func attemptInOneLog(
 )
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter bound: Duration, atASignal: AtASignal
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, log: String) { fatalError("unavailable") }
 
 @available(
@@ -84,7 +84,7 @@ public func attemptInOneLog(
 )
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter bound: Duration = programTimeBound
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> String { fatalError("unavailable") }
 
 @available(
@@ -96,7 +96,7 @@ public func answer(
 )
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter bound: Duration, atASignal: AtASignal
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> String { fatalError("unavailable") }
 
 @available(
