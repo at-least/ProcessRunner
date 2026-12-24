@@ -400,6 +400,22 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
 }
 
 #if os(Linux)
+  /// Each process of its group had ended, and one is waited for by nobody, as in a container. It has no time to end, so the SIGKILL is
+  /// due at once: `kill` gives no error for such a group, though nothing of it runs.
+  @Test func aGroupInWhichEachProcessHadEndedIsNotToldOfAsKilled() throws {
+    try inFolder { folder in
+      let (_, text) = try attempt(
+        [
+          try besideTheTests("signalled-program"),
+          "ends-one-that-left-an-ended-process-in-its-group",
+          "\(folder)/file",
+        ], stoppingAfter: boundOfAPlace)
+      #expect(
+        text.contains(" with exit status 0, killed false, may still run: nothing\n"), "\(text)")
+      #expect(text.hasSuffix("\nrefused: ended by signal 2\ncleaned up"), "\(text)")
+    }
+  }
+
   /// `killThenEndWhatItStarted()` reads the system's processes and holds for the handler of a signal before it kills. Here that handler takes
   /// the program's end meanwhile, on another thread, as a wait of this process's own for any child may: the number may be
   /// another's from then on, and a SIGKILL would end that one. On Linux alone, whose /proc says that the thread holds.

@@ -909,6 +909,11 @@ public struct Running: ~Copyable, Sendable {
       }
       if ContinuousClock.now > limit {
         if isKillSent { break }
+        // the system takes a SIGKILL to a group in which each has ended by now for one that it sent, and nothing was killed by it
+        if isWaitedFor, (try? groupsThatRun(among: [pid]))?.isEmpty == true {
+          hasEnded = true
+          break
+        }
         // refused where all that is left of it runs as another user
         isKilled = kill(-pid, SIGKILL) == 0
         isKillSent = true

@@ -2102,6 +2102,21 @@ func work() throws {
         errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
       try untilReady()
       _ = consume program
+    case "ends-one-that-left-an-ended-process-in-its-group":
+      try takeWhatLosesItsParentAsTheFirstProcessOfAContainerDoes()
+      let leaving =
+        #"defined(my $child = fork) or exit 5; if ($child) { open(F, ">$ARGV[0]"); print F $child; close F } exit 0"#
+      let program = try Running(
+        ["perl", "-e", leaving, file], output: .ofThisProcess, errors: .ofThisProcess,
+        endingWithin: .zero)
+      try holdUntilItHasEnded(program.pid)
+      guard let child = Int32(try String(contentsOfFile: file, encoding: .utf8)) else {
+        throw Refused("\(file) holds no number of a process")
+      }
+      // a child of this process by now, which leaves it as it is
+      try holdUntilItHasEnded(child)
+      try raiseSIGINT()
+      _ = try program.wait(stoppingAfter: programBound)
     case "runs-on-as-its-main-thread-has-ended":
       _ = signal(SIGTERM, SIG_IGN)
       Thread {

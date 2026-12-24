@@ -77,7 +77,7 @@ struct LooksForGroupsEnded {
   }
 }
 
-private func groupsThatRun(among groups: Set<pid_t>) throws(ProcessesNotRead) -> Set<pid_t> {
+func groupsThatRun(among groups: Set<pid_t>) throws(ProcessesNotRead) -> Set<pid_t> {
   let first = try processesNow()
   // most run, and one look says so
   let mayHaveEnded = groupsEnded(of: groups, first: first, second: first)
