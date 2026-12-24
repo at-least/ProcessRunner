@@ -68,13 +68,10 @@ struct FileOfAStart {
   /// gone by now.
   var flagsOfALook: Int32 { flags & ~O_TRUNC | O_NONBLOCK | O_NOCTTY }
 
-  /// After a refused start: whether it is a file that the start was to empty and that holds something. A path that names a
-  /// descriptor is of another file in the program than in this process, which finds nothing out about that one.
+  /// After a refused start, of a regular file that is written to: whether it holds something though the start was to empty it. A
+  /// path that names a descriptor is of another file in the program than in this process, which finds nothing out about that one.
   fileprivate var holdsSomethingThoughItWasToBeEmptied: Bool {
-    guard use != .input, path.descriptorItNames == nil, let status = fileStatus(path) else {
-      return false
-    }
-    return status.st_mode & S_IFMT == S_IFREG && status.st_size > 0
+    path.descriptorItNames == nil && (fileStatus(path)?.st_size ?? 0) > 0
   }
 }
 
