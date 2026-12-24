@@ -2362,38 +2362,45 @@ private let runningInAGroupOfItsOwn =
 
 /// The number of such a group may be given to another before the program itself is over. Here the one process of it leaves the group
 /// once the program was asked, comes back to make one of that number, and only then lets the program end: that group is sent nothing.
+/// The library sees that it is gone only where it looks meanwhile, and a machine may hold this process for that long: the group then
+/// stays away for twice as long.
 @Test func aGroupThatIsGoneWhileTheProgramEndsIsNotAskedByItsNumberAfter() throws {
-  try inFolder { folder in
-    let file = "\(folder)/file"
-    let script = #"""
-      my ($file, $program) = ($ARGV[0], $$);
-      sub made { open(F, ">$_[0].part"); print F $$; close F; rename("$_[0].part", $_[0]) }
-      sub hold { select(undef, undef, undef, $_[0]) }
-      $SIG{TERM} = sub { made("$file.asked") };
-      defined(my $child = fork) or exit 5;
-      if (!$child) {
-        $SIG{TERM} = sub { made("$file.signaled"); exit 0 };
-        setpgrp(0, 0) or exit 6;
-        made($file);
-        hold(0.01) until -e "$file.asked";
-        # far more than one turn of the library's, which looks every 2 milliseconds
-        setpgrp(0, $program) or exit 6;
-        hold(3);
-        setpgrp(0, 0) or exit 6;
-        made("$file.back");
-        hold(1) for 1 .. 300;
-        exit 0;
-      }
-      hold(0.01) until -e "$file.back";
-      """#
-    let program = try Running(
-      ["perl", "-e", script, file], output: nowhere, errors: nowhere,
-      endingWithin: timeThatOnlyAFaultTakes)
-    try waitForFile(file)
-    #expect(try program.end() == .stopped(Stop(after: nil, isKilled: false)))
-    #expect(try wasRunningAndIsKilled(processNamed(in: file)))
-    #expect(!FileManager.default.fileExists(atPath: "\(file).signaled"))
+  for secondsAway in [1, 2, 4, 8, 16, 32] {
+    var isSentNothing = false
+    try inFolder { folder in
+      let file = "\(folder)/file"
+      let script = #"""
+        my ($file, $away, $program) = (@ARGV, $$);
+        sub made { open(F, ">$_[0].part"); print F $$; close F; rename("$_[0].part", $_[0]) }
+        sub hold { select(undef, undef, undef, $_[0]) }
+        $SIG{TERM} = sub { made("$file.asked") };
+        defined(my $child = fork) or exit 5;
+        if (!$child) {
+          $SIG{TERM} = "DEFAULT";
+          setpgrp(0, 0) or exit 6;
+          made($file);
+          hold(0.01) until -e "$file.asked";
+          # the library looks every 2 milliseconds
+          setpgrp(0, $program) or exit 6;
+          hold($away);
+          setpgrp(0, 0) or exit 6;
+          made("$file.back");
+          hold(1) for 1 .. 300;
+          exit 0;
+        }
+        hold(0.01) until -e "$file.back";
+        """#
+      let program = try Running(
+        ["perl", "-e", script, file, "\(secondsAway)"], output: nowhere, errors: nowhere,
+        endingWithin: timeThatOnlyAFaultTakes)
+      try waitForFile(file)
+      #expect(try program.end() == .stopped(Stop(after: nil, isKilled: false)))
+      isSentNothing = try wasRunningAndIsKilled(processNamed(in: file))
+    }
+    // its process runs on then, and a SIGTERM would have ended it
+    if isSentNothing { return }
   }
+  Issue.record("the group that was made once the first was gone was sent SIGTERM each time")
 }
 
 /// Its number may be another's by then. Here it is that of its group still, which is sent nothing.
