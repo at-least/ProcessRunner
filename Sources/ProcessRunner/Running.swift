@@ -646,15 +646,18 @@ public struct Running: ~Copyable, Sendable {
   /// a `SignalReport` is not told of such a one.
   public consuming func killAlone() throws {
     let pid = self.pid
-    // asked first, as nothing else tells whether the number is the program's still. One that has ended is no other case than
-    // one that runs: its number is its own, and its group is ended
+    let grace = self.grace
+    let isOfTheCleanup = self.isOfTheCleanup
+    // it sends nothing, and may take long: it reads each process, and holds for a handler that another thread is in
+    let others = otherGroupsItStarted()
+    // asked here, directly before the kill, as nothing else tells whether the number is the program's still: another thread
+    // may take the program's end at any time, by a wait for any child, and the number may be another's from then on. The few
+    // instructions between the two cannot be closed by `kill`, which takes a number, whosever that is. One that has ended is no other
+    // case than one that runs: its number is its own, and its group is ended
     do { _ = try Self.howItEnded(pid) } catch {
       giveUp()
       throw error
     }
-    let grace = self.grace
-    let isOfTheCleanup = self.isOfTheCleanup
-    let others = otherGroupsItStarted()
     discard self
     kill(pid, SIGKILL)
     let words = endGroup(of: pid, within: grace, isOfTheCleanup: isOfTheCleanup)

@@ -313,6 +313,22 @@ func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(p
 }
 
 #if os(Linux)
+  /// `killAlone()` reads the system's processes and holds for the handler of a signal before it kills. Here that handler takes
+  /// the program's end meanwhile, on another thread, as a wait of this process's own for any child may: the number may be
+  /// another's from then on, and a SIGKILL would end that one. On Linux alone, whose /proc says that the thread holds.
+  @Test func aProgramWhoseEndIsTakenWhileKillAloneReadsTheProcessesIsRefusedAndNotToldOfAsEnded()
+    throws
+  {
+    let (_, lines, _) = try signalled(in: "waited-for-elsewhere-as-it-is-killed-alone")
+    try #require(lines.count == 5, "\(lines)")
+    let pid = try #require(Int32(lines[2].split(separator: " ").last ?? ""), "\(lines)")
+    #expect(
+      lines == [
+        "came first", "programs signaled first", "its number is \(pid)",
+        "refused: \(refusalOfTheEndTakenElsewhere(pid))", "cleaned up",
+      ], "\(lines)")
+  }
+
   /// They could be read as the signal came, and not as the wait lets go of the program.
   @Test func aWaitThatEndsAProgramForASignalSaysThatTheProcessesCouldNotBeReadThen() throws {
     let (end, lines, _) = try signalled(in: "no-file-left-to-open-after-the-signal")

@@ -92,6 +92,51 @@ func holdUntilTheProgramIsReady() {
   write("the program was not ready as the handler had to go on\n")
 }
 
+#if os(Linux)
+  /// Whether the handler, on another thread, takes the end of the place's program as the main thread holds for it.
+  let isTheEndTakenInTheHandler = place == "waited-for-elsewhere-as-it-is-killed-alone"
+
+  /// Set once the main thread does nothing more before its call that holds for the handler: no pause of the place's own.
+  let isMainThreadAtItsCall = Atomic<Bool>(false)
+
+  /// What /proc says of a thread in clock_nanosleep, by which glibc's usleep pauses: the number of that call in
+  /// <asm/unistd.h>, which Swift's Glibc leaves out, and a space. Both are made here, as the handler may not allocate.
+  #if arch(x86_64)
+    nonisolated(unsafe) let beginningOfAPause: UnsafeMutablePointer<CChar>? = unsafe strdup("230 ")
+  #else
+    nonisolated(unsafe) let beginningOfAPause: UnsafeMutablePointer<CChar>? = unsafe strdup("115 ")
+  #endif
+  /// Of the main thread, in whichever thread it is read.
+  nonisolated(unsafe) let pathOfItsSystemCall: UnsafeMutablePointer<CChar>? =
+    unsafe strdup("/proc/self/syscall")
+
+  /// By the system alone. False too where that cannot be read.
+  func isTheMainThreadInAPause() -> Bool {
+    guard let path = unsafe pathOfItsSystemCall, let pause = unsafe beginningOfAPause else {
+      return false
+    }
+    let file = unsafe open(path, O_RDONLY | O_CLOEXEC)
+    if file == -1 { return false }
+    defer { close(file) }
+    var beginning: UInt32 = 0
+    return unsafe read(file, &beginning, 4) == 4 && memcmp(&beginning, pause, 4) == 0
+  }
+
+  /// In the signal handler, by the system alone. The library holds for the handler by one short pause after another, and
+  /// goes on only once the programs were asked to end, which is after this returns: a main thread that is seen in a pause
+  /// is in that hold.
+  func takeTheEndOnceTheMainThreadHolds() {
+    for _ in 0..<(100 * secondsThatOnlyAFaultTakes) {
+      if isMainThreadAtItsCall.load(ordering: .sequentiallyConsistent), isTheMainThreadInAPause() {
+        if waitpid(-1, nil, 0) <= 0 { write("there was no end to take\n") }
+        return
+      }
+      usleep(10_000)
+    }
+    write("the main thread did not hold for the handler\n")
+  }
+#endif
+
 if place != "with-no-report" {
   unsafe setSignalReport(
     SignalReport(
@@ -99,6 +144,9 @@ if place != "with-no-report" {
         write(isFirst ? "came first\n" : "came again\n")
         if isHandledSlowly { usleep(500_000) }
         if isHandledOnceTheProgramIsReady { holdUntilTheProgramIsReady() }
+        #if os(Linux)
+          if isTheEndTakenInTheHandler { takeTheEndOnceTheMainThreadHolds() }
+        #endif
         if place == "asked-how-it-ended-as-the-signal-comes" { write("came is over\n") }
       },
       programsSignaled: { _, isFirst in
@@ -1554,6 +1602,16 @@ func work() throws {
   case "reads-back-with-no-file-left-to-open":
     try readBackWithNoFileLeftToOpen()
   #if os(Linux)
+    case "waited-for-elsewhere-as-it-is-killed-alone":
+      let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+      print("its number is \(program.pid)")
+      let handlerReturned = DispatchSemaphore(value: 0)
+      try interruptOnAThreadOfItsOwn(then: { handlerReturned.signal() })
+      // the call may go on before the handler has written all that it says
+      defer { handlerReturned.wait() }
+      while !isInterrupted { usleep(1_000) }
+      isMainThreadAtItsCall.store(true, ordering: .sequentiallyConsistent)
+      try program.killAlone()
     case "holds-back-the-end-of-the-program-of-another-place":
       try holdBackTheEndOfTheProgramOfAnotherPlace()
     case "goes-on-past-a-killed-program-that-is-not-over": try goOnPastAKilledProgramThatIsNotOver()
