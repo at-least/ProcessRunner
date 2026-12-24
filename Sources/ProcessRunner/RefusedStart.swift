@@ -254,9 +254,9 @@ func lookAtTheTemporaryFolder() -> String {
     + "whether something removes what is made in it, and at this process's umask; or \(another)"
 }
 
-/// The path from the root, with what a link in it names in its place where that is not there: mkdir makes nothing by such a
-/// link. Each is looked at by the path as this process reads it.
-private func withWhatItsLinksName(_ path: String) -> String {
+/// The path from the root, with what a link in it names in its place where that is not there: a refusal names it, as mkdir makes
+/// nothing by such a link. Each is looked at by the path as this process reads it.
+func withWhatItsLinksName(_ path: String) -> String {
   var path = path
   for _ in 0..<WayToAPath.mostLinks {
     let way = WayToAPath(path)

@@ -645,7 +645,8 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
 
 /// What a start finds at the path of a program that is no file which runs, and what its refusal says of it.
 enum FoundAtThePathOfAProgram: String, CaseIterable {
-  case nothing, aFileInThePlaceOfItsFolder, aLinkToNothing, aFolder, aPipe, aFileWithNoRightToRun,
+  case nothing, aFileInThePlaceOfItsFolder, aLinkToNothing, aLinkThroughAFile, aFolder, aPipe,
+    aFileWithNoRightToRun,
     aFileInAFolderThatMayNotBeEntered, aLinkIntoAFolderThatMayNotBeEntered
 
   func make(at path: String) throws {
@@ -654,7 +655,14 @@ enum FoundAtThePathOfAProgram: String, CaseIterable {
       case .nothing: ["true"]
       case .aFileInThePlaceOfItsFolder:
         ["sh", "-c", #"rmdir "$(dirname "$1")" && touch "$(dirname "$1")""#, "sh", path]
-      case .aLinkToNothing: ["ln", "-s", "none", path]
+      // by two links, of which the second alone names what is missing
+      case .aLinkToNothing:
+        [
+          "sh", "-c", #"cd "$(dirname "$1")" && ln -s linked "$1" && ln -s none/deeper linked"#,
+          "sh", path,
+        ]
+      case .aLinkThroughAFile:
+        ["sh", "-c", #"cd "$(dirname "$1")" && : > file && ln -s file/tool "$1""#, "sh", path]
       case .aFolder: ["mkdir", path]
       case .aPipe: ["mkfifo", path]
       case .aFileWithNoRightToRun: ["touch", path]
@@ -676,7 +684,11 @@ enum FoundAtThePathOfAProgram: String, CaseIterable {
     case .nothing: "is not there: \(another)"
     case .aFileInThePlaceOfItsFolder:
       "cannot be there, as a file stands where that path has a folder: \(another)"
-    case .aLinkToNothing: "is a link to what is not there: make that, or \(another)"
+    case .aLinkToNothing:
+      "is a link that leads to \(path.dropLast("a tool".count))none/deeper, which is not there: make that, or \(another)"
+    case .aLinkThroughAFile:
+      "is a link that leads to \(path.dropLast("a tool".count))file/tool, which cannot be there, as a file stands where that path has "
+        + "a folder: have the link name another file, or \(another)"
     case .aFolder: "is a folder, not a file: \(another)"
     case .aPipe: "is a device, a pipe or a socket, not a file that runs: \(another)"
     case .aFileWithNoRightToRun:
@@ -791,19 +803,25 @@ func aProgramThatIsOnNoPathThatCanBeLookedAtIsRefusedWithWhatHinderedTheLook() t
     try run(
       [
         "sh", "-c",
-        #"cd "$1" && mkdir "closed one" linked looped noright && ln -s gone linked/tool && ln -s tool looped/tool && "#
+        #"cd "$1" && mkdir "closed one" linked through looped noright && : > file && "#
+          + #"ln -s ../file/tool through/tool && ln -s gone linked/tool && ln -s tool looped/tool && "#
           + #": > noright/tool && chmod 0 "closed one""#,
         "sh", folder,
       ], output: nowhere, errors: .ofThisProcess)
     let ofClosed =
       "Whether the program is at \(closed)/tool is not known, as this process may not enter \(closed) "
       + "(ls -ld \(quoted(closed)) shows who may): where it is there, give this process the right to enter that folder"
-    let ofLinked = "\(folder)/linked/tool is a link to what is not there: make that"
+    let ofLinked =
+      "\(folder)/linked/tool is a link that leads to \(folder)/linked/gone, which is not there: make that"
+    let ofThrough =
+      "\(folder)/through/tool is a link that leads to \(folder)/through/../file/tool, which cannot be there, as a file stands where that path "
+      + "has a folder: have the link name another file"
     let ofLooped =
       "\(folder)/looped/tool cannot be looked at: Too many levels of symbolic links: see what stands there "
       + "(ls -ld \(folder)/looped/tool shows it)"
     for (path, told) in [
       ("\(closed):/usr/bin", ofClosed), ("\(folder)/linked", ofLinked),
+      ("\(folder)/through", ofThrough),
       ("\(folder)/looped", ofLooped),
       ("\(closed):\(folder)/linked:\(closed)", "\(ofClosed). \(ofLinked)"),
     ] {

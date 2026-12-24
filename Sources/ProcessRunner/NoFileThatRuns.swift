@@ -4,7 +4,10 @@ import Foundation
 enum NoFileThatRuns {
   case isNotThere
   case hasAFileInThePlaceOfAFolder
-  case linksToWhatIsNotThere
+  /// With the path that the link leads to, by as many more links as there are.
+  case linksToWhatIsNotThere(String)
+  /// With that path too, on whose way a file stands.
+  case linksThroughAFile(String)
   case isAFolder
   case isADeviceAPipeOrASocket
   case mayNotBeRunByThisProcess
@@ -19,9 +22,10 @@ enum NoFileThatRuns {
       let error = errno
       var link = stat()
       switch error {
-      case ENOENT where unsafe lstat(path, &link) == 0,
-        ENOTDIR where unsafe lstat(path, &link) == 0:
-        self = .linksToWhatIsNotThere
+      case ENOENT where unsafe lstat(path, &link) == 0:
+        self = .linksToWhatIsNotThere(withWhatItsLinksName(path))
+      case ENOTDIR where unsafe lstat(path, &link) == 0:
+        self = .linksThroughAFile(withWhatItsLinksName(path))
       case ENOENT: self = .isNotThere
       case ENOTDIR: self = .hasAFileInThePlaceOfAFolder
       case EACCES:
@@ -46,7 +50,8 @@ enum NoFileThatRuns {
     case .isNotThere: "is not there: \(another)"
     case .hasAFileInThePlaceOfAFolder:
       "cannot be there, as a file stands where that path has a folder: \(another)"
-    case .linksToWhatIsNotThere: "\(isALinkToNothing), or \(another)"
+    case .linksToWhatIsNotThere(let named): "\(isALink(toNothingAt: named)), or \(another)"
+    case .linksThroughAFile(let named): "\(isALink(throughAFileTo: named)), or \(another)"
     case .isAFolder: "is a folder, not a file: \(another)"
     case .isADeviceAPipeOrASocket:
       "is a device, a pipe or a socket, not a file that runs: \(another)"
@@ -65,7 +70,8 @@ enum NoFileThatRuns {
   /// otherwise. The words for a folder, a pipe or a device of the name are left out, as nobody meant that as the program.
   func saidOnThePath(of path: String) -> String? {
     switch self {
-    case .linksToWhatIsNotThere: "\(path) \(isALinkToNothing)"
+    case .linksToWhatIsNotThere(let named): "\(path) \(isALink(toNothingAt: named))"
+    case .linksThroughAFile(let named): "\(path) \(isALink(throughAFileTo: named))"
     case .isBehindAClosedFolder(let folder):
       "Whether the program is at \(path) is not known, as this process may not enter \(fromTheRoot(folder)) (ls -ld "
         + "\(quotedForAShell(fromTheRoot(folder))) shows who may): where it is there, give this process the right to enter that folder"
@@ -85,14 +91,21 @@ enum NoFileThatRuns {
   var isSaidWithACommand: Bool {
     switch self {
     case .mayNotBeRunByThisProcess, .isBehindAClosedFolder: true
-    case .isNotThere, .hasAFileInThePlaceOfAFolder, .linksToWhatIsNotThere, .isAFolder,
-      .isADeviceAPipeOrASocket, .cannotBeLookedAt:
+    case .isNotThere, .hasAFileInThePlaceOfAFolder, .linksToWhatIsNotThere, .linksThroughAFile,
+      .isAFolder, .isADeviceAPipeOrASocket, .cannotBeLookedAt:
       false
     }
   }
 }
 
-private let isALinkToNothing = "is a link to what is not there: make that"
+private func isALink(toNothingAt named: String) -> String {
+  "is a link that leads to \(named), which is not there: make that"
+}
+
+/// Nothing can be made there as long as the file stands.
+private func isALink(throughAFileTo named: String) -> String {
+  "is a link that leads to \(named), which cannot be there, as a file stands where that path has a folder: have the link name another file"
+}
 
 private func isBehind(_ folder: String) -> String {
   let folder = fromTheRoot(folder)
