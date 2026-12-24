@@ -39,12 +39,17 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   }
 }
 
-@Test func theReadmeSaysTheTimeToEndTheBoundOfTheOutputAndTheSystemsOfTheCode() throws {
+@Test func theReadmeSaysTheTimesTheBoundOfTheOutputTheSystemsAndTheSwiftOfTheCode() throws {
   // a line may end between two words
   let readme = try String(contentsOf: root.appending(path: "README.md"), encoding: .utf8)
     .replacing("\n", with: " ")
   let killed = "killed \(Int(Running.timeToEnd / .seconds(1))) seconds later"
   #expect(readme.contains(killed), "README.md does not say Running.timeToEnd: write \(killed)")
+  #expect(
+    programTimeBound == .seconds(3600),
+    "README.md calls it an hour: write there what it is, and here")
+  let hour = "here the hour that `run`"
+  #expect(readme.contains(hour), "README.md does not say programTimeBound: write \(hour)")
   let bound = "\(programOutputBound >> 20) MiB for the output"
   #expect(readme.contains(bound), "README.md does not say programOutputBound: write \(bound)")
   let manifest = try String(contentsOf: root.appending(path: "Package.swift"), encoding: .utf8)
@@ -54,4 +59,11 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   #expect(
     readme.contains("For macOS \(lowest) and Linux"),
     "README.md does not say Package.swift's lowest macOS: write For macOS \(lowest) and Linux")
+  let swift = try #require(
+    manifest.firstMatch(of: /swift-tools-version: ([0-9.]+)/)?.output.1,
+    "Package.swift names the Swift it needs in another way: read it here in that way")
+  #expect(
+    readme.contains("It needs Swift \(swift) or newer."),
+    "README.md does not say the Swift that Package.swift needs: write It needs Swift \(swift) or newer."
+  )
 }
