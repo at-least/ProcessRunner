@@ -37,11 +37,10 @@ public enum OutputDestination: Equatable, Sendable {
 /// other groups. A program that is not over by then, as one that holds much memory may be, is waited for at the next start
 /// or the next end of a program, neither of which holds for it.
 ///
-/// Where the processes cannot be read, as on Linux with no file left for this process to open, or where more run than this
-/// library has room for, what the program started in groups of their own is not known and runs on, and neither this nor
-/// `askToEnd()` says so. Each other call that looks for
-/// it throws then, and what a wait throws for a signal says it. Of one that ended by itself before it is let go of,
-/// `howItEnded()` says what is ended.
+/// Where the processes cannot be read, as on Linux with no file left for this process to open, or where more run than
+/// this library has room for, what the program started in groups of their own is not known and runs on, and neither
+/// this nor `askToEnd()` says so. Each other call that looks for it throws then, and what a wait throws for a signal
+/// says it. Of one that ended by itself before it is let go of, `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {
   /// The program's number. It names the program for as long as this value is held, also once the program has ended, as the
   /// number is given back only when the program is waited for or let go of; but not where this process waited for it by
@@ -109,12 +108,13 @@ public struct Running: ~Copyable, Sendable {
   /// and not by a path from the root, and a script has that "bin/tool" or "./tool" as its `$0`. The program has `input`,
   /// `output` and `errors` as its standard files: the path of `input` is read in this process's folder, as that of `.file`
   /// is, and not in the one `in:` names. It leads a process group of its own, with no signal blocked, none ignored but
-  /// those ignored when this process began, as `handleSignals()` says, and no other file of this process open. Once it is let go of, its wait is past its time or a signal
-  /// ends its wait, it is asked to end, unless it was before, and is killed `grace` seconds later with its cleanup undone
-  /// where that is not over: one that needs longer to delete what it made, or to end what it started, is given its seconds
-  /// here, as in `endingWithin: 60`. The call that ends it, or the end of the scope that lets go of it, may hold its thread
-  /// for two times these seconds and 20 more, as the words on this type say, and `endAfterWhatItStarted()` for five times
-  /// these and 40 more: with `endingWithin: 0` too, which kills the program as soon as it was asked to end.
+  /// those ignored when this process began, as `handleSignals()` says, and no other file of this process open. Once it
+  /// is let go of, its wait is past its time or a signal ends its wait, it is asked to end, unless it was before, and
+  /// is killed `grace` seconds later with its cleanup undone where that is not over: one that needs longer to delete
+  /// what it made, or to end what it started, is given its seconds here, as in `endingWithin: 60`. The call that ends
+  /// it, or the end of the scope that lets go of it, may hold its thread for two times these seconds and 20 more, as
+  /// the words on this type say, and `endAfterWhatItStarted()` for five times these and 40 more: with `endingWithin: 0`
+  /// too, which kills the program as soon as it was asked to end.
   ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
   /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the

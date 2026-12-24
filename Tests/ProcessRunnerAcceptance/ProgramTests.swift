@@ -1207,8 +1207,8 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
     }
   }
 
-  /// The score was written back by a second opening of its file, whose failure nobody heard: this process was then among the
-  /// first that the kernel kills, and the next start took 900 for its own score.
+  /// The score is written back by the descriptor that it was read by, so a start needs no file to open for that once its program
+  /// is made. A process left at 900 is among the first that the kernel kills, and takes that for its own score at its next start.
   @Test func aProcessKeepsItsOwnScoreWhereAnotherThreadTakesTheLastFilesDuringTheStart() throws {
     #expect(
       try startedWithAScoreOf500(in: "starts-one-as-another-thread-takes-the-last-files") == [

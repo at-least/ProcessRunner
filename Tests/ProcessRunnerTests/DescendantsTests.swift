@@ -49,8 +49,8 @@ import Testing
       + "system that has none left, or raise its limit")
 }
 
-/// This process and the one that started it are two at least. As many as there is room for were given as if they were all,
-/// and what a program had started was then not found, with no word of it.
+/// This process and the one that started it are two at least, and there is room for one. The one that was read is not given
+/// as if it were all: what a program had started may be among those that were not.
 @Test func moreProcessesThanThereIsRoomForAreAnErrorOfTheLook() {
   let rows = UnsafeMutablePointer<ProcessRow>.allocate(capacity: 1)
   defer { unsafe rows.deallocate() }

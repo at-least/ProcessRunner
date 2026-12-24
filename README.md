@@ -57,13 +57,14 @@ that takes longer: give it its seconds at its start, by `Running`'s `endingWithi
   another's output so that it writes all of it, and with it what it started, also where it ends by itself once that other
   one has ended.
 
-Where the system's processes cannot be read, as on Linux with no file left for your process to open, or where more run than
-this library has room for, what a program started in groups of its own is not found and runs on. Each call that ends a program and looks for that throws then, once it has
-ended what it is to end, and says what may still run: `killAlone()`, `endAfterWhatItStarted()` and `wait(stoppingAfter:)`
-past its bound, and so `run`, `answer` and `attempt` past theirs. `processes()`, which ends nothing, throws too, as it
-cannot name them. Each of these calls, `processes()` too, throws a `Refused`, whose `whyTheProcessesWereNotRead` gives
-the cause alone, for a caller that knows better than the library what follows for its program, and is nil in the refusal
-of a signal. Letting go of a program and `askToEnd()` cannot throw, and do not say it.
+Where the system's processes cannot be read, as on Linux with no file left for your process to open, or where more run
+than this library has room for, what a program started in groups of its own is not found and runs on. Each call that
+ends a program and looks for that throws then, once it has ended what it is to end, and says what may still run:
+`killAlone()`, `endAfterWhatItStarted()` and `wait(stoppingAfter:)` past its bound, and so `run`, `answer` and `attempt`
+past theirs. `processes()`, which ends nothing, throws too, as it cannot name them. Each of these calls, `processes()`
+too, throws a `Refused`, whose `whyTheProcessesWereNotRead` gives the cause alone, for a caller that knows better than
+the library what follows for its program, and is nil in the refusal of a signal. Letting go of a program and
+`askToEnd()` cannot throw, and do not say it.
 
 Where your process ignores SIGCHLD or handles it with SA_NOCLDWAIT, the system keeps the end of no program for it: every
 start is refused then. On Linux that is so too where your process was started with SIGCHLD ignored; on macOS one that was
