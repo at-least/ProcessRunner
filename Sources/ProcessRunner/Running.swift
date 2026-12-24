@@ -531,11 +531,12 @@ public struct Running: ~Copyable, Sendable {
   consuming func wait(stoppingAfter bound: Duration, printingInto files: [PrintedFile]) throws
     -> (end: End, sizes: [Int])
   {
-    let waited = try wait(upTo: bound, orUntilOneIsPastItsBound: files)
+    // which it was ended for is known by the look that ended the wait alone: the file may be shorter by the next
+    var sizes: [Int] = []
+    let waited = try wait(upTo: bound, orUntilOneIsPastItsBound: files, sizes: &sizes)
     switch consume waited {
     case .ended(let end): return (end, files.map(\.size))
     case .running(let still):
-      let sizes = files.map(\.size)
       let passed = zip(files, sizes).first { $0.bound < $1 }?.0
       let (words, pid) = (still.words, still.pid)
       let ended = try still.endThrowingForASignal(leavesWhatOneThatHadEndedLeft: true)
@@ -544,7 +545,7 @@ public struct Running: ~Copyable, Sendable {
         if let passed { stop.outputBoundPassed = passed.bound } else { stop.after = bound }
         end = .stoppedByThisProcess(stop)
       }
-      return (end, zip(files, sizes).map { max($0.size, $1) })
+      return (end, zip(files, sizes).map { $0.bound < $1 ? max($0.size, $1) : $0.size })
     }
   }
 
@@ -604,15 +605,17 @@ public struct Running: ~Copyable, Sendable {
           + "as by max(.zero, …) of what is left of a time. The program is ended by this refusal, as one that is let go of is"
       )
     }
-    return try wait(upTo: time, orUntilOneIsPastItsBound: [])
+    var sizes: [Int] = []
+    return try wait(upTo: time, orUntilOneIsPastItsBound: [], sizes: &sizes)
   }
 
-  /// As `wait(upTo:)`, of a time of 0 or more, but no longer than until one of `files` holds more than it may.
+  /// As `wait(upTo:)`, of a time of 0 or more, but no longer than until one of `files` holds more than it may. `sizes` are
+  /// what each held at the last look at a program that ran.
   private consuming func wait(
-    upTo time: Duration, orUntilOneIsPastItsBound files: [PrintedFile]
+    upTo time: Duration, orUntilOneIsPastItsBound files: [PrintedFile], sizes: inout [Int]
   ) throws -> Waited {
     let pid = self.pid
-    let end = Result { try endWithin(time, orUntilOneIsPastItsBound: files) }
+    let end = Result { try endWithin(time, orUntilOneIsPastItsBound: files, sizes: &sizes) }
     // not by `endThrowingForASignal`: that may return, and the program is needed below where no signal came
     if aSignalAskedItToEnd() {
       let ended = endForGood()
@@ -638,16 +641,17 @@ public struct Running: ~Copyable, Sendable {
   /// it to end came: that is looked for by the caller, after this, so that the end is the signal's also where the program was
   /// waited for elsewhere. Its number stays its own.
   private borrowing func endWithin(
-    _ time: Duration, orUntilOneIsPastItsBound files: [PrintedFile]
+    _ time: Duration, orUntilOneIsPastItsBound files: [PrintedFile], sizes: inout [Int]
   ) throws -> End? {
     let limit = ContinuousClock.now + time
     // short at first, as most programs (git, a version) end in a few milliseconds
     var pause: useconds_t = 1_000
     while true {
       if let end = try itsEndNow() { return end }
+      sizes = files.map(\.size)
       // polled once more after the time, so a program that ended within it is not given back
       if aSignalAskedItToEnd() || ContinuousClock.now > limit
-        || files.contains(where: { $0.size > $0.bound })
+        || zip(files, sizes).contains(where: { $0.bound < $1 })
       {
         return nil
       }
@@ -794,8 +798,10 @@ public struct Running: ~Copyable, Sendable {
     do {
       while true {
         // asked before the first look too: where this process waited for it by another way, its number may be another's
+        var sizes: [Int] = []
         let hasEndedByItself =
-          try endWithin(limit == nil ? .zero : .milliseconds(10), orUntilOneIsPastItsBound: [])
+          try endWithin(
+            limit == nil ? .zero : .milliseconds(10), orUntilOneIsPastItsBound: [], sizes: &sizes)
           != nil
         if hasEndedByItself || aSignalAskedItToEnd() { break }
         if let limit, ContinuousClock.now > limit { break }

@@ -67,7 +67,13 @@ struct FileToRead: ~Copyable {
     var isBeforeALineFeed = false
     while end > 0 {
       let start = max(0, end - 65_536)
-      for byte in try bytes(start..<end).reversed() {
+      let part = try bytes(start..<end)
+      // what the program left running may have made the file shorter since its size was read
+      if part.count < end - start {
+        end = start + part.count
+        isBeforeALineFeed = false
+      }
+      for byte in part.reversed() {
         guard byte == UInt8(ascii: "\n") || (byte == UInt8(ascii: "\r") && isBeforeALineFeed) else {
           return end
         }

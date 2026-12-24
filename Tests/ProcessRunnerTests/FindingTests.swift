@@ -49,6 +49,18 @@ func ofTheEndOfATextItsLineEndsAloneGo(printed: String, given: String) throws {
   }
 }
 
+/// What a program left running may empty the file, or shorten it, once its size was read.
+@Test(arguments: [(0, 0), (1, 1), (70_000, 1)])
+func theEndOfATextIsFoundWhereTheFileHasBecomeShorterSinceItWasOpened(left: Int, end: Int) throws {
+  try inAFile(holding: "a" + String(repeating: "\n", count: 200_000)) { path in
+    let file = try FileToRead(path)
+    let status = unsafe truncate(path, off_t(left))
+    try #require(status == 0)
+    let found = try file.endOfItsText(before: file.size)
+    #expect(found == end)
+  }
+}
+
 /// None is made a path from the root, as the folder that it is read in may have none.
 @Test func aProgramsCandidatesFollowThePATHAndEachIsAsTheSystemReadsItInTheFolderItStartsIn() {
   #expect(candidates("tool/x", on: "/two") == ["tool/x"])

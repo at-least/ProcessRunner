@@ -11,8 +11,8 @@ import Foundation
 public struct Refused: Error, CustomStringConvertible, Sendable {
   public let description: String
   /// Where a program's end is the cause. Also the `.stoppedByThisProcess` of `attempt` and `attemptInOneLog` where what the
-  /// program had printed by then could not be read, or its folder not be removed, as nothing else gives it then; and the end of
-  /// a program that printed more than `outputUpTo:` allows, whichever it is.
+  /// program had printed by then could not be read or is no UTF-8, or its folder not be removed, as nothing else gives it then;
+  /// and the end of a program that printed more than `outputUpTo:` allows, whichever it is.
   public let end: End?
   /// What may still run of what was to be ended, whose words the description holds too, but in the refusal of a signal: that leaves
   /// out what mends that the processes could not be read, which `NotKnown.mend` has here. That of `end` where that is a

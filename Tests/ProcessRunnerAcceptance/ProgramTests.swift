@@ -1495,6 +1495,35 @@ func aProgramThatPrintsMoreThanItsBoundIsEndedAndTheCallSaysWhatHeldMoreAndWhere
       + "\(stop.isKilled ? isKilled : isAskedAlone). I\(held.dropFirst())")
 }
 
+/// It empties the file as it is asked to end, so that the size after its end is none, and no part of its output is shown.
+@Test(arguments: CallThatGivesText.allCases)
+func aProgramEndedForWhatItPrintedIsRefusedForItAlsoWhereItTakesThatBack(call: CallThatGivesText)
+  throws
+{
+  let words = [
+    "perl", "-e",
+    #"$SIG{TERM} = sub { truncate STDOUT, 0; exit 0 }; syswrite STDOUT, "x" x 70000; sleep 1 while 1"#,
+  ]
+  let refused = #expect(throws: Refused.self) { try call.texts(of: words, outputUpTo: 65_536) }
+  let error = try #require(refused)
+  guard case .stoppedByThisProcess(let stop) = error.end else {
+    Issue.record("its end is no stop: \(error)")
+    return
+  }
+  #expect(stop.outputBoundPassed == 65_536)
+  #expect(stop.after == nil)
+  let held = call.saidOfMore("output", held: 70_000, than: 65_536)
+  #expect(error.description.hasSuffix(". I\(held.dropFirst())"), "\(error)")
+}
+
+/// It wrote nothing to its errors: what a flood says of itself is not why the program failed.
+@Test func anAnswersRefusalForItsOutputShowsNoneOfThatOutput() throws {
+  let words = ["perl", "-e", #"syswrite STDOUT, "x" x 70000; sleep 300"#]
+  let refused = #expect(throws: Refused.self) { try answer(words, outputUpTo: 65_536) }
+  let text = try #require(refused).description
+  #expect(text.hasPrefix("\(Running.firstWords(of: words)) ended with its stop"), "\(text)")
+}
+
 /// It may have ended by itself before its size was looked at: which of the two its end is hangs on the machine, and the call is
 /// refused for either.
 @Test(arguments: CallThatGivesText.allCases)
@@ -1557,16 +1586,29 @@ func anOutputThatIsNoUTF8IsRefusedWithThePlaceOfItsFirstSuchByte(
   #expect(refused?.end == nil)
 }
 
-/// It was stopped, which nothing else tells the caller then.
+/// It was stopped, which nothing else tells the caller then. On a machine that is held it may be stopped before it has printed:
+/// the file says whether it had.
 @Test func anOutputThatIsNoUTF8OfAProgramStoppedForItsTimeIsRefusedWithTheStop() throws {
-  let words = ["perl", "-e", #"syswrite STDOUT, "\xff"; sleep 300"#]
-  let refused = #expect(throws: Refused.self) { try attempt(words, stoppingAfter: .seconds(1)) }
-  let error = try #require(refused)
-  #expect(boundThatStopped(error.end) == .seconds(1))
-  #expect(
-    error.description.contains(
-      ". Its output is no UTF-8: the first byte that is of no character is byte 1 of 1, 0xff: "),
-    "\(error)")
+  try inFolder { folder in
+    let printed = "\(folder)/printed"
+    let words = [
+      "perl", "-e", #"syswrite STDOUT, "\xff"; open(F, ">$ARGV[0]"); sleep 300"#, printed,
+    ]
+    let given = Result { try attempt(words, stoppingAfter: .seconds(1)) }
+    guard FileManager.default.fileExists(atPath: printed) else {
+      print(
+        "\(#function): the program was stopped before it had printed, so its refusal was not looked at"
+      )
+      return
+    }
+    let refused = #expect(throws: Refused.self) { try given.get() }
+    let error = try #require(refused)
+    #expect(boundThatStopped(error.end) == .seconds(1))
+    #expect(
+      error.description.contains(
+        ". Its output is no UTF-8: the first byte that is of no character is byte 1 of 1, 0xff: "),
+      "\(error)")
+  }
 }
 
 @Test func whatIsShownToAReaderHasTheSignOfWhatIsNoUTF8InItsPlace() throws {
@@ -2077,11 +2119,12 @@ func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(whyItStays: String)
 }
 
 private enum CallThatGivesTheEnd: CaseIterable {
-  case wait, waitUpTo, waitWithNoBound, howItEndedAndThenAWaitOfNoTime, run, attempt, answer
+  case wait, waitUpTo, waitWithNoBound, howItEndedAndThenAWaitOfNoTime, run, attempt,
+    attemptInOneLog, answer
 }
 
 /// With no signal come, and the program asked nothing. What it started writes nowhere, as the files it would write into are
-/// those of `attempt` and `answer`.
+/// those of the calls that give what it printed.
 @Test(arguments: CallThatGivesTheEnd.allCases, ["", "setpgrp(0, 0);"])
 private func aCallThatGivesTheEndOfAProgramLeavesRunningWhatThatStarted(
   call: CallThatGivesTheEnd, group: String
@@ -2108,6 +2151,8 @@ private func aCallThatGivesTheEndOfAProgramLeavesRunningWhatThatStarted(
       #expect(end(of: try program.wait(upTo: .zero)) == .exited(0))
     case .run: try run(words, output: nowhere, errors: nowhere, stoppingAfter: bound)
     case .attempt: #expect(try attempt(words, stoppingAfter: bound).end == .exited(0))
+    case .attemptInOneLog:
+      #expect(try attemptInOneLog(words, stoppingAfter: bound).end == .exited(0))
     case .answer: #expect(try answer(words, stoppingAfter: bound).isEmpty)
     }
     #expect(try wasRunningAndIsKilled(processNamed(in: pidFile)))
