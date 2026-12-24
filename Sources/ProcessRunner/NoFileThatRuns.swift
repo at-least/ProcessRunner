@@ -59,17 +59,21 @@ enum NoFileThatRuns {
     }
   }
 
-  /// Behind the name of a file for which a folder of the PATH was looked through: what hindered the look, or what stands there and names
-  /// nothing. Nil where the folder holds no file of the name, and for one without the right to run, of which the refusal tells otherwise.
-  /// The words for a folder, a pipe or a device of the name are left out, as nobody meant that as the program.
+  /// Of a file for which a folder of the PATH was looked through: what hindered the look, or what stands there and names nothing. Of a
+  /// closed folder no more than that is known, and most hold no such program: who gave this process the right to each would mostly open one
+  /// for nothing. Nil where the folder holds no file of the name, and for one without the right to run, of which the refusal tells
+  /// otherwise. The words for a folder, a pipe or a device of the name are left out, as nobody meant that as the program.
   func saidOnThePath(of path: String) -> String? {
     switch self {
-    case .linksToWhatIsNotThere: isALinkToNothing
-    case .isBehindAClosedFolder(let folder): isBehind(folder) + whereTheCommandsAreRun(path)
+    case .linksToWhatIsNotThere: "\(path) \(isALinkToNothing)"
+    case .isBehindAClosedFolder(let folder):
+      "Whether the program is at \(path) is not known, as this process may not enter \(fromTheRoot(folder)) (ls -ld "
+        + "\(quotedForAShell(fromTheRoot(folder))) shows who may): where it is there, give this process the right to enter that folder"
+        + whereTheCommandsAreRun(path)
     // no folder holds a file whose name is too long for the system
     case .cannotBeLookedAt(ENAMETOOLONG): nil
     case .cannotBeLookedAt(let error):
-      "cannot be looked at: \(unsafe String(cString: strerror(error))): see what stands there (ls -ld \(quotedForAShell(path)) shows it)"
+      "\(path) cannot be looked at: \(unsafe String(cString: strerror(error))): see what stands there (ls -ld \(quotedForAShell(path)) shows it)"
         + whereTheCommandsAreRun(path)
     case .isNotThere, .hasAFileInThePlaceOfAFolder, .isAFolder, .isADeviceAPipeOrASocket,
       .mayNotBeRunByThisProcess:

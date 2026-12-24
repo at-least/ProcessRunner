@@ -1245,7 +1245,7 @@ private func found(
     if case .mayNotBeRunByThisProcess = why {
       passedOver.append(file)
     } else if let said = why.saidOnThePath(of: file) {
-      toldOf.append("\(file) \(said)")
+      toldOf.append(said)
     }
   }
   // a file that may not be run is there, and "not found" would send the reader away from its rights

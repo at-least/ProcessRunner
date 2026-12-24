@@ -796,8 +796,8 @@ func aProgramThatIsOnNoPathThatCanBeLookedAtIsRefusedWithWhatHinderedTheLook() t
         "sh", folder,
       ], output: nowhere, errors: .ofThisProcess)
     let ofClosed =
-      "\(closed)/tool cannot be looked at, as this process may not enter \(closed): give it the right to "
-      + "(ls -ld \(quoted(closed)) shows who has it)"
+      "Whether the program is at \(closed)/tool is not known, as this process may not enter \(closed) "
+      + "(ls -ld \(quoted(closed)) shows who may): where it is there, give this process the right to enter that folder"
     let ofLinked = "\(folder)/linked/tool is a link to what is not there: make that"
     let ofLooped =
       "\(folder)/looped/tool cannot be looked at: Too many levels of symbolic links: see what stands there "
@@ -888,7 +888,9 @@ func aProgramReadInAFolderThatMayItselfNotBeEnteredIsRefusedWithThatFolder(
       ] + (try testProgram(in: .namesAPathThatIsReadInTheFolderItRunsIn(of: use))))
     let its = String(text.prefix { $0 != "\n" })
     let named =
-      "as this process may not enter \(its): give it the right to (ls -ld \(its) shows who has it)"
+      use == .programOfAPATHThatHoldsNone
+      ? "Whether the program is at \(its)/bin/sh is not known, as this process may not enter \(its) (ls -ld \(its) shows who may)"
+      : "as this process may not enter \(its): give it the right to (ls -ld \(its) shows who has it)"
     #if os(Linux)
       #expect(text.contains(named))
     #else
