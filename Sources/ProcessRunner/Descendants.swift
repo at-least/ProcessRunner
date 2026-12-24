@@ -53,26 +53,49 @@ func groupsLeft(of started: [ProcessRow], to now: [ProcessRow]) -> Set<pid_t> {
   return Set(all.map(\.group))
 }
 
-/// Asks again and again which of some groups have ended, where `kill(-group, 0)` says that each is there. On Linux it says so
-/// also of a group in which every process has ended, as long as one of them is not waited for: `groupsEnded` tells the two
-/// apart. The table is dear to read beside a `kill`, so it is read once in a while, and not at all where a group is gone
-/// before the first time, as most are.
+/// Whether the system finds a process in the group. It says so also where it lets this process signal none of them (EPERM), as
+/// where they run as another user, or, on macOS, where each has ended and is not waited for.
+func isThere(_ group: pid_t) -> Bool { kill(-group, 0) == 0 || errno != ESRCH }
+
+/// Asks again and again which of some groups have ended, where `isThere` says that each is there. It says so also of a group in
+/// which every process has ended, as long as one of them is not waited for: `groupsEnded` tells the two apart. The table is dear
+/// to read beside a `kill`, so it is read once in a while, and not at all where a group is gone before the first time, as most
+/// are.
 struct LooksForGroupsEnded {
   private static let betweenTwo = Duration.milliseconds(100)
   private var next = ContinuousClock.now + betweenTwo
 
-  /// The groups but those found to have ended: all of them where it is not yet time to look again, and where the table cannot
-  /// be read, as `kill` said it.
+  /// The groups but those found to have ended: all of them where it is not yet time to look again. Where the table cannot be
+  /// read all of them too: they are waited for then, and `groupsLeft(of:)` says at the end that it is not known.
   mutating func groupsNotFoundEnded(among groups: Set<pid_t>) -> Set<pid_t> {
     if groups.isEmpty || ContinuousClock.now < next { return groups }
     defer { next = ContinuousClock.now + Self.betweenTwo }
-    guard let first = try? processesNow() else { return groups }
-    // most run, and one look says so
-    let mayHaveEnded = groupsEnded(of: groups, first: first, second: first)
-    if mayHaveEnded.isEmpty { return groups }
-    guard let second = try? processesNow() else { return groups }
-    return groups.subtracting(groupsEnded(of: mayHaveEnded, first: first, second: second))
+    return (try? groupsThatRun(among: groups)) ?? groups
   }
+}
+
+private func groupsThatRun(among groups: Set<pid_t>) throws(ProcessesNotRead) -> Set<pid_t> {
+  let first = try processesNow()
+  // most run, and one look says so
+  let mayHaveEnded = groupsEnded(of: groups, first: first, second: first)
+  if mayHaveEnded.isEmpty { return groups }
+  return groups.subtracting(groupsEnded(of: mayHaveEnded, first: first, second: try processesNow()))
+}
+
+/// What is left of groups that were killed and were to be over by now. Where the processes cannot be read, a group that is there
+/// may be one in which nothing runs: then none is given, as it is not known.
+func groupsLeft(
+  of groups: Set<pid_t>
+) -> (known: [MayStillRun.Group], notRead: ProcessesNotRead?) {
+  let there = groups.filter(isThere)
+  if there.isEmpty { return ([], nil) }
+  do throws(ProcessesNotRead) {
+    let known = try groupsThatRun(among: there).sorted().map { group in
+      MayStillRun.Group(
+        number: group, isOfAnotherUser: kill(-group, 0) == -1 && errno == EPERM)
+    }
+    return (known, nil)
+  } catch { return ([], error) }
 }
 
 /// Those of the groups that hold no process that runs, by two looks at the table, the second begun after the first was over.
@@ -105,8 +128,23 @@ private let rowsOfATable = 1 << 18
 struct ProcessesNotRead: Error {
   /// The system's number of it, as `readProcessTable` gives it.
   let error: Int32
-  /// As the first signal came, by its handler, and not at a call of this process.
-  var isAtTheSignal = false
+  var when = When.atThisCall
+
+  enum When {
+    case atThisCall
+    /// As `askToEnd()` asked the program, which may have ended at that what links to it what it had started.
+    case asItWasAskedToEnd
+    /// As the first signal came, by its handler, and not at a call of this process.
+    case asTheSignalCame
+
+    fileprivate var inWords: String {
+      switch self {
+      case .atThisCall: ""
+      case .asItWasAskedToEnd: " as the program was asked to end"
+      case .asTheSignalCame: " as the signal came"
+      }
+    }
+  }
 
   private var cause: String {
     switch error {
@@ -152,20 +190,18 @@ struct ProcessesNotRead: Error {
     #endif
     return "Look for why the system refuses them to this process: on Linux they are read in /proc"
   }
-  private var whenAtTheSignal: String { isAtTheSignal ? " as the signal came" : "" }
 
-  /// Why what a program had started in groups of its own may still run, and how it is looked for.
-  func whyItMayRun() -> String {
-    "as the system's processes could not be read\(whenAtTheSignal) (\(cause)): look for it with ps -eo pid,ppid,pgid,args"
+  /// With no mend where that is of the signal, as `Refused` says.
+  var notKnown: MayStillRun.NotKnown {
+    MayStillRun.NotKnown(
+      why: cause, when: when.inWords, mend: when == .asTheSignalCame ? nil : mend)
   }
 
-  /// `said` is what was done and what was not, which this gives the reason of. No mend where that is of the signal, as
-  /// `Refused` says.
-  func refusal(_ said: String, andAlso: String = "", end: End? = nil) -> Refused {
-    let rest = isAtTheSignal ? "" : ". \(andAlso)\(mend)"
-    return Refused(
-      "\(said), \(whyItMayRun())\(rest)", end: end, notOnThePath: nil,
-      whyTheProcessesWereNotRead: "\(cause)\(whenAtTheSignal)")
+  /// `said` is what was not done, which this gives the reason of.
+  func refusal(_ said: String) -> Refused {
+    Refused(
+      "\(said), as the system's processes could not be read (\(cause)): look for it with ps -eo pid,ppid,pgid,args. \(mend)",
+      whyTheProcessesWereNotRead: cause)
   }
 }
 
@@ -188,7 +224,7 @@ private let countAtTheSignal = Atomic<Int>(0)
 /// Then what the programs had started is known no more where they ended at once as they were asked to.
 func whyTheProcessesWereNotReadAtTheSignal() -> ProcessesNotRead? {
   let count = countAtTheSignal.load(ordering: .sequentiallyConsistent)
-  return count < 0 ? ProcessesNotRead(error: Int32(-count), isAtTheSignal: true) : nil
+  return count < 0 ? ProcessesNotRead(error: Int32(-count), when: .asTheSignalCame) : nil
 }
 
 func makeRoomForTheProcessesAtTheSignal() {

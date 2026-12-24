@@ -1,0 +1,166 @@
+/// How a program ended. A signal's number is never read as an exit status.
+///
+/// Its description says all that is to be said of it: whoever writes `"\(end)"` and nothing else has told what may still run too.
+public enum End: Equatable, Sendable, CustomStringConvertible {
+  case exited(Int32)
+  case signaled(Int32)
+  /// It was ended before it was done, together with what it had started, as far as `Stop.mayStillRun` and the words on `Running`
+  /// say. `case .stopped:` alone leaves out what may still run: read `mayStillRun`, or print the end.
+  case stopped(Stop)
+
+  @available(
+    *, unavailable,
+    message:
+      "write .stopped(Stop(after: bound, isKilled: false)), or read the bound by case .stopped(let stop), as stop.after: a Stop says too whether the program was killed and what may still run"
+  )
+  public static func stopped(after bound: Duration) -> End { fatalError("no call of it compiles") }
+
+  public var description: String {
+    switch self {
+    case .exited(let status): "exit status \(status)"
+    case .signaled(let signal): "signal \(signal)"
+    case .stopped(let stop): "\(stop)"
+    }
+  }
+
+  /// What a refusal says behind the end of a program. The words of a stop are several sentences.
+  func followed(by more: String, or itsOwnSentence: String) -> String {
+    if case .stopped = self { "\(self). \(itsOwnSentence)" } else { "\(self)\(more)" }
+  }
+}
+
+/// How a program was ended before it was done. Made by a caller too: one that waits in turns writes the sum of its waits into
+/// `after`, and a test of a caller's makes one.
+public struct Stop: Equatable, Sendable, CustomStringConvertible {
+  /// The bound that it ran past, counted from the wait that was given it. Nil where the caller ended the program and no bound did,
+  /// as by `Running.end()`.
+  public var after: Duration?
+  /// The program, or a process of its group, was killed, with its cleanup undone: what that was to remove or to end may be left.
+  /// A process that the program started in a group of its own may be killed too where it does not end as it is asked, which this
+  /// does not say.
+  public var isKilled: Bool
+  /// What of it may still run. Nil where nothing may, but for what the words on `Running` say that no look finds.
+  public var mayStillRun: MayStillRun?
+
+  public init(after: Duration?, isKilled: Bool, mayStillRun: MayStillRun? = nil) {
+    self.after = after
+    self.isKilled = isKilled
+    self.mayStillRun = mayStillRun
+  }
+
+  /// It follows "ended with", and its first sentence is of that. It ends without a full stop, as each description here does.
+  public var description: String {
+    let by = after.map { "its stop past its bound of \($0.inWords)" } ?? "its stop by its caller"
+    let how =
+      isKilled
+      ? Self.saidOfTheKill(of: "it")
+      : "it was asked to end, and was not killed"
+    let mend =
+      after == nil
+      ? ""
+      : ". End what it waited for (a test that hangs, a lock another process holds), or give it longer to run by stoppingAfter:"
+    return "\(by): \(how)\(mend)" + (mayStillRun.map { ". \($0.withTheMend)" } ?? "")
+  }
+}
+
+extension Stop {
+  /// Wherever it is known that a program was killed, with what gives it longer.
+  static func saidOfTheKill(of program: String) -> String {
+    "\(program), or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left. "
+      + "What gives it longer to clean up is endingWithin: at its start by Running"
+  }
+}
+
+/// What a program had started, or the program itself, that may still run though it was to be ended. It is known to be there, by the
+/// numbers of its groups, or it is not known, or both: another group may be there than those found.
+public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
+  /// A process group that was still there, with a process in it that runs, 10 seconds after it was killed.
+  public struct Group: Equatable, Sendable {
+    public var number: Int32
+    /// Why it is there, where the system says that: what is left of it runs as another user, whose processes this one may not
+    /// signal (EPERM).
+    public var isOfAnotherUser: Bool
+
+    public init(number: Int32, isOfAnotherUser: Bool = false) {
+      self.number = number
+      self.isOfAnotherUser = isOfAnotherUser
+    }
+  }
+
+  /// Why it is not known what still runs.
+  public struct NotKnown: Equatable, Sendable {
+    /// Why the system's processes could not be read, in words for a sentence, as "no file was left to open".
+    public var why: String
+    /// When that was, where it was before the program was ended, as " as the signal came", with a space before it: they may be
+    /// read by now, and what a look would have found then is not found any more. Empty else.
+    public var when: String
+    /// What mends it, in sentences whose last has no full stop. Nil where nothing is to be mended by now, as where it was as a
+    /// signal came.
+    public var mend: String?
+
+    public init(why: String, when: String = "", mend: String? = nil) {
+      self.why = why
+      self.when = when
+      self.mend = mend
+    }
+  }
+
+  /// The program's own number, by which what it left is looked for: that of its group. Nil where this is of each program of the
+  /// work's, as in the refusal of a start after a signal.
+  public var program: Int32?
+  /// Those known to be there. The program's own group has the program's number.
+  public var groups: [Group]
+  /// Where the processes could not be read. Nil where `groups` holds all that is there.
+  public var notKnown: NotKnown?
+
+  public init(program: Int32?, groups: [Group] = [], notKnown: NotKnown? = nil) {
+    self.program = program
+    self.groups = groups
+    self.notKnown = notKnown
+  }
+
+  /// One whole sentence, without its full stop: what may still run, how it is looked for, and what to do.
+  public var description: String {
+    let own = groups.filter { !$0.isOfAnotherUser }.map(\.number)
+    let others = groups.filter(\.isOfAnotherUser).map(\.number)
+    var said: [String] = []
+    if !own.isEmpty {
+      let (them, were) = own.count == 1 ? ("it", "was") : ("them", "were")
+      said.append(
+        "\(Self.named(own)) \(were) still there \(timeToBeOverOnceKilled.inWords) after the SIGKILL: look at \(them) with ps -eo pgid,pid,ppid,stat,user,args | "
+          + "awk '\(own.map { "$1 == \($0)" }.joined(separator: " || "))', where one whose stat begins with D (U on macOS) waits for "
+          + "the system, as for a disk or a folder of the network, and is over once that answers")
+    }
+    if !others.isEmpty {
+      said.append(
+        "\(Self.named(others)) \(others.count == 1 ? "runs" : "run") as another user, so that this process may not end "
+          + "\(others.count == 1 ? "it" : "them"): run kill -TERM -- \(others.map { "-\($0)" }.joined(separator: " ")) as that user or "
+          + "as root")
+    }
+    if let notKnown {
+      let looked =
+        "as the system's processes could not be read\(notKnown.when) (\(notKnown.why)): look for it with ps -eo "
+        + "pid,ppid,pgid,args"
+      said.append(
+        program.map {
+          "what the program \($0) had started may still run, which is not known, \(looked), by the pgid \($0) where it stayed in the "
+            + "program's group and else by its words, and end what you know to be the program's"
+        }
+          ?? "what the programs had started in groups of their own may still run, which is not known, \(looked), by its words, and "
+          + "end what you know to be theirs"
+      )
+    }
+    if said.isEmpty {
+      return "Nothing of the program\(program.map { " \($0)" } ?? "") is known to run still"
+    }
+    let sentence = said.joined(separator: "; and ")
+    return sentence.prefix(1).uppercased() + sentence.dropFirst()
+  }
+
+  private static func named(_ groups: [Int32]) -> String {
+    "the process \(groups.count == 1 ? "group" : "groups") \(groups.map { "\($0)" }.joined(separator: ", "))"
+  }
+
+  /// With what mends that the processes could not be read, which the refusal of a signal leaves out, as `Refused` says.
+  var withTheMend: String { notKnown?.mend.map { "\(self). \($0)" } ?? "\(self)" }
+}

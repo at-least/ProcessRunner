@@ -20,17 +20,16 @@ built and tested, by `one-gate test --all` in its checkout.
 
 Each was asked for or looked at, and has the reason beside it. It is not raised again without what would change it.
 
-- An async form of the waits, of `killAlone()` or of letting go: every wait holds its thread, and letting go happens at
-  the end of a scope, where nothing can be awaited. With a second program that calls the library from async code
-  this is weighed again, for all the waits together and not for some of them.
-- A call that gives up a program that has ended and leaves what it had started: `wait(upTo: 0)` does it.
-- A wait past its bound that gives both the end and what may still run: the refusal's `end` is there for a caller that
-  decides by the end.
-- `.stopped(after:)` counted from the program's start: callers wait with 0 seconds after a look, and one that waits in
-  turns knows the sum.
+- An async form of the waits, of `end()` and the other calls that end a program, or of letting go: every wait holds its
+  thread, and letting go happens at the end of a scope, where nothing can be awaited. Two programs call the library from
+  async code by now, each on a thread of its own. Async waits would be calls beside these, for all of them together, so
+  no caller has to move for them later, and nothing here waits for them.
+- A call that gives up a program that has ended and leaves what it had started: `wait(upTo: .zero)` does it.
+- `Stop.after` counted from the program's start: it is the bound that the caller gave that wait, and one that waits in
+  turns alone knows which of its waits are to count, and writes the sum there.
 - The cause and the mend of every refusal as two values, or a second description for programs: which of the two a
   reader needs differs by the place that prints it, not by the refusal. A cause gets a value of its own (`end`,
-  `notOnThePath`, `whyTheProcessesWereNotRead`) where a caller knows better than the library what follows from it.
+  `mayStillRun`, `notOnThePath`, `whyTheProcessesWereNotRead`) where a caller knows better than the library what follows from it.
 - A field of `Refused` that says whether the program was started: what `Running(…)` throws and what its wait throws
   tells it. A caller of `run`, `attempt` or `answer` that has to know starts by `Running`.
 - A line of the library's own on standard error where a start is refused after a signal: it cannot tell a cleanup's

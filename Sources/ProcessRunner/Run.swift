@@ -1,9 +1,9 @@
 import Foundation
 
 /// Runs a program to its end, as `Running` starts it and `wait` waits for it, with what it prints written where
-/// `output` and `errors` say; another end than exit status 0 is refused. What the program started runs on after that
-/// end; where the program runs past `bound`, it is ended together with what it started, and refused with what may
-/// still run where that could not be looked for, as `Running.wait(stoppingAfter:)` says. The first call takes four
+/// `output` and `errors` say; another end than exit status 0 is refused, by the end's whole words and with it as `end`. What the
+/// program started runs on after that end; where the program runs past `bound`, it is ended together with what it started, and that
+/// end says what may still run, as `Running.wait(stoppingAfter:)` says. A bound of 0 or less is refused. The first call takes four
 /// signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not started, and
 /// one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
 ///
@@ -27,20 +27,29 @@ public func run(
   output: OutputDestination, errors: OutputDestination,
   stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws {
+  try refuseNoTime(bound, for: words)
   let end = try Running(
     words, in: folder, environment: environment, output: output, errors: errors,
     atASignal: atASignal
   ).wait(stoppingAfter: bound)
   guard end == .exited(0) else {
     throw Refused(
-      "\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller)"
+      "\(Running.firstWords(of: words)) ended with \(end)"
         + whereItsWordsAre(after: end, output: output, errors: errors),
       end: end)
   }
 }
 
+/// Before the program is started.
+private func refuseNoTime(_ bound: Duration, for words: [String]) throws(Refused) {
+  if bound > .zero { return }
+  throw Refused(
+    "cannot start \(Running.firstWords(of: words)): stoppingAfter: is \(bound.inWords), and a bound is above 0: give the time that the "
+      + "program may run for, or start it by Running and end it now by end()")
+}
+
 /// Nothing where its errors went to this process's own, as they stand above the refusal then, and nothing of a program
-/// stopped, whose end says its mend, or that it was given 0 s.
+/// stopped, whose end says its mend.
 private func whereItsWordsAre(
   after end: End, output: OutputDestination, errors: OutputDestination
 ) -> String {
@@ -63,12 +72,12 @@ private func whereItsWordsAre(
 
 /// How a program ended, and all it printed, its errors among its output, with no line end after the last. What the
 /// program started runs on after that end; where the program runs past `bound`, it is ended together with what it
-/// started, and refused, with nothing of what it printed, where that could not be looked for, as
-/// `Running.wait(stoppingAfter:)` says. Refused too where what it printed cannot be read back: the folder it printed into
-/// is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
-/// Refused too where that folder cannot be removed, which may hold what was printed still. The first call takes four
-/// signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not started, and
-/// one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
+/// started, and its end is `.stopped`, which says what may still run: `text` is what it had printed by then. A bound of 0 or
+/// less is refused. Refused too where what it printed cannot be read back: the folder it printed into is left then, for that
+/// to be read there, and the refusal says how both are done, to read it and to remove the folder. Refused too where that
+/// folder cannot be removed, which may hold what was printed still. The first call takes four signals for this process: see
+/// `handleSignals()`. The program is the work's: after one of them it is not started, and one that runs then is ended. The
+/// form that takes `atASignal:` starts one of the cleanup's.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter bound: Duration = programBound
@@ -83,7 +92,8 @@ public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, text: String) {
-  try inScratch { scratch in
+  try refuseNoTime(bound, for: words)
+  return try inScratch { scratch in
     let output = "\(scratch)/output"
     let end = try Running(
       words, in: folder, environment: environment, output: .file(output),
@@ -95,13 +105,13 @@ public func attempt(
 
 /// What a program printed up to its end, its errors apart. What the program started runs on after that end; where the
 /// program runs past `bound`, it is ended together with what it started. Refused where it ended otherwise than with
-/// exit status 0, with the last of its errors, or of its output where it wrote no error; but without them where what it
-/// started could not be looked for past `bound`, as `Running.wait(stoppingAfter:)` says. Refused too, with nothing of
-/// what it printed, where that cannot be read back: the folder it printed into is left then, for that to be read there,
-/// and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder cannot be
-/// removed, which may hold what was printed still. The first call takes four signals for this process: see
-/// `handleSignals()`. The program is the work's: after one of them it is not started, and one that runs then is ended.
-/// The form that takes `atASignal:` starts one of the cleanup's.
+/// exit status 0, with the last of its errors, or of its output where it wrote no error, before the end's whole words, and with it
+/// as `end`: what may still run past `bound` is said by that, as `Running.wait(stoppingAfter:)` says. A bound of 0 or less is
+/// refused. Refused too, with nothing of what it printed, where that cannot be read back: the folder it printed into is left
+/// then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder. Refused too
+/// where that folder cannot be removed, which may hold what was printed still. The first call takes four signals for this
+/// process: see `handleSignals()`. The program is the work's: after one of them it is not started, and one that runs then is
+/// ended. The form that takes `atASignal:` starts one of the cleanup's.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter bound: Duration = programBound
@@ -116,7 +126,8 @@ public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> String {
-  try inScratch { scratch in
+  try refuseNoTime(bound, for: words)
+  return try inScratch { scratch in
     let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
     let end = try Running(
       words, in: folder, environment: environment, output: .file(output),
@@ -129,8 +140,9 @@ public func answer(
       let written = try read(errors)
       let said = lastLines(of: written.isEmpty ? try read(output) : written)
       throw Refused(
-        "\(said.isEmpty ? "" : "\(said)\n")\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller)"
-          + (said.isEmpty ? "; it printed no text" : ""),
+        "\(said.isEmpty ? "" : "\(said)\n")\(Running.firstWords(of: words)) ended with "
+          + (said.isEmpty
+            ? end.followed(by: "; it printed no text", or: "It printed no text") : "\(end)"),
         end: end)
     }
     return try trimmedText(ofFile: output, printedBy: words, whichEndedWith: end)
@@ -154,6 +166,8 @@ private struct NotReadBack: Error {
   let description: String
   /// Where the call is refused for that in any case.
   let end: End?
+  /// That of the program's end, whose words the description holds.
+  let mayStillRun: MayStillRun?
 }
 
 /// A program's output need be no UTF-8. `refused` is the end where the call is refused for that in any case.
@@ -168,10 +182,15 @@ private func trimmedText(
         "no file is left to open. \($0)"
       }
       ?? "it is a file that this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
+    var mayStillRun: MayStillRun?
+    if case .stopped(let stop) = end { mayStillRun = stop.mayStillRun }
     throw NotReadBack(
       description:
-        "\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller), but what it printed cannot be read from "
-        + "\(path): \(systemsWords(of: error, at: path)): \(mend)", end: refused)
+        "\(Running.firstWords(of: words)) ended with "
+        + end.followed(by: ", but what it printed", or: "What it printed")
+        + " cannot be read from \(path): \(systemsWords(of: error, at: path)): \(mend)",
+      end: refused,
+      mayStillRun: mayStillRun)
   }
   var text = Substring(decoding: read, as: UTF8.self)
   while text.last?.isNewline == true { text.removeLast() }
@@ -185,7 +204,7 @@ private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
   if case .failure(let error as NotReadBack) = made {
     throw Refused(
       "\(error.description). The folder \(folder) is not removed: \(readingAndRemoving(folder))",
-      end: error.end)
+      end: error.end, mayStillRun: error.mayStillRun)
   }
   do {
     try FileManager.default.removeItem(atPath: folder)
@@ -196,8 +215,7 @@ private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
     throw Refused(
       "\(first.map { "\($0); and " } ?? "")\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): "
         + readingAndRemoving(folder),
-      end: refused?.end, notOnThePath: refused?.notOnThePath,
-      whyTheProcessesWereNotRead: refused?.whyTheProcessesWereNotRead)
+      end: refused?.end, mayStillRun: refused?.mayStillRun, notOnThePath: refused?.notOnThePath)
   }
   return try made.get()
 }

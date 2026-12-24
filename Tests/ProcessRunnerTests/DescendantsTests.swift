@@ -29,13 +29,20 @@ import Testing
   #expect(otherGroups(startedBy: program, among: now, where: { $0 == beside }) == [])
 }
 
-/// Another error is given in the system's words. What it is that the caller did, what may still run and the mend are in the
-/// description alone.
-@Test func whyTheProcessesWereNotReadIsGivenInTheSystemsWordsAndAsTheSignalCameWhereItWasThen() {
-  let now = ProcessesNotRead(error: EACCES).refusal("it was ended")
-  #expect(now.whyTheProcessesWereNotRead == "Permission denied")
-  let atTheSignal = ProcessesNotRead(error: EACCES, isAtTheSignal: true).refusal("it was ended")
-  #expect(atTheSignal.whyTheProcessesWereNotRead == "Permission denied as the signal came")
+/// Another error is given in the system's words. What was not done, and in the refusal how to look, is in the description alone.
+/// Where it was as a signal came nothing is wrong that is to be mended.
+@Test func whyTheProcessesWereNotReadIsGivenInTheSystemsWordsAndWithWhenThatWas() {
+  let mend = "Look for why the system refuses them to this process: on Linux they are read in /proc"
+  let now = ProcessesNotRead(error: EACCES)
+  #expect(now.refusal("they cannot be named").whyTheProcessesWereNotRead == "Permission denied")
+  #expect(now.notKnown == MayStillRun.NotKnown(why: "Permission denied", mend: mend))
+  #expect(
+    ProcessesNotRead(error: EACCES, when: .asItWasAskedToEnd).notKnown
+      == MayStillRun.NotKnown(
+        why: "Permission denied", when: " as the program was asked to end", mend: mend))
+  #expect(
+    ProcessesNotRead(error: EACCES, when: .asTheSignalCame).notKnown
+      == MayStillRun.NotKnown(why: "Permission denied", when: " as the signal came"))
 }
 
 /// No test can take the last file of the whole system.

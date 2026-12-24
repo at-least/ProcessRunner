@@ -10,7 +10,8 @@ private let interruption = Atomic<Int32>(0)
 // one-owner: signal-handler: the handler of the four signals writes it once it has asked the programs, which other threads hold for
 private let worksProgramsWereAskedToEndAtTheSignal = Atomic<Bool>(false)
 
-public var isInterrupted: Bool { interruptingSignal != nil }
+@available(*, unavailable, message: "write interruptingSignal != nil")
+public var isInterrupted: Bool { fatalError("no call of it compiles") }
 
 /// The first signal that asked this process to end.
 public var interruptingSignal: Int32? {
@@ -23,7 +24,7 @@ public var interruptingSignal: Int32? {
 /// then, and as what the programs had started is looked for among those. Asked for the work's alone: nothing of the
 /// cleanup's holds for the handler.
 func theWorksProgramsWereAskedToEndAtASignal() -> Bool {
-  while isInterrupted {
+  while interruptingSignal != nil {
     if worksProgramsWereAskedToEndAtTheSignal.load(ordering: .sequentiallyConsistent) {
       return true
     }
@@ -74,10 +75,13 @@ public enum AtASignal: Sendable {
   ///
   /// For a start of the cleanup's alone. One that hangs is not ended by the first signal, and where nobody sends a second
   /// SIGINT or SIGTERM it runs until the bound of its wait, and without end where that is `Running.waitWithNoBound()`. So
-  /// `run`, `attempt` and `answer` take the mark only together with a bound. A `Running` takes it without one, and has
-  /// its bound at its wait: give `wait(stoppingAfter:)` one there, as it is `programBound` where none is given. Its wait
-  /// does not stop the work either, where one is made in the midst of that: the next start of the work's does, or
+  /// `run`, `attempt` and `answer` take the mark only together with a bound, as `Running.wait(stoppingAfter:)` always does. Its
+  /// wait does not stop the work either, where one is made in the midst of that: the next start of the work's does, or
   /// `refuseIfInterrupted()`.
+  ///
+  /// So too for a server that the work runs beside its other programs, where a signal is not to end the look at it nor the
+  /// waits for the others by it: it is ended by `Running.end()` once those are over, which is this process's to call after a
+  /// signal too.
   ///
   /// One that writes where the reader is gone, as to this process's own output or errors after a SIGPIPE, is ended by a
   /// SIGPIPE of its own, unless this process was started with that signal ignored (on a closed terminal its write fails
@@ -102,21 +106,26 @@ public func refuseIfInterrupted() throws(Refused) {
 }
 
 /// With `words` for a start alone: those of the program it did not start, for a cleanup that prints the refusal to say
-/// what it left undone. With `notRead` where the processes could not be read as the program was let go of, or before that.
+/// what it left undone. With `mayStillRun` of a program that was ended for the signal, and its first words where it was `killed`:
+/// with no `mayStillRun` it is of the programs of the work's that ran as the signal came, where the handler could not read what
+/// they had started.
 func refusalOfTheSignal(
-  toStart words: [String]? = nil, notRead: ProcessesNotRead? = nil
+  toStart words: [String]? = nil, killed: String? = nil, mayStillRun ofOne: MayStillRun? = nil
 ) -> Refused {
   let signal = interruption.load(ordering: .sequentiallyConsistent)
   let notStarted =
     words.map {
       ": \(Running.firstWords(of: $0)) was not started, as no work is begun after a signal"
     } ?? ""
-  let why =
-    whyTheProcessesWereNotReadAtTheSignal()?.whyItMayRun()
-    ?? notRead?.whyItMayRun()
-  let mayRun =
-    why.map { "; what the programs had started in groups of their own may still run, \($0)" } ?? ""
-  return Refused("ended by signal \(signal)\(notStarted)\(mayRun)")
+  let mayStillRun =
+    ofOne
+    ?? whyTheProcessesWereNotReadAtTheSignal().map {
+      MayStillRun(program: nil, notKnown: $0.notKnown)
+    }
+  let kill = killed.map { ". \(Stop.saidOfTheKill(of: $0))" } ?? ""
+  return Refused(
+    "ended by signal \(signal)\(notStarted)\(kill)\(mayStillRun.map { ". \($0)" } ?? "")",
+    mayStillRun: mayStillRun)
 }
 
 /// SIGPIPE too, as a process whose reader is gone ends with its cleanup done.
@@ -138,10 +147,18 @@ public struct EndedProgram: Sendable {
   /// As `Running.firstWords(of:)` gives them.
   public let words: String
   public let pid: Int32
+  /// How the program itself ended, which is never `.stopped`: `isKilled` and `mayStillRun` say the rest. Nil where that is not
+  /// known, as where it was not over once it had been waited for, or where this process waited for it by another way: nothing
+  /// was sent to it then, and what it left runs on.
+  public let end: End?
   /// As it, or a process of its group, still ran `timeToEnd` after it was let go of or its wait met the signal.
   public let isKilled: Bool
-  /// A process of its group was not over 10 seconds after it was killed, however long it had to end.
-  public let stillRuns: Bool
+  /// What of it was still there 10 seconds after it was killed, however long it had to end, in its group and in those that it
+  /// had started, or that this is not known.
+  public let mayStillRun: MayStillRun?
+
+  @available(*, unavailable, message: "write mayStillRun != nil, or say what mayStillRun says")
+  public var stillRuns: Bool { fatalError("no call of it compiles") }
   /// The time that its start gave it to end by itself, by `endingWithin:` or as `Running.timeToEnd`.
   public let timeToEnd: Duration
 

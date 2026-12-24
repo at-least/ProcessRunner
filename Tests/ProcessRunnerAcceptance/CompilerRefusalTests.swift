@@ -8,7 +8,7 @@ private let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent(
 private let fileOfTheRefusedCalls = "EnvironmentGivenAsADictionary.swift"
 
 /// The compiler's errors of each call and all it said, on the sources as they are and calls that no test can hold, as they do
-/// not build. Each C target is given to it by a module map of the test's own, so that nothing of the build folder is read.
+/// not build. Each is a statement, which may name a `program`, an `end` and what a report was `told`. Each C target is given to it by a module map of the test's own, so that nothing of the build folder is read.
 private func compilersErrors(
   ofEach calls: [String]
 ) throws -> (errors: [[String]], text: String) {
@@ -26,14 +26,14 @@ private func compilersErrors(
     for file in try FileManager.default.contentsOfDirectory(atPath: library).sorted()
     where file.hasSuffix(".swift") { words.append("\(library)/\(file)") }
     let lines = calls.enumerated().map {
-      "func call\($0)(_ mark: AtASignal) throws { _ = \($1) }\n"
+      "func call\($0)(_ mark: AtASignal, _ program: consuming Running, _ end: End, _ told: EndedProgram) throws { \($1) }\n"
     }
     let file = "\(folder)/call.swift"
     try Data(lines.joined().utf8).write(to: URL(fileURLWithPath: file))
     let text = try attempt(words + [file], stoppingAfter: timeThatOnlyAFaultTakes).text
     let errors = calls.indices.map { index in
       text.split(separator: "\n").filter { $0.contains("call.swift:\(index + 1):") }
-        .compactMap { $0.firstMatch(of: /: error: (.+)/).map { String($0.output.1) } }
+        .compactMap { $0.firstMatch(of: /: (?:error|warning): (.+)/).map { String($0.output.1) } }
     }
     return (errors, text)
   }
@@ -57,7 +57,7 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
   let toWrite =
     "a dictionary does not say whether the program has this process's other variables too: write environment: "
     + ".ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone"
-  let (errors, text) = try compilersErrors(ofEach: calls)
+  let (errors, text) = try compilersErrors(ofEach: calls.map { "_ = \($0)" })
   for (call, itsErrors) in zip(calls, errors) {
     // the compiler names the call before them
     #expect(
@@ -78,14 +78,48 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
       "try answer([\"true\"], atASignal: \(mark))",
     ]
   }
-  let (errors, text) = try compilersErrors(ofEach: calls)
+  let (errors, text) = try compilersErrors(ofEach: calls.map { "_ = \($0)" })
   for (call, itsErrors) in zip(calls, errors) {
     #expect(!itsErrors.isEmpty, "\(call): \(text)")
     #expect(itsErrors.allSatisfy { $0.contains("stoppingAfter") }, "\(call): \(text)")
   }
 }
 
+/// The calls of a version before. Each is refused by words that name what to write: those of a declaration that says so, or the
+/// compiler's own, which another toolchain may write otherwise, so that the one word is looked for that its reader needs. A result
+/// that is not used is a warning, as `End` says there what may still run.
+@Test func eachCallThatWentIsRefusedByTheCompilerWithWhatToWriteInItsPlace() throws {
+  let calls: [(call: String, names: String)] = [
+    ("_ = try program.wait()", "'stoppingAfter'"),
+    ("_ = try program.wait(stoppingAfter: 60)", "'Duration'"),
+    ("_ = try program.wait(upTo: 0.5)", "'Duration'"),
+    ("_ = try attempt([\"true\"], stoppingAfter: 60)", "'Duration'"),
+    ("_ = try Running([\"true\"], \(toFiles), endingWithin: 60)", "'Duration'"),
+    ("_ = Running.secondsToEnd", "'timeToEnd'"),
+    ("_ = told.seconds", "'timeToEnd'"),
+    ("_ = told.stillRuns", "write mayStillRun != nil"),
+    (
+      "_ = end == .stopped(after: .seconds(60))",
+      "write .stopped(Stop(after: bound, isKilled: false))"
+    ),
+    ("if case .stopped(let bound) = end { let more: Duration = bound; print(more) }", "'Stop'"),
+    ("try program.killAlone()", "'killThenEndWhatItStarted()'"),
+    ("try program.endAfterWhatItStarted()", "'endAfterWhatItStarted(where:)' is unused"),
+    ("try program.end()", "'end()' is unused"),
+    ("_ = isInterrupted", "write interruptingSignal != nil"),
+    ("_ = try programOnPath(\"git\", path: \"/bin\")", "write environment:"),
+    ("let asked = program; asked.askToEnd()", "'asked' is a 'let' constant"),
+    ("handleSignals()", "'try'"),
+  ]
+  let (errors, text) = try compilersErrors(ofEach: calls.map(\.call))
+  for ((call, names), itsErrors) in zip(calls, errors) {
+    #expect(itsErrors.count == 1, "\(call): \(text)")
+    #expect(itsErrors.first?.contains(names) == true, "\(call): \(itsErrors)")
+  }
+}
+
 /// Read in the sources, as a call that is given no bound shows which it has only once that is over.
+/// `wait` has none, so that who writes it chooses: the compiler refuses a call that names none.
 @Test func eachCallThatNamesNoBoundHasTheProgramBound() throws {
   let library = sources.appending(path: "ProcessRunner")
   var bounds: [String: String] = [:]
@@ -96,13 +130,11 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     for match in text.matches(of: /public (?:consuming )?func (\w+)\(([^{]*)/)
     where match.output.2.contains("stoppingAfter ") && !match.output.2.contains("atASignal:") {
       let bound = match.output.2.firstMatch(of: /stoppingAfter bound: Duration( = \w+)?/)
-      bounds[String(match.output.1)] = bound.map { String($0.output.1 ?? " has none") }
+      bounds[String(match.output.1)] = bound.map { String($0.output.1 ?? " of none") }
     }
   }
-  #expect(
-    bounds
-      == Dictionary(
-        uniqueKeysWithValues: ["run", "attempt", "answer", "wait"].map { ($0, " = programBound") }))
+  let hour = " = programBound"
+  #expect(bounds == ["run": hour, "attempt": hour, "answer": hour, "wait": " of none"])
 }
 
 /// A parameter or a default that one of them lacks has the compiler refuse a dictionary by words of its own.

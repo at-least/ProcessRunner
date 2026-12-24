@@ -453,16 +453,25 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     }
     let pid = try #require(text.firstMatch(of: /^its number is ([0-9]+)\n/)?.output.1, "\(text)")
     let given = "why the processes were not read: \"/proc held no process\""
-    let notLookedFor =
-      ", as the system's processes could not be read (/proc held no process): look for it with ps -eo "
-      + "pid,ppid,pgid,args. This process has no /proc of the system's: where it runs in a container or by chroot, give "
+    let mend =
+      ". This process has no /proc of the system's: where it runs in a container or by chroot, give "
       + "that the system's /proc; else mount it, as by mkdir -p /proc && mount -t proc proc /proc run as root. ps "
       + "reads the same /proc, and finds nothing before that"
+    let notKnown = whatItStartedIsNotKnown(of: pid, why: "/proc held no process")
+    // it gives the end and the text all the same. In the empty folder there is no program to start
+    var ofAnAttempt = ""
+    if isThere {
+      let number = text.matches(of: /What the program ([0-9]+) had/).last?.output.1 ?? ""
+      ofAnAttempt =
+        "it printed printed\n\(given)\nit ended with \(stoppedAfter1Second). "
+        + "\(whatItStartedIsNotKnown(of: number, why: "/proc held no process"))\(mend)\n"
+    }
     #expect(
       text
-        == "its number is \(pid)\n\(given)\nasked what it runs as: what the program \(pid) had started cannot be named"
-        + "\(notLookedFor)\n\(given)\nrefused: sleep 300 has ended, but what it had started in groups of its own may still "
-        + "run\(notLookedFor)\ncleaned up")
+        == "its number is \(pid)\n\(given)\nasked what it runs as: what the program \(pid) had started cannot be named, as the "
+        + "system's processes could not be read (/proc held no process): look for it with ps -eo pid,ppid,pgid,args\(mend)\n"
+        + "\(given)\nit ended with its stop by its caller: \(isKilled). \(notKnown)\(mend)\n\(ofAnAttempt)the work went on\ncleaned up"
+    )
   }
 
   /// The system refuses to open it for as long as it runs, whatever its rights are by then.
@@ -910,7 +919,9 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
       _ = signal(SIGCHLD, SIG_IGN)
       try Data().write(to: URL(fileURLWithPath: file))
       var refused = "none"
-      do { refused = "none: \(try program.wait())" } catch { refused = "\(error)" }
+      do { refused = "none: \(try program.wait(stoppingAfter: programBound))" } catch {
+        refused = "\(error)"
+      }
       #expect(refused == refusalOfTheEndTakenElsewhere(pid))
     }
   }

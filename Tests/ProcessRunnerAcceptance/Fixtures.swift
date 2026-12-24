@@ -132,10 +132,35 @@ private final class Marker {}
 let causeGiven = "why the processes were not read: \"no file was left to open\""
 let noCauseGiven = "why the processes were not read: nil"
 
-/// As a refusal says it to who gave the bound.
+let stopAfter1Second = End.stopped(Stop(after: .seconds(1), isKilled: false))
+
+let saidOfItsBound =
+  ". End what it waited for (a test that hangs, a lock another process holds), or give it longer to run by stoppingAfter:"
+
 let stoppedAfter1Second =
-  "its stop past its bound of 1 s, with its group: end what it waited for (a test that hangs, a lock another process "
-  + "holds), or give it longer (stoppingAfter:)"
+  "its stop past its bound of 1 s: it was asked to end, and was not killed" + saidOfItsBound
+
+let stoppedByItsCaller = "its stop by its caller: it was asked to end, and was not killed"
+
+let isKilled = saidOfTheKill(of: "it")
+
+func saidOfTheKill(of program: String) -> String {
+  "\(program), or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left. "
+    + "What gives it longer to clean up is endingWithin: at its start by Running"
+}
+
+let limitOfOpenFiles =
+  ". Close files that this process holds open, or raise its limit of open files (ulimit -n)"
+
+/// As an end says it of the program of that number where no file was left to open, and as a refusal does, which gives what mends
+/// that too where nothing asked this process to end.
+func whatItStartedIsNotKnown(
+  of pid: some StringProtocol, when: String = "", why: String = "no file was left to open"
+) -> String {
+  "What the program \(pid) had started may still run, which is not known, as the system's processes could not be read\(when) "
+    + "(\(why)): look for it with ps -eo pid,ppid,pgid,args, by the pgid \(pid) where it stayed in the program's group and else by its "
+    + "words, and end what you know to be the program's"
+}
 
 /// As a refusal gives a path in a command, also where the folder of the temporary files has a space in its name.
 func quoted(_ path: String) -> String {

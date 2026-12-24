@@ -10,7 +10,7 @@ import ProcessRunner
 do {
   // ended past a minute, with every process it started
   let (end, text) = try attempt(["git", "status", "--short"], stoppingAfter: .seconds(60))
-  print(end == .exited(0) ? text : "git ended with \(end): \(text)")
+  print(end == .exited(0) ? text : "\(text)\ngit ended with \(end)")
 
   let version = try answer(["git", "--version"])
   print(version)
@@ -49,22 +49,30 @@ that takes longer: give it its time at its start, by `Running`'s `endingWithin: 
 - `attempt` gives how a program ended and all it printed, whatever the end.
 - `Running` is a program under way. Its start takes `output:` and `errors:` as `run` does, and `input:`, the path of a
   file the program reads; without it the program reads nothing. `wait` gives its end, also after `askToEnd()` asked it
-  to end, or gives it back when it still runs after a time. `howItEnded()` gives its end, or nil while it runs, and
+  to end, or gives it back when it still runs after a time. `wait(stoppingAfter: programBound)` gives it the hour that
+  `run`, `answer` and `attempt` give a program unless they are told another bound. `end()` ends it now and gives its end:
+  for a server that your process is done with. `howItEnded()` gives its end, or nil while it runs, and
   waits for nothing, for a caller that looks at several programs. `waitWithNoBound()` gives its end however long it
   runs: for a server of the work's that is to run until a signal ends your process, and for a program whose words your
   own caller gave, where a bound is that caller's to set. `pid` is its number, and `processes()` gives those of all the
   processes it runs as, to look at one that hangs before it is ended. `endAfterWhatItStarted()` ends one that passes on
   another's output so that it writes all of it, and with it what it started, also where it ends by itself once that other
-  one has ended.
+  one has ended. `killThenEndWhatItStarted()` kills the program at once, and lets the filters it writes to end by
+  themselves.
 
-Where the system's processes cannot be read, as on Linux with no file left for your process to open, or where more run
-than this library has room for, what a program started in groups of its own is not found and runs on. Each call that
-ends a program and looks for that throws then, once it has ended what it is to end, and says what may still run:
-`killAlone()`, `endAfterWhatItStarted()` and `wait(stoppingAfter:)` past its bound, and so `run`, `answer` and `attempt`
-past theirs. `processes()`, which ends nothing, throws too, as it cannot name them. Each of these calls, `processes()`
-too, throws a `Refused`, whose `whyTheProcessesWereNotRead` gives the cause alone, for a caller that knows better than
-the library what follows for its program, and is nil in the refusal of a signal. Letting go of a program and
-`askToEnd()` cannot throw, and do not say it.
+A program's end is an `End`: `.exited` with its status, `.signaled` with the signal, or `.stopped` where it was ended before
+it was done. The `Stop` of the last says which bound it ran past, if one did, whether it was killed with its cleanup undone,
+and what of it may still run. That is `mayStillRun`, nil where nothing is: the numbers of the process groups that were still
+there 10 seconds after they were killed, as one that waits for a disk is, or that run as another user; or that it is not
+known, as the system's processes could not be read, on Linux where no file is left for your process to open, or where more
+run than this library has room for. Print the end, as by `"\(end)"`, and all of that is said, with how to look for what is
+left. A `case .stopped:` that prints words of its own leaves it out, unless it reads `mayStillRun`.
+
+`run` and `answer` throw a `Refused` for each end but exit status 0, with the same words and the `end`. A wait throws where a
+signal ended it (see [Signals](#signals)) and where your process took the program's end by another way. `end()`,
+`endAfterWhatItStarted()` and `killThenEndWhatItStarted()` throw too where the program had ended by itself and something of
+what it left may still run. The `mayStillRun` of a `Refused` is that value beside its words. Letting go of a program and
+`askToEnd()` say nothing. `processes()`, which ends nothing, throws where the processes cannot be read, as it cannot name them.
 
 Where your process ignores SIGCHLD or handles it with SA_NOCLDWAIT, the system keeps the end of no program for it: every
 start is refused then. On Linux that is so too where your process was started with SIGCHLD ignored; on macOS one that was
@@ -124,8 +132,8 @@ started, but where the start is written with `try?` nobody sees it.
 
 A program of the cleanup's that hangs is not ended by the first Ctrl-C, but by a second SIGINT or SIGTERM. Where nobody
 can send that, as after a closed terminal, it runs until the bound of its wait, and without end in `waitWithNoBound()`.
-A `Running` has its bound at its `wait(stoppingAfter:)`: name it there, as without it that is `programBound`, which is
-made for work that takes long.
+A server that your work runs beside its other programs is marked so too where a signal is not to end the waits by it: end it
+by `end()` once those are over.
 
 As its wait does not throw for the signal, a start of the cleanup's in the midst of the work does not stop the work: the
 next start of the work's does, or `refuseIfInterrupted()`.
