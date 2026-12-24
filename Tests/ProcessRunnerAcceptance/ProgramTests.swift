@@ -2088,27 +2088,31 @@ private let runningInAGroupOfItsOwn =
 #endif
 
 /// Its number may be another's by then. Here it is that of its group still, which is sent nothing.
-@Test(arguments: ["endAfterWhatItStarted", "killAlone"])
+@Test(arguments: ["endAfterWhatItStarted", "killAlone", "askToEnd", "let-go"])
 func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsNumber(call: String)
   throws
 {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
-    let program = try Running(
+    var program = try Running(
       ["sh", "-c", #"sleep 300 & echo $! > "$1""#, "sh", pidFile], output: nowhere, errors: nowhere)
     let pid = program.pid
     try #require(waitpid(pid, nil, 0) == pid)
     let left = try processNamed(in: pidFile)
     var refusal = "none"
     do {
-      if call == "killAlone" {
-        try program.killAlone()
-      } else {
-        try program.endAfterWhatItStarted()
+      switch call {
+      case "killAlone": try program.killAlone()
+      case "endAfterWhatItStarted": try program.endAfterWhatItStarted()
+      case "askToEnd":
+        program.askToEnd()
+        _ = try program.howItEnded()
+      default: _ = consume program
       }
     } catch { refusal = "\(error)" }
     #expect(try wasRunningAndIsKilled(left))
-    #expect(refusal == refusalOfTheEndTakenElsewhere(pid))
+    // letting go of one cannot say it
+    #expect(refusal == (call == "let-go" ? "none" : refusalOfTheEndTakenElsewhere(pid)))
   }
 }
 

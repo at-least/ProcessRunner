@@ -308,6 +308,42 @@ func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(p
     ], "\(lines)")
 }
 
+/// Its number may be another's by then. Here it is that of its group still, in which one process writes each signal that it is
+/// sent. Neither the handler of the first signal nor the wait that throws for it sends any, and that of a second kills nothing.
+@Test(arguments: [
+  ("a-signal-comes-after-one-was-waited-for-elsewhere", End.exited(128 + SIGINT)),
+  ("two-signals-come-after-one-was-waited-for-elsewhere", .signaled(SIGINT)),
+])
+func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
+  place: String, ended: End
+) throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let (end, text) = try attempt(
+      [try besideTheTests("signalled-program"), place, file], stoppingAfter: boundOfAPlace)
+    let left = try processNamed(in: "\(file).pid")
+    #expect(try wasRunningAndIsKilled(left))
+    #expect(!FileManager.default.fileExists(atPath: file), "it was sent a signal")
+    #expect(end == ended, "\(text)")
+  }
+}
+
+/// The library has waited for the program itself by then, and gives what is left of its group time to end.
+@Test func aSecondSignalKillsWhatAProgramLeftInItsGroupAsThatIsEnded() throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let (end, text) = try attempt(
+      [
+        try besideTheTests("signalled-program"),
+        "a-second-signal-comes-as-what-one-left-is-ended", file,
+      ], stoppingAfter: boundOfAPlace)
+    let left = try processNamed(in: "\(file).pid")
+    #expect(try hasEndedOrIsKilled(left))
+    #expect(try String(contentsOfFile: file, encoding: .utf8) == "INT\n")
+    #expect(end == .signaled(SIGINT), "\(text)")
+  }
+}
+
 /// It throws for no signal, and gives up a program whose number may be another's: nothing says that it ended that one.
 @Test func aProgramThatThisProcessWaitedForItselfIsNotToldOfAsKilledAloneAfterASignal() throws {
   let (_, lines, _) = try signalled(in: "waited-for-elsewhere-and-killed-alone")

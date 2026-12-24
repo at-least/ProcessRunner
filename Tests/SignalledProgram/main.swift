@@ -247,6 +247,18 @@ let startingAnotherGroup = #"""
   exit 4;
   """#
 
+/// Runs the program of its first word, in perl, on the file of its second, in the group of this one, which ends at any signal.
+let startingOneInItsGroup = #"""
+  my ($program, $file) = @ARGV;
+  defined(my $child = fork) or exit 5;
+  if ($child == 0) {
+    # before it says that it is ready
+    open(F, ">$file.pid"); print F $$; close F;
+    exec("perl", "-e", $program, $file) or exit 5;
+  }
+  sleep 300;
+  """#
+
 /// Lets a program that writes its signals end once it has written what it was sent, so that nothing hangs on how long that
 /// takes.
 func letItEndOnceItsFileHoldsText() {
@@ -938,6 +950,34 @@ func work() throws {
       try program.killAlone()
     default: try program.endAfterWhatItStarted()
     }
+  case "a-signal-comes-after-one-was-waited-for-elsewhere",
+    "two-signals-come-after-one-was-waited-for-elsewhere":
+    // what it started stays in its group, whose number is the program's still, and writes each signal
+    let program = try Running(
+      ["sh", "-c", #"perl -e "$1" "$2" & echo $! > "$2.pid""#, "sh", writingItsSignals, file],
+      output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 0)
+    try untilReady()
+    guard waitpid(program.pid, nil, 0) == program.pid else {
+      throw Refused("cannot wait for \(program.pid): \(errno)")
+    }
+    try raiseSIGINT()
+    if place.hasPrefix("two") { raise(SIGINT) }
+    _ = try program.wait()
+  case "a-second-signal-comes-as-what-one-left-is-ended":
+    // the program ends at the signal, and what it started takes that and goes on
+    let program = try Running(
+      ["perl", "-e", startingOneInItsGroup, writingItsSignals, file], output: .ofThisProcess,
+      errors: .ofThisProcess, endingWithin: secondsThatOnlyAFaultTakes)
+    let pid = program.pid
+    try untilReady()
+    Thread {
+      // it is waited for by the library alone, once the wait below ends it
+      while kill(pid, 0) == 0 || errno != ESRCH { usleep(1_000) }
+      do { try untilItsFileHoldsText() } catch { print("what it left was sent nothing: \(error)") }
+      raise(SIGINT)
+    }.start()
+    try raiseSIGINT()
+    _ = try program.wait()
   case "runs-one-that-writes-its-signals":
     // for the place below, whose program handles signals as this library does
     _ = try Running(

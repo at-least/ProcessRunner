@@ -8,10 +8,21 @@
 #include <signal.h>
 #include <sys/wait.h>
 
+#if defined(__linux__)
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
+
 int readChildEnd(int pid, struct ChildEnd *end) {
   // left at 0 where the child still runs
   siginfo_t read = {0};
-  if (waitid(P_PID, (id_t)pid, &read, WEXITED | WNOHANG | WNOWAIT) != 0) return -1;
+#if defined(__linux__)
+  // glibc's own ends a thread that is to be cancelled, in the midst of a handler too
+  long failed = syscall(SYS_waitid, P_PID, (id_t)pid, &read, WEXITED | WNOHANG | WNOWAIT, NULL);
+#else
+  int failed = waitid(P_PID, (id_t)pid, &read, WEXITED | WNOHANG | WNOWAIT);
+#endif
+  if (failed != 0) return -1;
   struct ChildEnd found = {0};
   if (read.si_signo == SIGCHLD) {
     found.hasEnded = 1;
