@@ -4,10 +4,13 @@
 // No type of the system's headers: a public declaration of ProcessRunner that names one (siginfo_t) would take it from
 // this module, which ProcessRunner imports as internal.
 
+/// As in ProcessTable.h, which says what the mark means: neither of the two modules reads the other's header.
+#define CALLED_BY_THE_SIGNAL_HANDLER __attribute__((swift_attr("@_noLocks")))
+
 /// 1 where the signal was ignored when this process began, as nohup ignores SIGHUP and a shell SIGINT and SIGQUIT for a
 /// program it starts in the background, else 0: read before main, so a signal the process ignored itself is not one.
-/// The signal handler calls it, by the mark that ProcessTable.h tells of: it reads one number, written before main.
-int signalWasIgnoredWhenTheProcessBegan(int signal) __attribute__((swift_attr("@_noLocks")));
+/// It reads one number, written before main.
+CALLED_BY_THE_SIGNAL_HANDLER int signalWasIgnoredWhenTheProcessBegan(int signal);
 
 /// 1 where the signal is ignored as this is called, whoever made it so, else 0.
 int signalIsIgnoredNow(int signal);

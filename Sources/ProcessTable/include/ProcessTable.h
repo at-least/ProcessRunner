@@ -6,9 +6,10 @@
 #pragma clang assume_nonnull begin
 
 /// Of a function that the signal handler calls: Swift's compiler lets a function marked `@_noLocks` call no C function
-/// without this. It reads no C, so the mark is this library's word, and nothing but a reader holds the function to it: it neither
-/// allocates nor takes a lock, and calls the system alone, by system calls that do no more than that and by functions that POSIX
-/// lets a signal handler call. The two that call a function of a `SignalReport` have the word of who gave that.
+/// without this. The compiler does not read what the C function does, so the mark is this library's word, and nothing but a
+/// reader holds the function to it: the function neither allocates nor takes a lock, and calls the system alone, by system
+/// calls that do no more than that and by functions that POSIX lets a signal handler call. The two that call a function of a
+/// `SignalReport` have the word of who gave that.
 #define CALLED_BY_THE_SIGNAL_HANDLER __attribute__((swift_attr("@_noLocks")))
 
 /// A process as it was when the table was read, one that has ended and is not yet waited for too: it may be the last to

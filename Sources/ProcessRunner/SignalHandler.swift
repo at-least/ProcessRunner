@@ -8,34 +8,20 @@ import Synchronization
 // Ctrl-C for good, and so seldom that no test would tell. So the compiler is to refuse one, by `@_noLocks` on `handleASignal`: that
 // refuses an allocation too, and a use of a global that is made at its first use, as that holds a lock. The compiler follows
 // each call that it can see the body of. A debug build shows it one file at a time, so it refuses a call of a function in
-// another file: what the handler calls stands in this one, or in C with the mark that ProcessTable.h tells of.
-
+// another file: what the handler calls stands in this one, or in C with the mark that ProcessTable.h tells of. A generic
+// function of this library's own is not to be called here: that a debug build makes a version of it for the one type, which
+// needs nothing made as it runs, was seen of 6.4 alone.
+//
+// The attribute's name begins with "_", so no version of Swift promises it, and one that has it may refuse what another takes, which
+// would break the build of who uses this library. So it is there for 6.4 alone. With any other compiler nothing looks at the
+// handler, and what 6.4 found in these lines does not say what that one makes of them. The version is asked for, as
+// `hasAttribute(_noLocks)` is false with a compiler that has it.
 #if compiler(>=6.4) && compiler(<6.5)
-  /// Whether this compiler holds the handler to that, which a test asks of those that the gate runs.
-  ///
-  /// The attribute's name begins with "_", so no version of Swift promises it, and one that has it may refuse what another
-  /// takes, which would break the build of who uses this library. So it is there for 6.4 alone, by which the gate holds these lines,
-  /// and any other compiler builds the same lines without it. The version is asked for, as `hasAttribute(_noLocks)` is false with
-  /// a compiler that has it.
-  let compilerHoldsTheSignalHandler = true
-
   @_noLocks
-  func handleASignal(
-    _ signal: Int32, _ info: UnsafeMutablePointer<siginfo_t>?, _ context: UnsafeMutableRawPointer?
-  ) {
-    unsafe answer(signal, info)
-  }
-#else
-  let compilerHoldsTheSignalHandler = false
-
-  func handleASignal(
-    _ signal: Int32, _ info: UnsafeMutablePointer<siginfo_t>?, _ context: UnsafeMutableRawPointer?
-  ) {
-    unsafe answer(signal, info)
-  }
 #endif
-
-private func answer(_ signal: Int32, _ info: UnsafeMutablePointer<siginfo_t>?) {
+func handleASignal(
+  _ signal: Int32, _ info: UnsafeMutablePointer<siginfo_t>?, _ context: UnsafeMutableRawPointer?
+) {
   let errorBefore = errorNumber()
   defer { setErrorNumber(errorBefore) }
   let shared = unsafe sharedWithTheSignalHandler().assumingMemoryBound(
@@ -289,7 +275,7 @@ extension ProgramSlot {
 /// Whether this process has waited for the program by another way than this library, as by a wait for any child: its number may
 /// be another process's from then on, and is sent nothing. Asked directly before each first signal, as nothing else tells it:
 /// another thread may take the end at any time. The few instructions between the two cannot be closed by `kill`, which takes a
-/// number, whosever that is. A signal handler may ask it.
+/// number, whosever that is.
 private func endIsTaken(of pid: pid_t) -> Bool {
   var end = ChildEnd()
   return unsafe readChildEnd(pid, &end) != 0 && errorNumber() == ECHILD

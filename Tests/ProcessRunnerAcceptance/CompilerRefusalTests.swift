@@ -8,24 +8,33 @@ private let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent(
 
 private let fileOfTheRefusedCalls = "EnvironmentGivenAsADictionary.swift"
 
+/// The compiler's words that build the library's sources as `mode` says, each file but those `without`, whose place another of the
+/// test's takes. Each C target is given to it by a module map of the test's own in `folder`, so that nothing of the build folder is read.
+private func compilersWords(_ mode: [String], without: Set<String> = [], in folder: String) throws
+  -> [String]
+{
+  var words = ["swiftc"] + mode + ["-module-name", "ProcessRunner", "-swift-version", "6"]
+  for target in ["ProcessTable", "SignalsAtTheStart", "VariablesOfThisProcess"] {
+    let map = "\(folder)/\(target)"
+    try FileManager.default.createDirectory(atPath: map, withIntermediateDirectories: false)
+    let header = sources.appending(path: "\(target)/include/\(target).h").path
+    try Data("module \(target) { header \"\(header)\" export * }\n".utf8)
+      .write(to: URL(fileURLWithPath: "\(map)/module.modulemap"))
+    words += ["-I", map]
+  }
+  let library = sources.appending(path: "ProcessRunner").path
+  for file in try FileManager.default.contentsOfDirectory(atPath: library).sorted()
+  where file.hasSuffix(".swift") && !without.contains(file) { words.append("\(library)/\(file)") }
+  return words
+}
+
 /// The compiler's errors of each call and all it said, on the sources as they are and calls that no test can hold, as they do
-/// not build. Each is a statement, which may name a `program`, an `end`, what a report was `told` and what was thrown, as `refused`. Each C target is given to it by a module map of the test's own, so that nothing of the build folder is read.
+/// not build. Each is a statement, which may name a `program`, an `end`, what a report was `told` and what was thrown, as `refused`.
 private func compilersErrors(
   ofEach calls: [String]
 ) throws -> (errors: [[String]], text: String) {
   try inFolder { folder in
-    var words = ["swiftc", "-typecheck", "-module-name", "ProcessRunner", "-swift-version", "6"]
-    for target in ["ProcessTable", "SignalsAtTheStart", "VariablesOfThisProcess"] {
-      let map = "\(folder)/\(target)"
-      try FileManager.default.createDirectory(atPath: map, withIntermediateDirectories: false)
-      let header = sources.appending(path: "\(target)/include/\(target).h").path
-      try Data("module \(target) { header \"\(header)\" export * }\n".utf8)
-        .write(to: URL(fileURLWithPath: "\(map)/module.modulemap"))
-      words += ["-I", map]
-    }
-    let library = sources.appending(path: "ProcessRunner").path
-    for file in try FileManager.default.contentsOfDirectory(atPath: library).sorted()
-    where file.hasSuffix(".swift") { words.append("\(library)/\(file)") }
+    let words = try compilersWords(["-typecheck"], in: folder)
     let lines = calls.enumerated().map {
       "func call\($0)(_ mark: AtASignal, _ program: consuming Running, _ end: End, _ told: EndedProgram, _ refused: Refused) throws { \($1) }\n"
     }
@@ -38,6 +47,44 @@ private func compilersErrors(
     }
     return (errors, text)
   }
+}
+
+/// The signal handler may have interrupted the thread that holds the lock of an allocation, and an array made there would then hold
+/// the process for good, so seldom that no signal of a test tells of it. The error comes behind the check of the types, as the
+/// compiler makes its own language of the bodies (`-emit-sil`). Without the array the same files build, so the refusal is the
+/// array's. A compiler that the condition above `handleASignal` does not name refuses nothing, and fails this.
+@Test func anArrayMadeInWhatTheSignalHandlerCallsIsRefusedByTheCompiler() throws {
+  let name = "SignalHandler.swift"
+  let place = "fileprivate func read() {"
+  let array = " if [room].isEmpty { return }"
+  let text = try String(
+    contentsOf: sources.appending(path: "ProcessRunner/\(name)"), encoding: .utf8)
+  let parts = text.split(separator: place, omittingEmptySubsequences: false)
+  try #require(parts.count == 2, "\(name) is to hold this once, where the array goes: \(place)")
+  let line = parts[0].split(separator: "\n", omittingEmptySubsequences: false).count
+  func errors(with planted: String) throws -> (errors: [String], end: End, log: String) {
+    try inFolder { folder in
+      let words = try compilersWords(
+        ["-emit-sil", "-wmo", "-o", "/dev/null"], without: [name], in: folder)
+      let file = "\(folder)/\(name)"
+      try Data((parts[0] + place + planted + parts[1]).utf8).write(to: URL(fileURLWithPath: file))
+      let (end, log) = try attemptInOneLog(
+        words + [file], stoppingAfter: timeThatOnlyAFaultTakes)
+      let errors = log.split(separator: "\n").filter { $0.contains(/^\/.+: error:/) }
+      return (errors.map(String.init), end, log)
+    }
+  }
+  let asItIs = try errors(with: "")
+  #expect(asItIs.end == .exited(0), "\(asItIs.log)")
+  let refused = try errors(with: array)
+  try #require(
+    refused.end != .exited(0),
+    "nothing looks at the signal handler: is @_noLocks above handleASignal in \(name), under a condition that names this compiler?"
+  )
+  #expect(!refused.errors.isEmpty, "\(refused.log)")
+  #expect(
+    refused.errors.allSatisfy { $0.contains("/\(name):\(line):") && $0.contains("locks") },
+    "the refusal is to be of line \(line), and of locks: \(refused.log)")
 }
 
 private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
