@@ -36,6 +36,22 @@ func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [ProcessRow] {
   return found
 }
 
+/// What the program `pid` had started and what those had, as `before` was read as a signal came. None where `pid` was another
+/// process's then, by its start in `before` and in `now`: that one ended after the look, and a start under way on another thread got its
+/// number for this program. What it had started is somebody else's, and is not to be ended with this one. Where either look holds no row of
+/// `pid`, as macOS gives none of another user's process, nothing says that it was another, and what `before` has under the number
+/// is given.
+func processes(
+  startedBy pid: pid_t, asTheSignalCame before: [ProcessRow], now: [ProcessRow]
+) -> [ProcessRow] {
+  if let then = before.first(where: { $0.pid == pid }),
+    let itself = now.first(where: { $0.pid == pid }), then.started != itself.started
+  {
+    return []
+  }
+  return processes(startedBy: pid, among: before)
+}
+
 /// The process groups, but the one of `pid`, of what `pid` had started, given as it was then, and of what those started, as
 /// `now` was read: since then a signal may have ended `pid`, or one between, at once.
 func otherGroupsLeft(by pid: pid_t, of started: [ProcessRow], to now: [ProcessRow]) -> Set<pid_t> {
@@ -215,7 +231,7 @@ func whyTheProcessesWereNotReadAtTheSignal() -> ProcessesNotRead? {
 }
 
 /// The system's processes as the first signal came, none where none came. For a program of the work's alone, for the
-/// reasons that `Running.otherGroupsItStarted()` gives.
+/// reason that `Running.otherGroupsItStarted()` gives.
 func processesAtTheSignal() throws(ProcessesNotRead) -> [ProcessRow] {
   guard theWorksProgramsWereAskedToEndAtASignal() else { return [] }
   return try unsafe sharedWithTheHandler.pointee.processes.asRead()

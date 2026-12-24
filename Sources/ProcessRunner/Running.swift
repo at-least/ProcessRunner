@@ -879,9 +879,9 @@ public struct Running: ~Copyable, Sendable {
 
   /// With why the processes could not be read, now or before, where they could not: others may run then.
   ///
-  /// One of the cleanup's is not asked to end at the signal, so nothing it started lost its link to it by that. It may
-  /// also have been started after the signal, and its number be that of another process which ran as the signal came:
-  /// what that one had started would be taken for its own.
+  /// The processes as the signal came are looked at for one of the work's alone: one of the cleanup's is not asked to end at the
+  /// signal, so nothing it started lost its link to it by that. The number of either may have been another process's as they were
+  /// read: `processes(startedBy:asTheSignalCame:now:)` finds that for one of the work's.
   private borrowing func otherGroupsItStarted() -> (
     found: Set<pid_t>, notRead: ProcessesNotRead?
   ) {
@@ -903,7 +903,7 @@ public struct Running: ~Copyable, Sendable {
       let now = try processesNow()
       found.formUnion(otherGroups(startedBy: pid, among: now))
       // each by itself: a number may be that of one process in the one and of another in the other
-      let atTheSignal = ProcessRunner.processes(startedBy: pid, among: before)
+      let atTheSignal = ProcessRunner.processes(startedBy: pid, asTheSignalCame: before, now: now)
       found.formUnion(otherGroupsLeft(by: pid, of: atTheSignal + byTheLooks, to: now))
     } catch { notRead = error }
     return (found, notRead ?? lookThatFailed)

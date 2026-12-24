@@ -110,6 +110,32 @@ import Testing
   #expect(groupsLeft(of: processes(startedBy: 10, among: before), to: now) == [12, 15])
 }
 
+/// The program 10, as it is found by a look after a signal and by the one that the handler made as that came. In that the process 10 had
+/// started 11, which leads a group of its own.
+private let looksAtTheProgram:
+  [(what: String, then: ProcessRow?, now: ProcessRow?, is11Its: Bool)] =
+    [
+      ("it ran as the signal came", running(10), running(10), true),
+      ("it ran as the signal came, and has ended", running(10), ended(10), true),
+      ("its number was another's as the signal came", running(10), ended(10, startedAt: 2), false),
+      ("the handler's look holds no row of it", nil, running(10), true),
+      ("the look of now holds no row of it", running(10), nil, true),
+    ]
+
+/// A start under way on another thread may be given the number of a process that ended after the handler had read the processes:
+/// what that one had started would be ended with the program.
+@Test(arguments: looksAtTheProgram)
+private func whatAnotherProcessOfTheProgramsNumberHadStartedAsTheSignalCameIsNotTheProgramsOwn(
+  what: String, then: ProcessRow?, now: ProcessRow?, is11Its: Bool
+) {
+  let its = ProcessRow(pid: 11, parent: 10, group: 11, hasEnded: 0, started: 1)
+  let itsNow = ProcessRow(pid: 11, parent: 1, group: 11, hasEnded: 0, started: 1)
+  let after = [now].compactMap { $0 } + [itsNow]
+  let found = processes(
+    startedBy: 10, asTheSignalCame: [then].compactMap { $0 } + [its], now: after)
+  #expect(otherGroupsLeft(by: 10, of: found, to: after) == (is11Its ? [11] : []), "\(what)")
+}
+
 /// The rows of the group 10 in two looks, the second made after the first.
 private let twoLooksAtAGroup:
   [(what: String, first: [ProcessRow], second: [ProcessRow], hasEnded: Bool)] = [
