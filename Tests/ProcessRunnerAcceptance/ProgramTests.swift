@@ -1125,6 +1125,25 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
     + "is over once that answers"
   let theRest = "\(notKnown)".dropFirst("What".count)
   #expect("\(both)" == "\(itsGroup); and what\(theRest)")
+  // a caller may make one that says nothing
+  #expect("\(MayStillRun(program: 12))" == "Nothing of the program 12 is known to run still")
+  #expect("\(MayStillRun(program: nil))" == "Nothing of the program is known to run still")
+}
+
+/// For a caller that throws one of its own, whose reader looks at `mayStillRun` alone: nothing that the stop says of it is lost.
+@Test func aRefusalThatACallerMakesHasWhatMayStillRunByTheStopUnlessItIsGivenAnother() {
+  let (ofTheStop, another) = (
+    MayStillRun(program: 12, groups: [.init(number: 12)]),
+    MayStillRun(program: 34, groups: [.init(number: 34)])
+  )
+  let stop = End.stoppedByThisProcess(Stop(after: nil, isKilled: true, mayStillRun: ofTheStop))
+  #expect(Refused("no build", end: stop).mayStillRun == ofTheStop)
+  #expect(Refused("no build", end: stop, mayStillRun: another).mayStillRun == another)
+  #expect(Refused("no build", end: .exited(1), mayStillRun: another).mayStillRun == another)
+  let plain = Refused("no build")
+  #expect("\(plain)" == "no build")
+  #expect(plain.end == nil)
+  #expect(plain.mayStillRun == nil)
 }
 
 /// The sh of Debian takes no "kill -TERM -- -56", as bash does.
@@ -1852,6 +1871,19 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
   )
 }
 
+/// In a process of its own, as its variables are those of each start of the tests beside it.
+@Test func aVariableThatThisProcessSetsOrUnsetsBetweenTwoStartsIsSoInTheSecond() async {
+  await #expect(processExitsWith: .success) {
+    let words = ["sh", "-c", #"echo "${OF_THE_TESTS-not set}""#]
+    let before = try answer(words)
+    unsafe setenv("OF_THE_TESTS", "set", 1)
+    let onceSet = try answer(words)
+    unsafe unsetenv("OF_THE_TESTS")
+    let onceUnset = try answer(words)
+    #expect([before, onceSet, onceUnset] == ["not set", "set", "not set"])
+  }
+}
+
 #if os(Linux)
   /// Out of memory, what this process started dies before it, as that is work which can run again.
   @Test func aProgramAndWhatItStartsDieFirstOutOfMemory() throws {
@@ -2089,6 +2121,23 @@ func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) th
       try running.wait(stoppingAfter: .seconds(1))
         == .stoppedByThisProcess(Stop(after: .seconds(1), isKilled: true)))
     #expect(written() == "asked\n")
+  }
+}
+
+/// Its time begins with the wait that meets its bound, so an ask alone kills nobody, however long ago it was.
+@Test func aProgramAskedToEndRunsOnPastItsTimeUntilACallEndsIt() throws {
+  try inFolder { folder in
+    let ready = "\(folder)/ready"
+    var running = try Running(
+      ["sh", "-c", #"trap '' TERM; : > "$1"; "# + runningInAShell, "sh", ready], output: nowhere,
+      errors: nowhere, endingWithin: .milliseconds(100))
+    try waitForFile(ready)
+    running.askToEnd()
+    switch try running.wait(upTo: .milliseconds(500)) {
+    case .ended(let end): Issue.record("it ended with \(end)")
+    case .running(let still):
+      #expect(try still.end() == .stoppedByThisProcess(Stop(after: nil, isKilled: true)))
+    }
   }
 }
 
@@ -2991,20 +3040,26 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
         of: try testProgram(
           in: .holdsBackTheEndOfTheProgramOfAnotherPlace(file: "\(folder)/file", call: call)))
       var end = ""
-      if call == .endWithNoFileLeftToOpen {
-        let pid = try #require(text.firstMatch(of: /^the program ([0-9]+)/)?.output.1, "\(text)")
+      if call != .letGo {
+        let pid = try #require(text.firstMatch(of: /the program ([0-9]+)/)?.output.1, "\(text)")
         let isThere =
           "The process group \(pid) was still there 10 s after the SIGKILL: look at it with ps -eo pgid,pid,ppid,stat,user,args | awk "
           + "'$1 == \(pid)', where one whose stat begins with D (U on macOS) waits for the system, as for a disk or a folder of the "
           + "network, and is over once that answers"
+        let program = sleeping.joined(separator: " ")
+        // the report is told of it with no end, as nothing gave this process one
         end =
-          "the program \(pid) ended with its stop by its caller: \(isKilled). \(isThere); and what"
-          + "\(whatItStartedIsNotKnown(of: pid).dropFirst("What".count))\(limitOfOpenFiles)\n"
+          call == .waitAfterASignal
+          ? "came first\nprograms signaled first\nended \(program) with an end not known, killed true, may still run: \(isThere)\n"
+            + "the program \(pid) is refused: ended by signal 2. \(saidOfTheKill(of: program)). \(isThere)\n"
+          : "the program \(pid) ended with its stop by its caller: \(isKilled). \(isThere); and what"
+            + "\(whatItStartedIsNotKnown(of: pid).dropFirst("What".count))\(limitOfOpenFiles)\n"
       }
       #expect(
         text
           == "\(end)it was given 10 seconds to be over: true\nit was waited for with no further call\nthe work went on\ncleaned up\n"
-          + "the other place ended with exit status 0\nthe work went on\ncleaned up")
+          + "the other place ended with exit status \(call == .waitAfterASignal ? 128 + SIGINT : 0)\nthe work went on\ncleaned up"
+      )
     }
   }
 #endif

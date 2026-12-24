@@ -20,7 +20,8 @@ public enum Place: Codable, Sendable {
   /// The script is in perl, and has the file as its first word.
   case attemptsOneThatSendsTheSignal(file: String, script: String)
   /// After the one that every place gives before it starts anything.
-  case givesASecondReport
+  case looksForAProgramAndWaitsWithNoBoundAfterTheSignal
+  case givesASecondReport(signal: SignalToEnd)
   case beforeAWait(file: String)
   case beforeAWaitWithNoBound(file: String)
   case beforeAWaitForOneThatIgnoresTheSignal(file: String, signal: SignalToEnd)
@@ -47,6 +48,9 @@ public enum Place: Codable, Sendable {
   case endsAsTheSignalComes
   case betweenPrograms
   case twice(file: String, first: SignalToEnd, second: SignalToEnd)
+  /// `writingItsFolder` is in perl, as the script of `cannotReadBackWhatItsProgramPrinted`: it writes the path of the folder to
+  /// `file`. What the program starts in a group of its own writes its number to `<file>.pid`.
+  case twiceAsATextIsPrinted(file: String, call: CallThatGivesText, writingItsFolder: String)
   case aSecondSignalComesAsWhatOneLeftIsEnded(file: String)
   case aSignalComesAsWhatAKilledOneLeftIsEnded(file: String)
   /// For `endsOneAfterWhatItStartedAsASignalComes`, whose program this is.
@@ -324,7 +328,9 @@ public enum ProcessThatCannotBeEnded: String, WordOfAFew {
   case ownGroup, anotherGroup, anotherGroupOfAnotherUser, ofOneThatHadEnded, afterASignal
 }
 
-public enum EndOfOneHeldBack: String, WordOfAFew { case letGo, endWithNoFileLeftToOpen }
+public enum EndOfOneHeldBack: String, WordOfAFew {
+  case letGo, endWithNoFileLeftToOpen, waitAfterASignal
+}
 
 /// What the path is of. With / put before it, `bin` and `bin/sh` would name what is there.
 public enum PathReadInItsFolder: String, WordOfAFew {

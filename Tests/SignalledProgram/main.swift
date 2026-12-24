@@ -129,14 +129,18 @@ if isReportGiven {
       }))
 }
 
-/// What the report of `gives-a-second-report` was told: who sent the signal, and which program ended for it.
+/// What the report of `givesASecondReport` was told: which signal came, by its first two functions, who sent it, and which program
+/// ended for it.
+let signalThatCame = Atomic<Int32>(0)
+let signalOfTheProgramsSignaled = Atomic<Int32>(0)
 let senderOfTheSignal = Atomic<Int32>(0)
 let programThatEnded = Atomic<Int32>(0)
 
 func giveASecondReport() {
   unsafe setSignalReport(
     SignalReport(
-      came: { _, _, info in
+      came: { signal, _, info in
+        signalThatCame.store(signal, ordering: .sequentiallyConsistent)
         #if canImport(Darwin)
           let sender = unsafe info?.pointee.si_pid
         #else
@@ -145,7 +149,10 @@ func giveASecondReport() {
         senderOfTheSignal.store(sender ?? -1, ordering: .sequentiallyConsistent)
         write("came to the second\n")
       },
-      programsSignaled: { _, _ in write("programs signaled to the second\n") },
+      programsSignaled: { signal, _ in
+        signalOfTheProgramsSignaled.store(signal, ordering: .sequentiallyConsistent)
+        write("programs signaled to the second\n")
+      },
       ended: {
         programThatEnded.store($0.pid, ordering: .sequentiallyConsistent)
         print("ended to the second")
@@ -873,6 +880,11 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       print("the program \(pid) ended with \(try program.end())")
+    case .waitAfterASignal:
+      try raiseSIGINT()
+      do {
+        print("it ended with \(try program.wait(stoppingAfter: timeThatOnlyAFaultTakes))")
+      } catch { print("the program \(pid) is refused: \(error)") }
     }
     print("it was given 10 seconds to be over: \(ContinuousClock.now - began >= .seconds(10))")
     try Data().write(to: URL(fileURLWithPath: "\(file).let-go"))
@@ -1015,16 +1027,28 @@ func work() throws {
   case .attemptsOneThatSendsTheSignal(let file, let script):
     try refuseWhereSIGINTIsNotTaken()
     print("it gave \(try attempt(["perl", "-e", script, file]))")
-  case .givesASecondReport:
-    try refuseWhereSIGINTIsNotTaken()
+  case .looksForAProgramAndWaitsWithNoBoundAfterTheSignal:
+    let program = try Running(
+      ["sh", "-c", "exit 4"], output: .ofThisProcess, errors: .ofThisProcess,
+      atASignal: .runsAsCleanup)
+    try raiseSIGINT()
+    print("it is \(try programOnPath("sh", environment: .only(["PATH": "/bin"])))")
+    say(try program.waitWithNoBound())
+  case .givesASecondReport(let signal):
+    try refuseWhereIsNotTaken(signal)
     giveASecondReport()
     // the shell sends it by itself, and starts no other process for that
     let program = try Running(
-      ["sh", "-c", "kill -INT $PPID; exec sleep \(secondsThatAProgramRuns)"],
+      ["sh", "-c", "kill -\(signal.rawValue) $PPID; exec sleep \(secondsThatAProgramRuns)"],
       output: .ofThisProcess,
       errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
     let pid = program.pid
     defer {
+      let (came, signaled) = (
+        signalThatCame.load(ordering: .sequentiallyConsistent),
+        signalOfTheProgramsSignaled.load(ordering: .sequentiallyConsistent)
+      )
+      print("it was told signal \(came) as that came, and \(signaled) once the programs were asked")
       let sender = senderOfTheSignal.load(ordering: .sequentiallyConsistent)
       let ended = programThatEnded.load(ordering: .sequentiallyConsistent)
       print("the sender is the program: \(sender == pid)")
@@ -1652,6 +1676,27 @@ func work() throws {
       ["perl", "-e", script, file, first.rawValue, second.rawValue, "\(getpid())"],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes
     ).wait(stoppingAfter: programTimeBound)
+  case .twiceAsATextIsPrinted(let file, let call, let writingItsFolder):
+    try refuseWhereSIGINTIsNotTaken()
+    // it sends the second once it is asked to end for the first, as the program of `twice` does
+    let script =
+      writingItsFolder + #"""
+        my ($own, $end) = (getppid(), time + \#(secondsThatAProgramRuns));
+        sub signal_parent { kill(INT => $own) if getppid() == $own }
+        syswrite STDOUT, "printed\n";
+        defined(my $child = fork) or die "$!";
+        if (!$child) {
+          setpgrp(0, 0);
+          open(F, ">$ARGV[0].part") or die "$!"; print F $$; close F;
+          rename("$ARGV[0].part", "$ARGV[0].pid") or die "$!";
+          exec("sleep", "\#(secondsThatAProgramRuns)");
+        }
+        select(undef, undef, undef, 0.01) while time < $end && !-e "$ARGV[0].pid";
+        $SIG{INT} = \&signal_parent;
+        signal_parent();
+        select(undef, undef, undef, 0.05) while time < $end;
+        """#
+    print("it gave \(try call.texts(of: ["perl", "-e", script, file]))")
   case .betweenPrograms:
     try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
     raise(SIGTERM)

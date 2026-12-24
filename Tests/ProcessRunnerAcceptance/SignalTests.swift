@@ -52,7 +52,7 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: Place) t
 
 /// The place gives one before it starts anything, as every place does, and then another.
 @Test func aReportGivenLaterTakesThePlaceOfTheFirst() throws {
-  let (lines, _) = try signalled(in: .givesASecondReport)
+  let (lines, _) = try signalled(in: .givesASecondReport(signal: .int))
   #expect(
     lines.filter { line in
       ["came ", "programs signaled ", "ended "].contains { line.hasPrefix($0) }
@@ -61,9 +61,19 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: Place) t
     ], "\(lines)")
 }
 
-/// A process sent it, the program, which is the one that ended for it too.
-@Test func aReportIsToldWhoSentTheSignalAndTheNumberOfTheProgramThatEnded() throws {
-  let (lines, _) = try signalled(in: .givesASecondReport)
+/// A process sent it, the program, which is the one that ended for it too. The signal is told as it came, also where the programs are
+/// asked by SIGTERM for it.
+@Test(arguments: SignalToEnd.allCases)
+func aReportIsToldTheSignalThatCameWhoSentItAndTheNumberOfTheProgramThatEnded(signal: SignalToEnd)
+  throws
+{
+  let (lines, _) = try signalled(
+    in: .givesASecondReport(signal: signal), endingWith: .exited(128 + signal.number))
+  let number = signal.number
+  #expect(
+    lines.contains(
+      "it was told signal \(number) as that came, and \(number) once the programs were asked"),
+    "\(lines)")
   #expect(lines.contains("the sender is the program: true"), "\(lines)")
   #expect(lines.contains("the one that ended is the program: true"), "\(lines)")
 }
@@ -222,6 +232,16 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Pla
 @Test func afterASignalTheLookAtAProgramThatHadEndedByItselfThrowsToo() throws {
   let (lines, _) = try signalled(in: .askedHowOneThatHadEndedDidAfterTheSignal)
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+}
+
+/// The first starts nothing, and the second is of the cleanup's: neither has anything to stop for.
+@Test func afterASignalAProgramIsFoundAndOneOfTheCleanupWaitedForWithNoBound() throws {
+  let (lines, _) = try signalled(in: .looksForAProgramAndWaitsWithNoBoundAfterTheSignal)
+  #expect(
+    lines == [
+      "came first", "programs signaled first", "it is /bin/sh", "it ended with exit status 4",
+      "the work went on", "cleaned up",
+    ], "\(lines)")
 }
 
 /// The signal is another thread's, which has not asked the program to end yet: the look holds until it has, and then
@@ -793,6 +813,31 @@ func aSecondSignalKillsAProgramOfTheCleanupThatRanAsTheFirstCame(
   }
 }
 
+/// As README.md and `handleSignals()` say: this process ends with nothing cleaned up, so the folder stays, with what was printed, for this
+/// user alone; and the kill reaches the program's group, and not what it had started in one of its own.
+@Test(arguments: CallThatGivesText.allCases)
+func aSecondSignalLeavesTheFolderOfWhatWasPrintedAndWhatTheProgramStartedInAnotherGroup(
+  call: CallThatGivesText
+) throws {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    let text = try textInOneLog(
+      of: try testProgram(
+        in: .twiceAsATextIsPrinted(
+          file: file, call: call, writingItsFolder: writingThePathOfItsFolder)),
+      endingWith: .signaled(SIGINT))
+    #expect(text == "came first\nprograms signaled first\ncame again\nprograms signaled again")
+    #expect(try wasRunningAndIsKilled(try processNamed(in: "\(file).pid")))
+    let itsFolder = try String(contentsOfFile: file, encoding: .utf8)
+    // it is removed below
+    try #require(URL(fileURLWithPath: itsFolder).lastPathComponent.hasPrefix("process-runner-"))
+    let rights = try FileManager.default.attributesOfItem(atPath: itsFolder)[.posixPermissions]
+    #expect(rights as? Int == 0o700)
+    #expect(try String(contentsOfFile: "\(itsFolder)/output", encoding: .utf8) == "printed\n")
+    try FileManager.default.removeItem(atPath: itsFolder)
+  }
+}
+
 @Test func aSignalBetweenProgramsIsRefusedByTheWorkThatAsks() throws {
   let (lines, _) = try signalled(in: .betweenPrograms, endingWith: .exited(128 + SIGTERM))
   #expect(
@@ -831,7 +876,7 @@ private let placesThatNeedSIGINT: [Place] = [
   .letGoAfterTheSignal(file: itsFile), .letGoInTheCleanup(file: itsFile),
   .refusedAsTheSignalComes(file: itsFile), .group(file: itsFile),
   .printsAfterASignalWithNoFileLeftToOpen(call: .attempt), .inAWait(file: itsFile),
-  .givesASecondReport, .inTheWaitOfRun,
+  .givesASecondReport(signal: .int), .inTheWaitOfRun,
   .attemptsOneThatSendsTheSignal(file: itsFile, script: "exit 0"), .withNoReport(file: itsFile),
   .otherGroup(file: itsFile), .twice(file: itsFile, first: .int, second: .int),
   .asOneLetGoOfEnds(file: itsFile), .asOnePastItsTimeEnds(file: itsFile),

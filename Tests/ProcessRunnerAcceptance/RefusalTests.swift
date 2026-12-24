@@ -36,7 +36,7 @@ let findingTheFileOfItsErrors = #"""
   """#
 
 /// Beside that it writes `$folder` to the file of its first word.
-private let writingThePathOfItsFolder =
+let writingThePathOfItsFolder =
   findingTheFileOfItsErrors + #"""
     open(F, ">$ARGV[0]") or die "$!"; print F $folder; close F;
 
