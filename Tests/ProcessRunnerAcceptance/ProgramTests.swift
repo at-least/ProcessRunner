@@ -2450,21 +2450,31 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
       + #"unless ($s) { setpgrp(0, 0); close STDOUT; sleep 1 for 1..\#(secondsThatAProgramRuns); exit } "#
       + #"select(undef, undef, undef, 0.1) while getpgrp($s) != $s; open(F, ">$ARGV[0].part"); "#
       + #"print F "$$ $s"; close F; rename("$ARGV[0].part", $ARGV[0]); sleep 1 for 1..\#(secondsThatAProgramRuns)"#
-    // one that ignores the signal is killed once these seconds are over, so more would make the test as much longer. The
-    // program has as many then to write what it holds: a machine that is held for so long just there fails this with the
-    // library right
-    let grace: Duration = ofTheSignal == "IGNORE" ? .seconds(2) : timeThatOnlyAFaultTakes
-    let running = try Running(
-      ["sh", "-c", #"x=$(perl -e "$1" "$2" "$3"); echo "$x""#, "sh", child, pids, ofTheSignal],
-      output: .file(output), errors: nowhere, endingWithin: grace)
-    try waitForFile(pids)
-    let started = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
-      .compactMap { Int32($0) }
-    try #require(started.count == 2)
-    #expect(try String(contentsOfFile: output, encoding: .utf8).isEmpty)
-    _ = try running.endWhatItStartedThenItself()
-    #expect(try String(contentsOfFile: output, encoding: .utf8) == "held\n")
-    for process in started { #expect(try hasEndedOrIsKilled(process)) }
+    func written(endingWithin grace: Duration) throws -> String {
+      let running = try Running(
+        ["sh", "-c", #"x=$(perl -e "$1" "$2" "$3"); echo "$x""#, "sh", child, pids, ofTheSignal],
+        output: .file(output), errors: nowhere, endingWithin: grace)
+      try waitForFile(pids)
+      let started = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
+        .compactMap { Int32($0) }
+      try FileManager.default.removeItem(atPath: pids)
+      try #require(started.count == 2)
+      #expect(try String(contentsOfFile: output, encoding: .utf8).isEmpty)
+      _ = try running.endWhatItStartedThenItself()
+      for process in started { #expect(try hasEndedOrIsKilled(process)) }
+      return try String(contentsOfFile: output, encoding: .utf8)
+    }
+    if ofTheSignal == "DEFAULT" {
+      #expect(try written(endingWithin: timeThatOnlyAFaultTakes) == "held\n")
+      return
+    }
+    // one that ignores the signal is killed once this time is over, and the program has as much then to write what it holds:
+    // a time that only a fault takes would be waited out each time
+    let held = try withTheFirstBound(byWhichTheProgram: "had written what it holds") { bound in
+      let written = try written(endingWithin: bound)
+      return written.isEmpty ? nil : written
+    }
+    #expect(held == "held\n")
   }
 }
 
@@ -2843,10 +2853,22 @@ private let runningInAGroupOfItsOwn =
     throws
   {
     try inFolder { folder in
-      let text = try textInOneLog(
-        of: try testProgram(
-          in: .endsOneOfWhichAProcessCannotBeEnded(file: "\(folder)/file", which: which)),
-        endingWith: .exited(which == .afterASignal ? 128 + SIGINT : 0))
+      func text(givenToEnd seconds: Int) throws -> String {
+        try textInOneLog(
+          of: try testProgram(
+            in: .endsOneOfWhichAProcessCannotBeEnded(
+              file: "\(folder)/file\(seconds)", which: which, secondsToEnd: seconds)),
+          endingWith: .exited(which == .afterASignal ? 128 + SIGINT : 0))
+      }
+      // the program itself ends at the ask where the process is in another group. That one is waited for as long, so a time that
+      // only a fault takes would be waited out each time
+      let isToEndAtTheAsk = which == .anotherGroup || which == .anotherGroupOfAnotherUser
+      let text =
+        isToEndAtTheAsk
+        ? try withTheFirstBound(byWhichTheProgram: "had ended at the ask") { bound in
+          let text = try text(givenToEnd: Int(bound / .seconds(1)))
+          return text.contains(isKilled) ? nil : text
+        } : try text(givenToEnd: 0)
       let numbers = try #require(
         text.firstMatch(of: /the program is ([0-9]+) and the process ([0-9]+)\n/)?.output, "\(text)"
       )

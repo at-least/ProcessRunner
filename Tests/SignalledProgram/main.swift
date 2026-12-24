@@ -48,6 +48,11 @@ func sayWhereThePlaceMisses(_ signal: Int32) {
   if signalsItNeedsAsBits & (1 << signal) == 0 { write(missesASignalItNeeds) }
 }
 
+/// Whether the handler of the first signal raises another, so that this comes before the library has any time for the program run
+/// out. Made here, as the handler may not allocate.
+let isASecondRaisedInTheHandler =
+  if case .twiceAsATextIsPrinted = place { true } else { false }
+
 /// Whether the handler says that `came` is over.
 let isItsEndToldInTheHandler =
   if case .askedHowItEndedAsTheSignalComes = place { true } else { false }
@@ -128,6 +133,8 @@ if isReportGiven {
       },
       programsSignaled: { _, isFirst in
         write(isFirst ? "programs signaled first\n" : "programs signaled again\n")
+        // it waits until this handler returns, and comes before the thread goes on
+        if isFirst, isASecondRaisedInTheHandler { raise(SIGINT) }
       },
       ended: {
         let (end, mayStillRun) = (
@@ -725,7 +732,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
 
   /// One process of the program cannot be ended, in the program's own group or in another.
   func endOneOfWhichAProcessCannotBeEnded(
-    _ which: ProcessThatCannotBeEnded, writingItsNumberTo file: String
+    _ which: ProcessThatCannotBeEnded, writingItsNumberTo file: String, in secondsToEnd: Int
   ) throws {
     let isInAnotherGroup = which == .anotherGroup || which == .anotherGroupOfAnotherUser
     let child =
@@ -736,7 +743,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
       ? #"\#(holdingInAShell(untilThereIs: #""$2""#)); exit 4"# : "wait"
     let program = try Running(
       ["sh", "-c", #"perl -e "$1" "$2" & "# + itsEnd, "sh", child, file], output: .ofThisProcess,
-      errors: .ofThisProcess, endingWithin: isInAnotherGroup ? .seconds(1) : .zero)
+      errors: .ofThisProcess, endingWithin: .seconds(secondsToEnd))
     try untilItHoldsText(file)
     guard let process = pid_t(try String(contentsOfFile: file, encoding: .utf8)) else {
       throw Refused("\(file) holds no number of a process")
@@ -1274,7 +1281,9 @@ func work() throws {
       }
     }
   case .noFileLeftToOpen:
-    let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
+    let program = try Running(
+      sleeping, output: .ofThisProcess, errors: .ofThisProcess,
+      endingWithin: timeThatOnlyAFaultTakes)
     try withNoFileLeftToOpen { raiseSignal(.int) }
     _ = try program.wait(stoppingAfter: programTimeBound)
   case .killedFirstAfterASignalWithNoFileLeftToOpen:
@@ -1423,11 +1432,16 @@ func work() throws {
     try untilReady(beside: file)
     _ = try program.end()
   case .asOneEndsAfterWhatItStarted(let file):
+    // what it started sends the signal as it is asked to end, and only then ends, and the program ends by itself once that has: so
+    // the signal comes before the library can find either ended
+    let sendingTheSignalAsItIsAsked = #"""
+      $SIG{TERM} = sub { kill(INT => \#(getpid())); exit 0 };
+      open(F, ">$ARGV[0].ready"); close F;
+      sleep 1 for 1..\#(secondsThatAProgramRuns);
+      """#
     let program = try Running(
-      ["sh", "-c", cleaningUp, "sh", file, "asks"], output: .ofThisProcess, errors: .ofThisProcess,
-      // it is asked only once these are over, so more would make the test as much longer. It has as many then to send the
-      // signal: a machine that is held for so long just there has it killed first, and fails the test with the library right
-      endingWithin: .seconds(1))
+      ["perl", "-e", startingAnotherGroup, sendingTheSignalAsItIsAsked, file],
+      output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
     try untilReady(beside: file)
     _ = try program.endWhatItStartedThenItself()
   case .duringAStart(let file, let signal):
@@ -1659,11 +1673,10 @@ func work() throws {
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes
     ).wait(stoppingAfter: programTimeBound)
   case .twiceAsATextIsPrinted(let file, let call, let writingItsFolder):
-    // it sends the second once it is asked to end for the first, as the program of `twice` does
+    // it goes on at the first, whose handler raises the second
     let script =
       writingItsFolder + #"""
         my ($own, $end) = (getppid(), time + \#(secondsThatAProgramRuns));
-        sub signal_parent { kill(INT => $own) if getppid() == $own }
         syswrite STDOUT, "printed\n";
         defined(my $child = fork) or die "$!";
         if (!$child) {
@@ -1673,8 +1686,8 @@ func work() throws {
           exec("sleep", "\#(secondsThatAProgramRuns)");
         }
         select(undef, undef, undef, 0.01) while time < $end && !-e "$ARGV[0].pid";
-        $SIG{INT} = \&signal_parent;
-        signal_parent();
+        $SIG{INT} = "IGNORE";
+        kill(INT => $own) if getppid() == $own;
         select(undef, undef, undef, 0.05) while time < $end;
         """#
     print("it gave \(try call.texts(of: ["perl", "-e", script, file]))")
@@ -1714,8 +1727,11 @@ func work() throws {
     print("the program ended with \(end), interrupted \(interruptingSignal != nil)")
   case .raisesASignalItIgnoredItself(let ignored):
     _ = signal(ignored.number, SIG_IGN)
-    let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
+    let program = try Running(
+      sleeping, output: .ofThisProcess, errors: .ofThisProcess,
+      endingWithin: timeThatOnlyAFaultTakes)
     raiseSignal(ignored)
+    // where the signal is not taken nothing else ends the wait
     _ = try program.wait(stoppingAfter: .seconds(5))
   case .ignoredFromTheStart(let file, let signal):
     // the program sends it to this process, then to itself, and says so after
@@ -1941,8 +1957,8 @@ func work() throws {
       while interruptingSignal == nil { usleep(1_000) }
       isMainThreadAtItsCall.store(true, ordering: .sequentiallyConsistent)
       _ = try program.killThenEndWhatItStarted()
-    case .endsOneOfWhichAProcessCannotBeEnded(let file, let which):
-      try endOneOfWhichAProcessCannotBeEnded(which, writingItsNumberTo: file)
+    case .endsOneOfWhichAProcessCannotBeEnded(let file, let which, let secondsToEnd):
+      try endOneOfWhichAProcessCannotBeEnded(which, writingItsNumberTo: file, in: secondsToEnd)
     case .asksOneWithNoFileLeftToOpenAndEndsItOnceThereIs(let file):
       var program = try Running(
         ["sh", "-c", #"trap : TERM; : > "$1.ready"; "# + runningInAShell, "sh", file],

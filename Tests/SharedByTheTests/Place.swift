@@ -151,7 +151,9 @@ public enum Place: Codable, Sendable {
 
   case endsOneAfterAChildThatItDoesNotWaitFor(file: String)
   #if os(Linux)
-    case endsOneOfWhichAProcessCannotBeEnded(file: String, which: ProcessThatCannotBeEnded)
+    /// The program has the seconds to end once it is asked, and what it started in another group as many after that.
+    case endsOneOfWhichAProcessCannotBeEnded(
+      file: String, which: ProcessThatCannotBeEnded, secondsToEnd: Int)
     /// It starts `goesOnPastAKilledProgramThatIsNotOver`, whose program it holds.
     case holdsBackTheEndOfTheProgramOfAnotherPlace(file: String, call: EndOfOneHeldBack)
     case goesOnPastAKilledProgramThatIsNotOver(file: String, call: EndOfOneHeldBack)
@@ -273,7 +275,7 @@ public enum Place: Codable, Sendable {
         return [.int]
       case .endsOneAfterWhatItStartedWithNoFileLeftToOpen(_, let when):
         return when == .afterASignal ? [.int] : []
-      case .endsOneOfWhichAProcessCannotBeEnded(_, let which):
+      case .endsOneOfWhichAProcessCannotBeEnded(_, let which, _):
         return which == .afterASignal ? [.int] : []
       // the second starts the first, which raises it
       case .goesOnPastAKilledProgramThatIsNotOver(_, let call),

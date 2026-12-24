@@ -93,8 +93,9 @@ func waitForFile(_ path: String) throws {
 }
 
 /// What `work` gives with the first bound by which its program had come to what the test looks at: it gives nil where the program
-/// was stopped before that. The bound begins with the program's start, so no wait can make the order of the two certain, and a
-/// machine that is held needs a longer one. A test whose program does not come to it within the longest fails.
+/// was stopped before that. The bound begins with the program's start, or is a time to end that something else of the test
+/// uses up each time: so no wait can make the order of the two certain, nor can a bound that only a fault takes, and a machine that
+/// is held needs a longer one. A test whose program does not come to it within the longest fails.
 func withTheFirstBound<Made>(
   byWhichTheProgram hasCome: String, _ work: (Duration) throws -> Made?
 ) throws -> Made {

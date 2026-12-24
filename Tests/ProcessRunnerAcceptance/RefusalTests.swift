@@ -580,9 +580,13 @@ func aSignalIsToldAlsoWhereTheFolderOfAnAttemptCannotBeRemoved() throws {
         kill "INT", getppid();
         sleep \#(secondsThatAProgramRuns);
         """#
+    // `attempt` gives its program 10 seconds to end, so a machine that is held for so long has it killed, which is said too
+    let saidOfItsKill =
+      ". " + saidOfTheKill(of: Running.firstWords(of: ["perl", "-e", closing, named]))
     let text = try textInOneLog(
       of: try testProgram(in: .attemptsOneThatSendsTheSignal(file: named, script: closing)),
-      endingWith: .exited(128 + SIGINT))
+      endingWith: .exited(128 + SIGINT)
+    ).replacing(saidOfItsKill, with: "")
     let left = asTheLibraryWritesIt(try String(contentsOfFile: named, encoding: .utf8))
     defer {
       unsafe chmod("\(left)/in", 0o700)

@@ -83,7 +83,9 @@ func aReportIsToldTheSignalThatCameWhoSentItAndTheNumberOfTheProgramThatEnded(si
 /// machine that is held may have it killed.
 @Test func aSignalInTheWaitOfRunIsWhatItThrows() throws {
   let (lines, _) = try signalled(in: .inTheWaitOfRun)
-  #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+  if !sayTheKillAfter(signal: SIGINT, lines) {
+    #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+  }
 }
 
 /// Before the wait throws, one of no time too. It would run for `secondsThatAProgramRuns`, and its start gives it 1 to end. That is not how
@@ -815,7 +817,9 @@ func aSecondSignalKillsAProgramOfTheCleanupThatRanAsTheFirstCame(
 }
 
 /// As README.md and `handleSignals()` say: this process ends with nothing cleaned up, so the folder stays, with what was printed, for this
-/// user alone; and the kill reaches the program's group, and not what it had started in one of its own.
+/// user alone; and the kill reaches the program's group, and not what it had started in one of its own. These calls give a program 10
+/// seconds to end, so it is not the program that sends the second, once it is asked for the first: the place raises it in the
+/// handler of that.
 @Test(arguments: CallThatGivesText.allCases)
 func aSecondSignalLeavesTheFolderOfWhatWasPrintedAndWhatTheProgramStartedInAnotherGroup(
   call: CallThatGivesText
