@@ -1450,7 +1450,8 @@ enum CallThatGivesText: CaseIterable {
 }
 
 /// It stops itself, as one is that reads the terminal from a group in the background. What it started has it go on, once it has been
-/// stopped for longer than many looks of the call take.
+/// stopped for longer than many looks of the call take. That one looks for the stop for `timeThatOnlyAFaultTakes`, and the call has
+/// more: where it saw none, what is printed says so.
 @Test func aCallGivesTheWholeTextAndTheEndOfAProgramThatWasStoppedForAWhile() throws {
   func words(endingWith status: Int) -> [String] {
     [
@@ -1460,7 +1461,13 @@ enum CallThatGivesText: CaseIterable {
       my $program = $$;
       defined(my $child = fork) or die "$!";
       if (!$child) {
-        for (1 .. 3000) { last if `ps -o stat= -p $program` =~ /^T/; select undef, undef, undef, 0.01 }
+        my $end = time + $ARGV[1];
+        my $isStopped;
+        until ($isStopped = `ps -o stat= -p $program` =~ /^T/) {
+          last if time > $end;
+          select undef, undef, undef, 0.01;
+        }
+        print "in $ARGV[1] seconds it was not seen to be stopped\n" if !$isStopped;
         select undef, undef, undef, 0.3;
         kill "CONT", $program;
         exit 0;
@@ -1470,14 +1477,14 @@ enum CallThatGivesText: CaseIterable {
       print "after\n";
       waitpid $child, 0;
       exit $ARGV[0];
-      """#, "\(status)",
+      """#, "\(status)", "\(timeThatOnlyAFaultTakes.components.seconds)",
     ]
   }
-  let apart = try attempt(words(endingWith: 3), stoppingAfter: timeThatOnlyAFaultTakes)
+  let apart = try attempt(words(endingWith: 3), stoppingAfter: boundOfAPlace)
   #expect(apart == (.exited(3), "before\nafter", ""))
-  let inOneLog = try attemptInOneLog(words(endingWith: 3), stoppingAfter: timeThatOnlyAFaultTakes)
+  let inOneLog = try attemptInOneLog(words(endingWith: 3), stoppingAfter: boundOfAPlace)
   #expect(inOneLog == (.exited(3), "before\nafter"))
-  let answered = try answer(words(endingWith: 0), stoppingAfter: timeThatOnlyAFaultTakes)
+  let answered = try answer(words(endingWith: 0), stoppingAfter: boundOfAPlace)
   #expect(answered == "before\nafter")
 }
 
