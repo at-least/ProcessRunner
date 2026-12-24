@@ -442,7 +442,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
     #expect(
       lines.suffix(3) == [
         "why the processes were not read: \"no file was left to open as the signal came\"",
-        "refused: sleep 300 had ended with signal 2 before it was to be ended, and what it had left was to be ended too. "
+        "refused: sleep 300 had ended with signal 2 before this call, which was to end what it had left too. "
           + whatItStartedIsNotKnown(of: pid, when: " as the signal came"), "cleaned up",
       ], "\(lines)")
   }
@@ -461,7 +461,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
       switch call {
       case "killThenEndWhatItStarted":
         [
-          "refused: sleep 300 had ended with signal 2 before it was to be ended, and what it had left was to be ended too. "
+          "refused: sleep 300 had ended with signal 2 before this call, which was to end what it had left too. "
             + notKnown
         ]
       case "processes":

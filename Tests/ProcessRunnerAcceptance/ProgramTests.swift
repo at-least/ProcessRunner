@@ -2109,20 +2109,34 @@ private let runningInAGroupOfItsOwn =
     }
   }
 
-  /// It wrote all it held, and nothing ended it. Its own end has no place for what may still run of what it left, so that is a refusal,
-  /// which gives both.
-  @Test func anEndOfOneThatHadEndedByItselfSaysSoWhereWhatItStartedCouldNotBeLookedFor() throws {
+  /// It is the parent of nothing any more, so a look would name nothing of what it had started: no refusal takes its end away for that.
+  @Test(arguments: ["end", "endAfterWhatItStarted", "killThenEndWhatItStarted"])
+  func theEndOfOneThatHadEndedByItselfIsGivenAlsoWhereNoProcessCanBeRead(call: String) throws {
     let (_, text) = try attempt(
       [
         try besideTheTests("signalled-program"),
-        "ends-one-that-had-ended-by-itself-with-no-file-left-to-open",
+        "ends-one-that-had-ended-with-no-file-left-to-open", "/dev/null", call, "by-itself",
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
+    #expect(text == "it ended with exit status 0\nthe work went on\ncleaned up")
+  }
+
+  /// What the program had started then was not found, and may run still. Its own end has no place for that, so it is a refusal, which gives
+  /// both.
+  @Test(arguments: ["end", "endAfterWhatItStarted", "killThenEndWhatItStarted"])
+  func anEndOfOneThatHadEndedOnceItWasAskedSaysWhereWhatItStartedCouldNotBeLookedFor(call: String)
+    throws
+  {
+    let (_, text) = try attempt(
+      [
+        try besideTheTests("signalled-program"),
+        "ends-one-that-had-ended-with-no-file-left-to-open", "/dev/null", call, "once-it-was-asked",
       ], stoppingAfter: timeThatOnlyAFaultTakes)
     let pid = try #require(
       text.firstMatch(of: /What the program ([0-9]+) had/)?.output.1, "\(text)")
     #expect(
       text
-        == "its end is given: exit status 0\n\(causeGiven)\nrefused: true had ended with exit status 0 before it was to be ended, and what it "
-        + "had left was to be ended too. \(whatItStartedIsNotKnown(of: pid))\(limitOfOpenFiles)\ncleaned up"
+        == "its end is given: signal 15\n\(causeGiven)\nrefused: sleep 300 had ended with signal 15 before this call, which was to end what it "
+        + "had left too. \(whatItStartedIsNotKnown(of: pid))\(limitOfOpenFiles)\ncleaned up"
     )
   }
 
@@ -2239,7 +2253,7 @@ private let runningInAGroupOfItsOwn =
         [try besideTheTests("signalled-program"), "asks-one-again-once-files-can-be-opened", file],
         stoppingAfter: timeThatOnlyAFaultTakes)
       #expect(try hasEndedOrIsKilled(try processNamed(in: file)))
-      #expect(text.contains(" had ended with exit status 4 before it was to be ended"), "\(text)")
+      #expect(text.contains(" had ended with exit status 4 before this call"), "\(text)")
       #expect(text.contains("could not be read as the program was asked to end ("), "\(text)")
     }
   }
@@ -2275,8 +2289,8 @@ private let runningInAGroupOfItsOwn =
         case "own-group":
           "it ended with \(past)\(isKilled)\(saidOfItsBound). \(mayStillRun)\nthe work went on"
         case "of-one-that-had-ended":
-          "its end is given: exit status 4\nrefused: PROGRAM had ended with exit status 4 before it was to be ended, and what it had left "
-            + "was to be ended too. \(saidOfTheKill(of: "It")). \(mayStillRun)"
+          "its end is given: exit status 4\nrefused: PROGRAM had ended with exit status 4 before this call, which was to end what it had "
+            + "left too. \(saidOfTheKill(of: "It")). \(mayStillRun)"
         case "after-a-signal":
           "its end is given: nil\nrefused: ended by signal 2. PROGRAM, \(saidOfTheKill(of: "").dropFirst(2)). \(mayStillRun)"
         default:

@@ -30,6 +30,8 @@ import Synchronization
 /// `attempts-one-that-sends-the-signal` is the script in perl of its program, which is given the second. The third of
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
 /// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
+/// The third of `ends-one-that-had-ended-with-no-file-left-to-open` is the call that ends it, and the fourth is by-itself or
+/// once-it-was-asked: how it had ended.
 /// The third of `ends-one-of-which-a-process-cannot-be-ended` is which process that is and when, as its function reads it.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`,
@@ -1997,12 +1999,28 @@ func work() throws {
       }
       try letItEnd()
       for _ in 1...2 { haveEnded.wait() }
-    case "ends-one-that-had-ended-by-itself-with-no-file-left-to-open":
-      let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
-      while try program.howItEnded() == nil { usleep(10_000) }
+    case "ends-one-that-had-ended-with-no-file-left-to-open":
+      let hadBeenAsked = words.dropFirst(3).first == "once-it-was-asked"
+      var program = try Running(
+        hadBeenAsked ? ["sleep", "300"] : ["true"], output: .ofThisProcess, errors: .ofThisProcess)
+      if !hadBeenAsked { try holdUntilItHasEnded(program.pid) }
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
-      do { say(try program.endAfterWhatItStarted()) } catch let refused as Refused {
+      if hadBeenAsked {
+        program.askToEnd()
+        try holdUntilItHasEnded(program.pid)
+      }
+      do {
+        switch words.dropFirst(2).first ?? "" {
+        case "end": say(try program.end())
+        case "endAfterWhatItStarted": say(try program.endAfterWhatItStarted())
+        case "killThenEndWhatItStarted": say(try program.killThenEndWhatItStarted())
+        case let other:
+          throw Refused(
+            "the third word of \(place) is \(other): give end, endAfterWhatItStarted or killThenEndWhatItStarted"
+          )
+        }
+      } catch let refused as Refused {
         sayTheEnd(of: refused)
         throw refused
       }

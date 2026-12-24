@@ -121,7 +121,7 @@ public struct Running: ~Copyable, Sendable {
     isKilledFirst: Bool = false, leavesWhatOneThatHadEndedLeft: Bool = false
   ) -> Ended {
     // it sends nothing, and may take long: it reads each process, and holds for a handler that another thread is in
-    let others = otherGroupsItStarted()
+    let others = noLookNamesWhatItLeft() ? (found: [], notRead: nil) : otherGroupsItStarted()
     var ended = Ended()
     // directly before the first signal, as `endIsTaken(of:)` says
     do { ended.endBefore = try itsEndNow() } catch { ended.isTaken = true }
@@ -153,6 +153,14 @@ public struct Running: ~Copyable, Sendable {
     }
     tell(ended, itsEnd: group.itsEnd)
     return ended
+  }
+
+  /// What had ended is the parent of nothing any more, so a look from then on names nothing of it: that such a look cannot be made
+  /// loses nothing. One that was made before, by `askToEnd()`, `endAfterWhatItStarted()` or as a signal came, may have found
+  /// something, or could not be made while there was something to find.
+  private borrowing func noLookNamesWhatItLeft() -> Bool {
+    guard (try? itsEndNow()) != nil else { return false }
+    return startedByTheLooks?.isEmpty ?? true && lookThatFailed == nil && !aSignalAskedItToEnd()
   }
 
   /// So that nothing is left to the `deinit`: its place in the list is another program's as soon as this is over.
@@ -201,7 +209,7 @@ public struct Running: ~Copyable, Sendable {
     guard let left = ended.mayStillRun else { return own }
     let kill = ended.isKilled ? "\(Stop.saidOfTheKill(of: "It")). " : ""
     throw Refused(
-      "\(words) had ended with \(own) before it was to be ended, and what it had left was to be ended too. \(kill)\(left.withTheMend)",
+      "\(words) had ended with \(own) before this call, which was to end what it had left too. \(kill)\(left.withTheMend)",
       end: own,
       mayStillRun: left)
   }
@@ -517,8 +525,13 @@ public struct Running: ~Copyable, Sendable {
   /// then as well, as where such a one is let go of, and `wait(upTo: .zero)` is the call that leaves it. Else its end is
   /// `.stopped`, whose `after` is nil. An end of its own does not say that a process which it had left in its group was killed.
   ///
-  /// Throws as `wait(stoppingAfter:)` does. It throws too where the program had ended by itself and something of what it left may
-  /// still run: the refusal's `end` is the program's own then, and its `mayStillRun` says the rest.
+  /// Throws as `wait(stoppingAfter:)` does. It throws too where the program had ended before this call and something of
+  /// what it left may still run: the refusal's `end` is the program's own then, and its `mayStillRun` says the rest. That
+  /// is so where a process of its group, or of a group that it had started, is still there once it was killed, or runs as
+  /// another user; and where `askToEnd()` or a signal to this process came before the program's end and what it had started
+  /// then could not be looked for, at that time or now. Where nothing had asked it to end its end is given also where the
+  /// processes cannot be read: a program that has ended is the parent of nothing, so no look would name what it had started
+  /// in groups of its own, which runs on.
   public consuming func end() throws -> End {
     let (words, pid) = (self.words, self.pid)
     return try Self.end(of: words, pid, try endThrowingForASignal())
