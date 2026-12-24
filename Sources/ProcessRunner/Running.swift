@@ -56,10 +56,11 @@ public enum OutputDestination: Equatable, Sendable {
 /// One let go of is ended first, with every process it started, and the thread waits for that: its group is asked to end by
 /// SIGTERM, unless `askToEnd()` or, where it is the work's, a signal to this process had asked it before, and is killed once
 /// its time to end is over. Then each group of what it started is asked and killed the same way, with that time once more, all
-/// together. What was killed is waited for until it is over, but no longer than `timeToBeOverOnceKilled`, however few or many the
-/// program had to end. A program that is not over by then, as one that holds much memory may be, is waited for by a thread of its
-/// own, for which nothing else holds; where the system lets this process make no thread more, it stays a zombie until this process
-/// ends.
+/// together. What was killed is waited for until it is over, but no longer than 10 seconds for the program's own group and 10 more for
+/// all the groups that it had started, however few or many. So the thread is held for two times the time to end and 20 seconds more at
+/// the most: that is where nothing ends as it is asked and something of each is still there after the kill. A program that is not over by
+/// then, as one that holds much memory may be, is waited for by a thread of its own, for which nothing else holds; where the system lets
+/// this process make no thread more, it stays a zombie until this process ends.
 ///
 /// Where this process has waited for the program by another way, as by a wait for any child, nothing is sent to its number, which
 /// may be another's: no call that ends a program does, nor a signal to this process, unless that is another child of this
@@ -95,7 +96,7 @@ public struct Running: ~Copyable, Sendable {
 
   /// The time a program has to end by itself once it is let go of, its wait is past its time or a signal ends its
   /// wait, unless its start gives its own by `endingWithin:`, as it must for one whose cleanup takes longer. `askToEnd()`
-  /// alone begins none. It is not the time that what was killed has to be over, `timeToBeOverOnceKilled`.
+  /// alone begins none. It is not the time that what was killed has to be over, which the words on this type say.
   public static var timeToEnd: Duration { .seconds(10) }
 
   @available(*, unavailable, renamed: "timeToEnd")
@@ -250,7 +251,8 @@ public struct Running: ~Copyable, Sendable {
   /// is killed `grace` later with its cleanup undone where that is not over: one that needs longer to delete
   /// what it made, or to end what it started, is given its time here, as in `endingWithin: .seconds(60)`. With `endingWithin: .zero`
   /// it is killed as soon as it was asked to end. The call that ends it, or the end of the scope that lets go of it, may hold its
-  /// thread for longer than that time, with `.zero` too: the words on this type say what is waited for.
+  /// thread for longer than that time, with `.zero` too: the words on this type say how long at the most, and
+  /// `endWhatItStartedThenItself()` says it of itself.
   ///
   /// A secret goes to the program by a variable, in `environment:`, or by a file that it reads, and never by one of `words`: each
   /// refusal shows the first of those, as `firstWords(of:)` gives them, and the system shows all of them to its other users,
@@ -785,7 +787,10 @@ public struct Running: ~Copyable, Sendable {
   /// group of what it had started by the last look at the processes, or as `askToEnd()` asked it. What a look misses runs on: see
   /// `processes()`.
   ///
-  /// This may hold its thread for several times the time to end: what a look finds has it, then the program, then what is left.
+  /// This may hold its thread for five times the time to end and 40 seconds more, so with `endingWithin: .zero` for those 40 seconds: what
+  /// the first look finds has the time to end, and 10 seconds to be over once it was killed. Then the program has its time to end by itself,
+  /// and what it starts just before that is over has both times again. Then the program is ended as one let go of is, which the words on
+  /// this type count.
   ///
   /// Throws as `end()` does, and has ended all of that by then too: where the program ended by itself after a look of this
   /// call, that look counts there as the one of `askToEnd()` does. A signal that comes ends the looks: what the program started
@@ -1026,6 +1031,8 @@ private func isNotOver(_ pid: pid_t) -> Bool {
 
 /// How long what was killed is waited for: a busy machine takes a while to end it, and so does the system to take back the
 /// memory of one that holds much. Not the time that its caller gives a program to clean up in, which may be none.
+///
+/// The comments that callers read, and README.md, give it as a number, which `theTextsSayHowLongWhatWasKilledIsWaitedFor` holds.
 let timeToBeOverOnceKilled: Duration = .seconds(10)
 
 /// For a program that was not over by then: it stays a child of this process, a zombie once it is over, until it is waited for.
