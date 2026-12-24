@@ -1711,7 +1711,7 @@ func work() throws {
     raise(SIGPIPE)
     try refuseIfInterrupted()
   case .readerGoneInTheCleanup(let file):
-    // as in reader-gone
+    // as in .readerGone
     try refuseWhereIsNotTaken(.pipe)
     try handleSignals()
     raise(SIGTERM)
@@ -1901,10 +1901,10 @@ func work() throws {
       }
       return true
     }
-  case .startsAScriptOfNoInterpreterWhoseFirstPipeHasNoOtherEndLeft(let file, let its):
+  case .startsAScriptOfNoInterpreterWhoseFirstPipeHasNoOtherEndLeft(let file, let use):
     try writeScriptOfNoInterpreter(to: file)
     let (first, second) = try pipesOfAStart(beside: file)
-    let isTheInput = its == .input
+    let isTheInput = use == .input
     Thread {
       // opened once the start has it open, which goes on to the second then
       if isTheInput {

@@ -23,6 +23,8 @@ func wordsThatNameNoPlaceOfTheTestProgramAreRefusedWithThoseItTookAndWhatItWante
   let said = "\(try #require(refused))"
   #expect(said.hasPrefix("the test program was started with \(words)\(wantedOfAPlace)"), "\(said)")
   let its = said.dropFirst("the test program was started with \(words)\(wantedOfAPlace)".count)
-  #expect(its.contains(why), "\(said)")
-  #expect(said.hasSuffix(" stand in Tests/SharedByTheTests/Place.swift"), "\(said)")
+  let whereTheyStand =
+    ". The cases and what each takes stand in Tests/SharedByTheTests/Place.swift"
+  #expect(its.hasSuffix(whereTheyStand), "\(said)")
+  #expect(its.dropLast(whereTheyStand.count).contains(why), "\(said)")
 }

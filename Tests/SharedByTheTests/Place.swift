@@ -19,8 +19,8 @@ public enum Place: Codable, Sendable {
   case inTheWaitOfRun
   /// The script is in perl, and has the file as its first word.
   case attemptsOneThatSendsTheSignal(file: String, script: String)
-  /// After the one that every place gives before it starts anything.
   case looksForAProgramAndWaitsWithNoBoundAfterTheSignal
+  /// After the one that every place gives before it starts anything.
   case givesASecondReport(signal: SignalToEnd)
   case beforeAWait(file: String)
   case beforeAWaitWithNoBound(file: String)

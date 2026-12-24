@@ -26,6 +26,20 @@ import Testing
   }
 }
 
+/// Where no file is left to open no command would run either, so this process has some.
+@Test func eachCommandThatLooksForWhatRunsAndForTheFilesLeftToOpenShowsThem() throws {
+  var limit = rlimit()
+  #if canImport(Darwin)
+    unsafe getrlimit(RLIMIT_NOFILE, &limit)
+  #else
+    unsafe getrlimit(__rlimit_resource_t(RLIMIT_NOFILE.rawValue), &limit)
+  #endif
+  let looked = try LookByCommands(
+    of: ProcessesNotRead(error: EMFILE).refusal("another may still run").description,
+    toShow: [["pgid", "\(getpid())"], ["\(limit.rlim_cur)"]])
+  #expect(looked.wrong + looked.notRun == [])
+}
+
 #if os(Linux)
   @Test func eachCommandThatLooksAtAProcThatSaysNothingOfAProcessShowsWhatIsThere() throws {
     let looked = try LookByCommands(

@@ -1,9 +1,10 @@
 import ProcessRunner
 
 /// The programs that a refusal names to look at something. Those that change or end something (chmod, kill, mkdir, mknod, mount, rm)
-/// are none of them: `commandsToLook(in:)` gives no such command, so that no test runs one by it.
+/// are none of them: `commandsToLook(in:)` gives no such command, so that no test runs one by it. A program that a refusal names
+/// for a look from now on is added here: without that no test runs its command.
 private let programsThatLook = [
-  "bash", "cat", "df", "file", "fuser", "getconf", "head", "ls", "lsattr", "lsof", "man", "ps",
+  "bash", "cat", "df", "file", "fuser", "head", "ls", "lsattr", "lsof", "man", "ps",
   "stat",
   "ulimit",
 ]

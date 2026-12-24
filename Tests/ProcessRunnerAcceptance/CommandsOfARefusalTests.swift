@@ -11,11 +11,13 @@ enum TextWithCommands: String, CaseIterable {
   case ofAScriptWhoseInterpreterMayNotRun
   case ofAScriptThatBeginsWithAByteOrderMark
   case ofAProgramThatIsNotWhole
-  case ofScriptsThatNameEachOther
   case ofAnOutputInARoundOfLinks
   case ofWhatStillRunsInAGroup
   case ofWhatIsNotKnownToRun
+  case ofWhatIsSentNothingAnyMore
   #if os(Linux)
+    // macOS runs no script by another one, and says of it what it does of a file that names no program
+    case ofScriptsThatNameEachOther
     case ofAProgramThatIsHeldOpenForWriting
     case ofAnOutputThatIsAProgramThatRuns
   #else
@@ -67,12 +69,6 @@ enum TextWithCommands: String, CaseIterable {
         [["M-oM-;M-?#!/bin/sh"], [tool, "text"]])
     case .ofAProgramThatIsNotWhole:
       try look(try refusalOfAScript(holding: "\u{7F}ELF"), [["^?ELF"], [tool, "ELF"]])
-    case .ofScriptsThatNameEachOther:
-      try makeFileThatRuns("\(folder)/other", holding: "#!\(folder)/one\n")
-      try makeFileThatRuns("\(folder)/one", holding: "#!\(folder)/other\n")
-      let text = try #require(
-        refusal { try run(["\(folder)/one"], output: nowhere, errors: nowhere) })
-      try look(text, [["-rwx", "\(folder)/one"], ["\(folder)/one", "script"], ["execve(2)"]])
     case .ofAnOutputInARoundOfLinks:
       try FileManager.default.createSymbolicLink(atPath: tool, withDestinationPath: tool)
       let text = try #require(
@@ -93,7 +89,20 @@ enum TextWithCommands: String, CaseIterable {
           MayStillRun(program: pid, notKnown: .init(why: "no file was left to open")).description,
           [["pgid", "\(pid)", sleeping.joined(separator: " ")]])
       }
+    case .ofWhatIsSentNothingAnyMore:
+      try whileOneRuns { program in
+        let pid = program.pid
+        try look(
+          MayStillRun(program: pid, isEndTakenElsewhere: true).description,
+          [["pgid", "\(pid)", sleeping.joined(separator: " ")]])
+      }
     #if os(Linux)
+      case .ofScriptsThatNameEachOther:
+        try makeFileThatRuns("\(folder)/other", holding: "#!\(folder)/one\n")
+        try makeFileThatRuns("\(folder)/one", holding: "#!\(folder)/other\n")
+        let text = try #require(
+          refusal { try run(["\(folder)/one"], output: nowhere, errors: nowhere) })
+        try look(text, [["-rwx", "\(folder)/one"], ["\(folder)/one", "script"], ["execve(2)"]])
       case .ofAProgramThatIsHeldOpenForWriting:
         try makeFileThatRuns(tool, holding: "#!/bin/sh\n")
         let held = unsafe open(tool, O_WRONLY | O_CLOEXEC)
@@ -156,10 +165,10 @@ func eachCommandToLookThatARefusalGivesShowsWhatItIsGivenFor(of text: TextWithCo
   .enabled(if: isNotRoot, "neither a limit of processes nor the rights of a folder hold for root"))
 func eachCommandThatShowsALimitOrTheTemporaryFolderShowsIt() async {
   await #expect(processExitsWith: .success) {
+    // no limit is a number here: RLIM_INFINITY is -1 in Glibc, which rlim_t does not hold, and an expression with a cast on macOS
     #if canImport(Darwin)
-      let (ofProcesses, ofFiles, noLimit) = (RLIMIT_NPROC, RLIMIT_NOFILE, RLIM_INFINITY)
+      let (ofProcesses, ofFiles, noLimit) = (RLIMIT_NPROC, RLIMIT_NOFILE, rlim_t(Int64.max))
     #else
-      // Swift takes no RLIM_INFINITY from Glibc, whose -1 its type does not hold
       let (ofProcesses, ofFiles, noLimit) = (
         __rlimit_resource_t(__RLIMIT_NPROC.rawValue), __rlimit_resource_t(RLIMIT_NOFILE.rawValue),
         rlim_t.max
