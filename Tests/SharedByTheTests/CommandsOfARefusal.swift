@@ -34,14 +34,16 @@ private let looksThroughAPipe = [
 ]
 
 /// The commands to look at something that a refusal's text gives, in its order, each as whoever reads it would copy it. Refuses a
-/// text that has one of these programs, or a shell, do another thing than a form above says, or that gives what one prints to
-/// another program: neither is run, nor left out with nothing said.
+/// text that has one of these programs, or a shell, do another thing than a form above says, that gives what one prints to another
+/// program, or that has more of a command directly behind one, as a path, a `;` or a `$(`: nothing of it is run, nor left out with
+/// nothing said.
 public func commandsToLook(in text: String) throws -> [String] {
   func either(_ forms: [String]) -> String { "(?:\(forms.joined(separator: "|")))" }
   let command = #"\b\#(either(looks))(?: \| \#(either(looksThroughAPipe)))*(?![-\w])"#
   let programs = Set((looks + looksThroughAPipe).map { program(of: $0).prefix { $0.isLetter } })
   // a pipe, what follows a command whose form ends before it, and one of the programs or a shell with a flag
-  let another = #" ?[|<>&]|^ -|\b(?:[a-z]*sh|\#(programs.sorted().joined(separator: "|"))) -"#
+  let another =
+    #" ?[|<>&]|^ (?:-|\#(path))|^ ?(?:[;`]|\$\()|\b(?:[a-z]*sh|\#(programs.sorted().joined(separator: "|"))) -"#
   let (commands, others): (Regex<Substring>, Regex<Substring>)
   do {
     commands = try Regex(command, as: Substring.self)

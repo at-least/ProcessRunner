@@ -9,7 +9,9 @@ import Testing
   "ls -l /tmp/it | xargs kill", "ls -l /tmp/it | sort | xargs rm", "ls -l /tmp/it > /tmp/other",
   "fuser -v -k /tmp/it", "fuser -k /tmp/it", "sort -o /tmp/it", "ls -l /tmp/it | sort -o /tmp/it",
   "bash -c 'kill 1'", "bash -c 'ulimit -u 5'", "sh -c 'rm /tmp/it'",
-  "ps -eo pid,args | awk 'system($1)'",
+  "ps -eo pid,args | awk 'system($1)'", "ls -l /tmp/it | uniq -c /tmp/it /tmp/other",
+  "ls -l /tmp/it | sort '/tmp/other'", "ls -l /tmp/it; rm /tmp/it", "ls -l /tmp/it & rm /tmp/it",
+  "ls -l /tmp/it `rm /tmp/it`", "ls -l /tmp/it$(rm /tmp/it)",
 ])
 func aTextWithACommandThatMayDoMoreThanLookIsRefusedWithItsWords(command: String) {
   let text = "look at it with ls -ld /tmp/it, and then with \(command), which shows more"
