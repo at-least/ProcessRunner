@@ -254,14 +254,14 @@ let saidOfASIGKILL: String = {
       + ". Where memory runs out the kernel sends one, and to what this library starts before most others, where the system let it "
       + "raise their score for that: grep oom_kill /proc/vmstat shows how many processes the kernel has killed so since the system "
       + "started. 0 says that it was not the kernel for want of memory, and a number that grows as the program is run again and ends "
-      + "so again that it most likely was. dmesg run as root shows the kernel's log, which names each process that it killed so. That "
-      + "number says nothing of a service that ends programs before memory runs out, as systemd-oomd, which writes that to the "
-      + "system's journal"
+      + "so again that it most likely was. That number says nothing of a service that ends programs before memory runs out, as "
+      + "systemd-oomd: journalctl -u systemd-oomd run as root shows what that one ended. dmesg run as root shows the kernel's log, "
+      + "which names each process that the kernel killed for want of memory"
   #else
     return whoSentIt
       + ". ls -t ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports shows the reports that the system writes, the newest "
-      + "of each folder first: one named by the program, within a second or two of its end, where the system ended it, as for a code "
-      + "signature that is broken; and, by Apple's documentation, one named JetsamEvent where memory ran out"
+      + "of each folder first, and those of the second folder to root and to administrators alone: one named by the "
+      + "program, within a second or two of its end, where the system ended it, as for a code signature that is broken; and, by Apple's documentation, one named JetsamEvent where memory ran out"
   #endif
 }()
 
