@@ -33,9 +33,9 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   ///
   /// For a caller that knows of the signal already and says nothing of the refusal: it says this.
   public let mayStillRun: MayStillRun?
-  /// Where the cause is that no folder of the PATH holds the program as a file that this process may run, for a caller that knows how
-  /// it is installed there. The description names each file that is there and was passed over for its rights.
-  /// Nil where there was no PATH to look on.
+  /// Where the cause is that the program was found in no folder of the PATH, for a caller that knows how it is installed there. So it is
+  /// nil where a folder holds it as a file that this process may not run: that wants the right to run, which the description says how to
+  /// give, and "install it" would send its reader away from that. Nil too where there was no PATH to look on.
   public let notOnThePath: NotOnThePath?
 
   @available(

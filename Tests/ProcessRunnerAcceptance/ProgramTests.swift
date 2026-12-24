@@ -705,7 +705,12 @@ func aProgramNamedByItsPathIsRefusedWithWhatIsFoundThere(found: FoundAtThePathOf
         + "\(one) is there and was passed over, as this process may not run it: chmod +x \(quoted(one)), run as "
         + "its owner or as root, lets this process run it, unless its disk is mounted to run nothing (noexec)\(end)"
     )
-    #expect(ofOne?.notOnThePath?.path == path)
+    // a caller that reads it as "not found" would say how the program is installed, and drop the chmod
+    #expect(ofOne?.notOnThePath == nil)
+    let ofALook = #expect(throws: Refused.self) {
+      try programOnPath("tool", environment: .only(["PATH": path]))
+    }
+    #expect(ofALook?.notOnThePath == nil)
     try Data().write(to: URL(fileURLWithPath: two))
     #expect(
       refused(on: path)?.description

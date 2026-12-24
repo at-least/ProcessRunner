@@ -1241,11 +1241,10 @@ private func found(
   where !passedOver.contains(where: file.bytesAre) {
     passedOver.append(file)
   }
-  let notOnThePath = Refused.NotOnThePath(program: program, path: path)
   if passedOver.isEmpty {
     throw Refused(
       "no folder of the PATH holds \(shown) (\(path)): install it, or add its folder to the PATH",
-      notOnThePath: notOnThePath)
+      notOnThePath: Refused.NotOnThePath(program: program, path: path))
   }
   let (are, were, them) =
     passedOver.count == 1 ? ("is", "was", "it") : ("are", "were", "them")
@@ -1253,8 +1252,7 @@ private func found(
     "no folder of the PATH holds \(shown) as a file that this process may run (\(path)). "
       + "\(passedOver.joined(separator: " and ")) \(are) there and \(were) passed over, as this process may not run \(them): "
       + "\(lettingThisProcessRun(passedOver)). Or install \(shown) in a folder of the PATH, or add its folder to the PATH"
-      + passedOver.map(whereTheCommandsAreRun).joined(),
-    notOnThePath: notOnThePath)
+      + passedOver.map(whereTheCommandsAreRun).joined())
 }
 
 /// The path from the root of the file that `Running` starts for a program of that name with the same `in:` and `environment:`,
