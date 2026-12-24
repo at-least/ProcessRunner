@@ -98,11 +98,13 @@ private func whereItsWordsAre(
 ///
 /// Each of the two files is open in this process from before the start until this call is over, and is looked at and read by that
 /// alone, whatever the program does to its name. Where no file is left to open the start is refused, before the program has done
-/// anything. What is given is what the two held at the look at their sizes right after the program's end: nothing that the program
-/// left running prints after that is given, and where something makes a file shorter after that, the call is refused, with both
-/// sizes, as a part is never given as the whole. What stays unknown is what is done between the program's end and that look, as
-/// nothing tells it from what the program itself did; and a file that is made shorter after it, and written full again before it
-/// is read.
+/// anything. On Linux a stop of the program reads the system's processes, which takes one file more than these two: where none is
+/// left for that, its end says that it is not known what may still run.
+///
+/// What is given is what the two held at the look at their sizes right after the program's end: nothing that the program left
+/// running prints after that is given, and where something makes a file shorter after that, the call is refused, with both sizes,
+/// as a part is never given as the whole. What stays unknown is what is done between the program's end and that look, as nothing
+/// tells it from what the program itself did; and a file that is made shorter after it, and written full again before it is read.
 ///
 /// Refused too where the system does not read back what it printed, as from a disk that fails: the folder it printed
 /// into is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
