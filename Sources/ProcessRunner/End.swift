@@ -11,9 +11,9 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
   @available(
     *, unavailable,
     message:
-      "write .stopped(Stop(after: bound, isKilled: false)), or read the bound by case .stopped(let stop), as stop.after: a Stop says too whether the program was killed and what may still run"
+      "read the bound by case .stopped(let stop), as stop.after; make one, as in a test, by .stopped(Stop(after: .seconds(60), isKilled: false)), which equals no stop of a program that was killed, nor one of which something may still run"
   )
-  public static func stopped(after bound: Duration) -> End { fatalError("no call of it compiles") }
+  public static func stopped(after seconds: Int) -> End { fatalError("no call of it compiles") }
 
   public var description: String {
     switch self {

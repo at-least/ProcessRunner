@@ -99,9 +99,10 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     ("_ = told.seconds", "'timeToEnd'"),
     ("_ = told.stillRuns", "write mayStillRun != nil"),
     (
-      "_ = end == .stopped(after: .seconds(60))",
-      "write .stopped(Stop(after: bound, isKilled: false))"
+      "_ = end == .stopped(after: 60)",
+      "read the bound by case .stopped(let stop), as stop.after; make one"
     ),
+    ("if case .stopped(after: 60) = end { print(end) }", "'Stop'"),
     ("if case .stopped(let bound) = end { let more: Duration = bound; print(more) }", "'Stop'"),
     ("try program.killAlone()", "'killThenEndWhatItStarted()'"),
     ("try program.endAfterWhatItStarted()", "'endAfterWhatItStarted(where:)' is unused"),
