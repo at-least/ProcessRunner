@@ -138,15 +138,18 @@ let saidOfItsBound =
   ". End what it waited for (a test that hangs, a lock another process holds), or give it longer to run by stoppingAfter:"
 
 let stoppedAfter1Second =
-  "its stop past its bound of 1 s: it was asked to end, and was not killed" + saidOfItsBound
+  "its stop past its bound of 1 s: \(isAskedAlone)" + saidOfItsBound
 
-let stoppedByItsCaller = "its stop by its caller: it was asked to end, and was not killed"
+let stoppedByItsCaller = "its stop by its caller: \(isAskedAlone)"
+
+let isAskedAlone =
+  "it was asked to end, and neither it nor its group was killed (what it had started in groups of its own may have been)"
 
 let isKilled = saidOfTheKill(of: "it")
 
 func saidOfTheKill(of program: String) -> String {
   "\(program), or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left. "
-    + "What gives it longer to clean up is endingWithin: at its start by Running"
+    + "What gives a program longer to clean up once it is asked to end is endingWithin: at its start by Running"
 }
 
 let limitOfOpenFiles =

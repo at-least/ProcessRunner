@@ -1080,7 +1080,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 @Test func theWordsOfAStopSayTheBoundWhetherItWasKilledWhatMayStillRunAndWhatToDo() {
   func said(_ stop: Stop) -> String { "\(End.stopped(stop))" }
   let (past, byTheCaller) = ("its stop past its bound of 0.5 s", "its stop by its caller")
-  let asked = ": it was asked to end, and was not killed"
+  let asked = ": \(isAskedAlone)"
   let half = Duration.milliseconds(500)
   #expect(said(Stop(after: half, isKilled: false)) == past + asked + saidOfItsBound)
   #expect(said(Stop(after: half, isKilled: true)) == "\(past): \(isKilled)\(saidOfItsBound)")
@@ -1098,6 +1098,12 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   #expect(
     said(Stop(after: nil, isKilled: true, mayStillRun: known))
       == "\(byTheCaller): \(isKilled). \(isThere)")
+  // all that is left of its own group: it was sent nothing, or what it was sent did not reach that
+  let ofAnotherUser = MayStillRun(program: 12, groups: [.init(number: 12, isOfAnotherUser: true)])
+  #expect(
+    said(Stop(after: nil, isKilled: false, mayStillRun: ofAnotherUser))
+      == "\(byTheCaller): it was to end, and was not killed, as what is left of it runs as another user. \(ofAnotherUser)"
+  )
   let notKnown = MayStillRun(
     program: 12,
     notKnown: .init(
@@ -2195,6 +2201,20 @@ private let runningInAGroupOfItsOwn =
     }
   }
 
+  /// The first ask found none, as no file was left, and what the program had started then is not known. The second finds what still is
+  /// linked to it, which the program's own end parts from it.
+  @Test func aSecondAskLooksForWhatTheProgramStartedWhereTheFirstCouldNot() throws {
+    try inFolder { folder in
+      let file = "\(folder)/file"
+      let (_, text) = try attempt(
+        [try besideTheTests("signalled-program"), "asks-one-again-once-files-can-be-opened", file],
+        stoppingAfter: timeThatOnlyAFaultTakes)
+      #expect(try hasEndedOrIsKilled(try processNamed(in: file)))
+      #expect(text.contains(" had ended with exit status 4 before it was to be ended"), "\(text)")
+      #expect(text.contains("could not be read as the program was asked to end ("), "\(text)")
+    }
+  }
+
   /// The process is held at its end as the SIGKILL reaches it, or its group is refused each signal, as another user's is. The library
   /// waits 10 seconds for it and goes on. Side by side, as each takes that long.
   @Test(arguments: [
@@ -2231,7 +2251,7 @@ private let runningInAGroupOfItsOwn =
         case "after-a-signal":
           "its end is given: nil\nrefused: ended by signal 2. PROGRAM, \(saidOfTheKill(of: "").dropFirst(2)). \(mayStillRun)"
         default:
-          "it ended with \(past)it was asked to end, and was not killed\(saidOfItsBound). \(mayStillRun)\nthe work went on"
+          "it ended with \(past)\(isAskedAlone)\(saidOfItsBound). \(mayStillRun)\nthe work went on"
         }
       let given =
         "its groups are \(group)\(isAnotherUsers ? " of another user" : ""), and more is known not to be: true\n"
@@ -2350,16 +2370,29 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
   /// As one that holds much memory may be. It is given no seconds to end, which are not those that it has to be over once it
   /// is killed. Its end is held back until the library has gone on without it, and the process makes no further call then: a
   /// program that nobody waits for is a zombie until this process ends.
-  @Test func aKilledProgramThatIsNotOverInTimeIsWaitedForOnceItIsWithNoFurtherCall() throws {
+  /// Its own number says that it is still there, also where no process can be read.
+  @Test(arguments: ["let-go", "end-with-no-file-left-to-open"])
+  func aKilledProgramThatIsNotOverInTimeIsWaitedForOnceItIsWithNoFurtherCall(call: String) throws {
     try inFolder { folder in
       let (_, text) = try attempt(
         [
           try besideTheTests("signalled-program"),
-          "holds-back-the-end-of-the-program-of-another-place", "\(folder)/file",
+          "holds-back-the-end-of-the-program-of-another-place", "\(folder)/file", call,
         ], stoppingAfter: timeThatOnlyAFaultTakes * 2)
+      var end = ""
+      if call != "let-go" {
+        let pid = try #require(text.firstMatch(of: /^the program ([0-9]+)/)?.output.1, "\(text)")
+        let isThere =
+          "The process group \(pid) was still there 10 s after the SIGKILL: look at it with ps -eo pgid,pid,ppid,stat,user,args | awk "
+          + "'$1 == \(pid)', where one whose stat begins with D (U on macOS) waits for the system, as for a disk or a folder of the "
+          + "network, and is over once that answers"
+        end =
+          "the program \(pid) ended with its stop by its caller: \(isKilled). \(isThere); and what"
+          + "\(whatItStartedIsNotKnown(of: pid).dropFirst("What".count))\(limitOfOpenFiles)\n"
+      }
       #expect(
         text
-          == "it was given 10 seconds to be over: true\nit was waited for with no further call\nthe work went on\ncleaned up\n"
+          == "\(end)it was given 10 seconds to be over: true\nit was waited for with no further call\nthe work went on\ncleaned up\n"
           + "the other place ended with exit status 0\nthe work went on\ncleaned up")
     }
   }

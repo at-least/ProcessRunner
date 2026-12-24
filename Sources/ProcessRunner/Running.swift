@@ -37,8 +37,9 @@ public enum OutputDestination: Equatable, Sendable {
 /// holds.
 ///
 /// Where this process has waited for the program by another way, as by a wait for any child, nothing is sent to its number, which
-/// may be another's: no call that ends a program does, nor a signal to this process. What the program left in its group and in
-/// groups of their own runs on then, and letting go of it does not say so; each wait and `howItEnded()` throw for it.
+/// may be another's: no call that ends a program does, nor a signal to this process, unless that is another child of this
+/// process by then, which nothing tells from the program. What the program left in its group and in groups of their own runs
+/// on then, and letting go of it does not say so; each wait and `howItEnded()` throw for it.
 ///
 /// Where the processes cannot be read, as on Linux with no file left for this process to open, or where more run than
 /// this library has room for, what the program started in groups of their own is not known and runs on. So may a process that is
@@ -103,6 +104,8 @@ public struct Running: ~Copyable, Sendable {
     var endBefore: End?
     /// This process waited for it by another way: nothing was sent then.
     var isTaken = false
+    /// It had ended by itself with no signal come, and what it left in its group was left to run.
+    var isLeft = false
     var isKilled = false
     var mayStillRun: MayStillRun?
 
@@ -131,6 +134,7 @@ public struct Running: ~Copyable, Sendable {
     if leavesWhatOneThatHadEndedLeft, ended.endBefore != nil, !aSignalAskedItToEnd() {
       freeTheSlot()
       waitpid(pid, nil, WNOHANG)
+      ended.isLeft = true
       return ended
     }
     if isKilledFirst {
@@ -168,14 +172,14 @@ public struct Running: ~Copyable, Sendable {
         mayStillRun: ended.mayStillRun, timeToEnd: grace))
   }
 
-  /// Ends it for good, and throws, for a program of the work's,
-  /// where a signal came by then, which it was ended for as well.
+  /// Ends it for good, and throws, for a program of the work's, where a signal came by then, which it was ended for as well.
   private consuming func endThrowingForASignal(
     leavesWhatOneThatHadEndedLeft: Bool = false
   ) throws(Refused) -> Ended {
     let ended = endForGood(
       leavesWhatOneThatHadEndedLeft: leavesWhatOneThatHadEndedLeft)
-    if aSignalAskedItToEnd() { throw refusalOfTheSignal(thatEnded: ended) }
+    // one that comes after such a look ended nothing of it
+    if !ended.isLeft, aSignalAskedItToEnd() { throw refusalOfTheSignal(thatEnded: ended) }
     return ended
   }
 
@@ -508,7 +512,7 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// Its end is its own where it had ended by itself before, also at an `askToEnd()`: what it left in its group is ended
   /// then as well, as where such a one is let go of, and `wait(upTo: .zero)` is the call that leaves it. Else its end is
-  /// `.stopped`, whose `after` is nil.
+  /// `.stopped`, whose `after` is nil. An end of its own does not say that a process which it had left in its group was killed.
   ///
   /// Throws as `wait(stoppingAfter:)` does. It throws too where the program had ended by itself and something of what it left may
   /// still run: the refusal's `end` is the program's own then, and its `mayStillRun` says the rest.
@@ -648,8 +652,9 @@ public struct Running: ~Copyable, Sendable {
 
   /// Asks the program to end, as letting go of it does first, by SIGTERM to its group, and returns at once: a wait then
   /// gives how it ended, `.exited` or `.signaled(SIGTERM)`, where it does within the time of that wait, and
-  /// `howItEnded()` gives it with no wait. It is asked once: a second call sends it nothing, nor does letting go of it or
-  /// a wait past its time, which gives it its time to end from then on and kills it.
+  /// `howItEnded()` gives it with no wait. It is asked once: a second call sends it nothing, and looks for what it had
+  /// started only where the first could not; nor does letting go of it or a wait past its time, which gives it its time to
+  /// end from then on and kills it.
   ///
   /// A program that ends at this is as one that ended by itself: a wait that gives its end leaves running what it
   /// started, in groups of their own, which are not asked, and in its group what does not end at the SIGTERM. Who wants
@@ -669,11 +674,13 @@ public struct Running: ~Copyable, Sendable {
   public mutating func askToEnd() {
     // read before the SIGTERM: what ends at it no longer links what it had started to the program. Where it cannot be
     // read the program is asked all the same, and the call that ends it says so
-    if startedByTheLooks == nil, lookThatFailed == nil {
+    if startedByTheLooks == nil {
       do throws(ProcessesNotRead) {
         startedByTheLooks = ProcessRunner.processes(startedBy: pid, among: try processesNow())
       } catch {
-        lookThatFailed = ProcessesNotRead(error: error.error, when: .asItWasAskedToEnd)
+        // a later ask looks again, and may miss what ended by this one
+        lookThatFailed =
+          lookThatFailed ?? ProcessesNotRead(error: error.error, when: .asItWasAskedToEnd)
       }
     }
     unsafe programs[slot].signalOnce(SIGTERM, to: pid)
@@ -696,10 +703,11 @@ public struct Running: ~Copyable, Sendable {
   /// the signal it goes on to end first. Where this process waited for the program by another way it throws, and nothing
   /// is sent to its number: see `howItEnded()`.
   ///
-  /// Its end is the program's own where it ended by itself, and so wrote all that it held, and `.stopped` where it was cut short,
-  /// with nil as `after`: what it held unwritten may be lost then. So it is also where the processes cannot be read, as on Linux
-  /// with no file left for this process to open: the program is ended at once as one let go of is, and the `mayStillRun` of its
-  /// `Stop` says that what still runs is not known.
+  /// Its end is the program's own where it ended by itself, and so wrote all that it held, which does not say that a process
+  /// left in its group was killed, and `.stopped` where it was cut short, with nil as `after`: what it held unwritten may be
+  /// lost then. So it is also where the processes cannot be read, as on Linux with no file left for this process to open:
+  /// the program is ended at once as one let go of is, and the `mayStillRun` of its `Stop` says that what still runs is not
+  /// known.
   ///
   /// `isEndedFirst` chooses among the processes by their numbers, each with all it started: where the one that passes on
   /// what another prints was itself started in a group of its own, by a program between, it is to be left out, and is
@@ -751,7 +759,8 @@ public struct Running: ~Copyable, Sendable {
   /// of its own is asked to end, and killed once that time is over.
   ///
   /// Its end is its own where it had ended by itself before, and else `.stopped`, with nil as `after`. It does not throw for a
-  /// signal, but as `end()` does for a program that had ended by itself where something of what it left may still run.
+  /// signal, but as `end()` does for a program that had ended by itself where something of what it left may still run. As there, an
+  /// end of its own does not say that a process which it had left in its group was killed.
   ///
   /// Where this process waited for the program by another way it throws as the waits do, and nothing is sent to the
   /// program's number, which may be another's: what the program left runs on. So it is after a signal too.
@@ -872,8 +881,15 @@ public struct Running: ~Copyable, Sendable {
     }
     freeTheSlot()
     if !isWaitedFor { waitOnAThreadOfItsOwn(for: pid) }
-    let left = hasEnded ? ([], nil) : groupsLeft(of: [pid])
-    return (itsEnd, isKilled, left.0, left.1)
+    if hasEnded { return (itsEnd, isKilled, [], nil) }
+    if isWaitedFor {
+      let left = groupsLeft(of: [pid])
+      return (itsEnd, isKilled, left.known, left.notRead)
+    }
+    // its own number says that it is there: no look at the processes is needed for that
+    let itself = MayStillRun.Group(
+      number: pid, isOfAnotherUser: kill(-pid, 0) == -1 && errno == EPERM)
+    return (itsEnd, isKilled, [itself], nil)
   }
 }
 

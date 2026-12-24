@@ -20,6 +20,7 @@ int readChildEnd(int pid, struct ChildEnd *end) {
   // glibc's own ends a thread that is to be cancelled, in the midst of a handler too
   long failed = syscall(SYS_waitid, P_PID, (id_t)pid, &read, WEXITED | WNOHANG | WNOWAIT, NULL);
 #else
+  // macOS has no public call that is none: a thread that another cancels by pthread_cancel may end in this one
   int failed = waitid(P_PID, (id_t)pid, &read, WEXITED | WNOHANG | WNOWAIT);
 #endif
   if (failed != 0) return -1;

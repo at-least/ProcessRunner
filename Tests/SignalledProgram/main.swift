@@ -40,6 +40,8 @@ import Synchronization
 /// `starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed` takes none too, or a file to write for:
 /// it starts a script of no interpreter then, whose output goes to a file.
 /// The third word of `starts-one-whose-score-cannot-be-written-back` is starts or is-refused: what becomes of its program.
+/// That of `holds-back-the-end-of-the-program-of-another-place` is how that other ends it: let-go or
+/// end-with-no-file-left-to-open.
 /// Package.swift says why it is a process of its own. Its output and its errors are files, as each test starts it, so a
 /// program that a place leaves running holds no pipe of `swift test` open.
 let words = CommandLine.arguments.dropFirst()
@@ -729,9 +731,12 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
   /// Holds back the end of a program that `goOnPastAKilledProgramThatIsNotOver` kills: Linux gives the end of a process that
   /// is traced to who traces it, and to its parent only after that. So it is as one that takes long to be over.
   func holdBackTheEndOfTheProgramOfAnotherPlace() throws {
+    guard let call = words.dropFirst(2).first else {
+      throw Refused("\(place) takes a third word: let-go or end-with-no-file-left-to-open")
+    }
     let ptrace = try ofTheCLibrary("ptrace", as: Ptrace.self)
     let other = try Running(
-      [CommandLine.arguments[0], "goes-on-past-a-killed-program-that-is-not-over", file],
+      [CommandLine.arguments[0], "goes-on-past-a-killed-program-that-is-not-over", file, call],
       output: .ofThisProcess, errors: .ofThisProcess)
     try untilItsFileHoldsText()
     guard let program = pid_t(try String(contentsOfFile: file, encoding: .utf8)) else {
@@ -828,7 +833,13 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
       FileManager.default.fileExists(atPath: "\(file).may-end")
     }
     let began = ContinuousClock.now
-    _ = consume program
+    if words.dropFirst(2).first == "let-go" {
+      _ = consume program
+    } else {
+      let letFilesBeOpened = leaveNoFileToOpen()
+      defer { letFilesBeOpened() }
+      print("the program \(pid) ended with \(try program.end())")
+    }
     print("it was given 10 seconds to be over: \(ContinuousClock.now - began >= .seconds(10))")
     try Data().write(to: URL(fileURLWithPath: "\(file).let-go"))
     // nothing of the library is called from here on
@@ -1848,6 +1859,23 @@ func work() throws {
       letFilesBeOpened()
       // a second is asked nothing, and does not take away what the first left unknown
       program.askToEnd()
+      say(try program.end())
+    case "asks-one-again-once-files-can-be-opened":
+      let child =
+        #"setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]); "#
+        + #"exec("sleep", "300")"#
+      var program = try Running(
+        [
+          "sh", "-c",
+          #"trap : TERM; perl -e "$1" "$2" & while [ ! -e "$2.may-end" ]; do sleep 0.05; done; exit 4"#,
+          "sh",
+          child, file,
+        ], output: .ofThisProcess, errors: .ofThisProcess)
+      try untilItsFileHoldsText()
+      withNoFileLeftToOpen { program.askToEnd() }
+      program.askToEnd()
+      try Data().write(to: URL(fileURLWithPath: "\(file).may-end"))
+      try holdUntilItHasEnded(program.pid)
       say(try program.end())
     case "holds-back-the-end-of-the-program-of-another-place":
       try holdBackTheEndOfTheProgramOfAnotherPlace()

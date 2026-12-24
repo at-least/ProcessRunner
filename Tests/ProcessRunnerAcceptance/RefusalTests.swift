@@ -514,8 +514,7 @@ func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommands(isAnA
     let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
     #expect(FileManager.default.fileExists(atPath: "\(itsFolder)/in/file"))
     let before =
-      isAnAttempt
-      ? "" : "\(Running.firstWords(of: words)) ended with exit status 3; it printed no text; and "
+      "\(Running.firstWords(of: words)) ended with exit status 3; \(isAnAttempt ? "" : "it printed no text; ")and "
     let found = refused.firstMatch(
       of: /(?:^|; and )(\/.+) cannot be removed: Permission denied( \(.+?\))?:/)
     let left = String(found?.output.1 ?? "no folder")
@@ -532,6 +531,32 @@ func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommands(isAnA
     try run(["sh", "-c", giveTheRight], output: nowhere, errors: .ofThisProcess)
     try run(["sh", "-c", remove], output: nowhere, errors: .ofThisProcess)
     #expect(!FileManager.default.fileExists(atPath: itsFolder))
+  }
+}
+
+/// The attempt gives nothing but the refusal, so that says how the program ended as well.
+@Test(.enabled(if: isNotRoot, "root may remove what is in every folder"))
+func anAttemptPastItsBoundWhoseFolderCannotBeRemovedSaysThatItWasStopped() throws {
+  try inFolder { folder in
+    let named = "\(folder)/named"
+    let closing =
+      writingThePathOfItsFolder + #"""
+        mkdir "$folder/in" or die "$!";
+        open(F, ">$folder/in/file") or die "$!"; close F;
+        chmod 0500, "$folder/in" or die "$!";
+        exec("sleep", "300");
+        """#
+    let words = ["perl", "-e", closing, named]
+    // far more than perl takes for that
+    let refused = refusal { _ = try attempt(words, stoppingAfter: .seconds(5)) } ?? "none"
+    let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
+    #expect(
+      refused.hasPrefix(
+        "\(Running.firstWords(of: words)) ended with its stop past its bound of 5 s: \(isAskedAlone)\(saidOfItsBound). /"
+      ), "\(refused)")
+    #expect(refused.contains(" cannot be removed: Permission denied"), "\(refused)")
+    let (giveTheRight, remove) = commandsThatRemove(itsFolder)
+    try run(["sh", "-c", "\(giveTheRight) && \(remove)"], output: nowhere, errors: .ofThisProcess)
   }
 }
 

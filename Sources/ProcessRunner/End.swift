@@ -51,10 +51,17 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
   /// It follows "ended with", and its first sentence is of that. It ends without a full stop, as each description here does.
   public var description: String {
     let by = after.map { "its stop past its bound of \($0.inWords)" } ?? "its stop by its caller"
+    let isLeftToAnotherUser =
+      mayStillRun?.groups.contains { $0.number == mayStillRun?.program && $0.isOfAnotherUser }
+      == true
     let how =
-      isKilled
-      ? Self.saidOfTheKill(of: "it")
-      : "it was asked to end, and was not killed"
+      if isKilled {
+        Self.saidOfTheKill(of: "it")
+      } else if isLeftToAnotherUser {
+        "it was to end, and was not killed, as what is left of it runs as another user"
+      } else {
+        "it was asked to end, and neither it nor its group was killed (what it had started in groups of its own may have been)"
+      }
     let mend =
       after == nil
       ? ""
@@ -67,7 +74,7 @@ extension Stop {
   /// Wherever it is known that a program was killed, with what gives it longer.
   static func saidOfTheKill(of program: String) -> String {
     "\(program), or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left. "
-      + "What gives it longer to clean up is endingWithin: at its start by Running"
+      + "What gives a program longer to clean up once it is asked to end is endingWithin: at its start by Running"
   }
 }
 

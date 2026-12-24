@@ -151,7 +151,8 @@ public struct EndedProgram: Sendable {
   /// known, as where it was not over once it had been waited for, or where this process waited for it by another way: nothing
   /// was sent to it then, and what it left runs on.
   public let end: End?
-  /// As it, or a process of its group, still ran `timeToEnd` after it was let go of or its wait met the signal.
+  /// As it, or a process of its group, still ran `timeToEnd` after it was let go of or its wait met the signal, or as
+  /// `Running.killThenEndWhatItStarted()` killed it.
   public let isKilled: Bool
   /// What of it was still there 10 seconds after it was killed, however long it had to end, in its group and in those that it
   /// had started, or that this is not known.

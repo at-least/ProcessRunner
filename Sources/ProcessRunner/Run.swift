@@ -93,13 +93,14 @@ public func attempt(
   stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, text: String) {
   try refuseNoTime(bound, for: words)
-  return try inScratch { scratch in
+  return try inScratch(of: words) { scratch in
     let output = "\(scratch)/output"
     let end = try Running(
       words, in: folder, environment: environment, output: .file(output),
       errors: .file(output), atASignal: atASignal, scratch: scratch
     ).wait(stoppingAfter: bound)
-    return (end, try trimmedText(ofFile: output, printedBy: words, whichEndedWith: end))
+    let text = try trimmedText(ofFile: output, printedBy: words, whichEndedWith: end)
+    return (made: (end, text), endToSay: end)
   }
 }
 
@@ -127,7 +128,7 @@ public func answer(
   stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> String {
   try refuseNoTime(bound, for: words)
-  return try inScratch { scratch in
+  return try inScratch(of: words) { scratch in
     let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
     let end = try Running(
       words, in: folder, environment: environment, output: .file(output),
@@ -145,7 +146,8 @@ public func answer(
             ? end.followed(by: "; it printed no text", or: "It printed no text") : "\(end)"),
         end: end)
     }
-    return try trimmedText(ofFile: output, printedBy: words, whichEndedWith: end)
+    let text = try trimmedText(ofFile: output, printedBy: words, whichEndedWith: end)
+    return (made: text, endToSay: nil)
   }
 }
 
@@ -198,7 +200,10 @@ private func trimmedText(
 }
 
 /// A folder for one program's output, deleted after, unless that could not be read.
-private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
+/// The work gives how `words` ended beside what it made where its caller is to be told that: a refusal for the folder says it then.
+private func inScratch<Made>(
+  of words: [String], _ work: (String) throws -> (made: Made, endToSay: End?)
+) throws -> Made {
   let folder = try makeScratch()
   let made = Result { try work(folder) }
   if case .failure(let error as NotReadBack) = made {
@@ -209,15 +214,27 @@ private func inScratch<Made>(_ work: (String) throws -> Made) throws -> Made {
   do {
     try FileManager.default.removeItem(atPath: folder)
   } catch {
-    var first: (any Error)?
-    if case .failure(let error) = made { first = error }
-    let refused = first as? Refused
+    var saidFirst = ""
+    var refused: Refused?
+    var mayStillRun: MayStillRun?
+    switch made {
+    case .failure(let first):
+      saidFirst = "\(first); and "
+      refused = first as? Refused
+      mayStillRun = refused?.mayStillRun
+    case .success(let (_, endToSay)):
+      if let end = endToSay {
+        saidFirst =
+          "\(Running.firstWords(of: words)) ended with \(end.followed(by: "; and ", or: ""))"
+        if case .stopped(let stop) = end { mayStillRun = stop.mayStillRun }
+      }
+    }
     throw Refused(
-      "\(first.map { "\($0); and " } ?? "")\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): "
+      "\(saidFirst)\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): "
         + readingAndRemoving(folder),
-      end: refused?.end, mayStillRun: refused?.mayStillRun, notOnThePath: refused?.notOnThePath)
+      end: refused?.end, mayStillRun: mayStillRun, notOnThePath: refused?.notOnThePath)
   }
-  return try made.get()
+  return try made.get().made
 }
 
 /// Of a folder of a program's output that is left. Some of it may be gone, as by a removal that came no further.
