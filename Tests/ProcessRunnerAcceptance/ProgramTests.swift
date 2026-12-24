@@ -1013,7 +1013,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 
   /// The errors go to a file that cannot be run, which gives no such status. In a process of its own, whose folder is the
   /// one that the path is read in.
-  @Test func theCommandsOfARefusalWorkAsTheyArePrinted() async {
+  @Test func thePathInACommandOfARefusalIsReadAsOneWordByAShell() async {
     await #expect(processExitsWith: .success) {
       try inFolder { folder in
         let apart = "\(folder)/it's here"

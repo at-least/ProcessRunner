@@ -1,0 +1,183 @@
+import Foundation
+import ProcessRunner
+import SharedByTheTests
+import Testing
+
+/// A text of the library's that gives commands, by what it is of.
+enum TextWithCommands: String, CaseIterable {
+  case ofAFileThatMayNotBeWritten
+  case ofAFolderThatMayNotBeEntered
+  case ofAScriptWhoseFirstLineEndsAsOnWindows
+  case ofAScriptWhoseInterpreterMayNotRun
+  case ofAScriptThatBeginsWithAByteOrderMark
+  case ofAProgramThatIsNotWhole
+  case ofScriptsThatNameEachOther
+  case ofAnOutputInARoundOfLinks
+  case ofWhatStillRunsInAGroup
+  case ofWhatIsNotKnownToRun
+  #if os(Linux)
+    case ofAProgramThatIsHeldOpenForWriting
+    case ofAnOutputThatIsAProgramThatRuns
+  #else
+    case ofAnOutputThatMayOnlyBeAppendedTo
+  #endif
+
+  /// Whether the rights that refuse it hold for no root.
+  var isOfRights: Bool {
+    self == .ofAFileThatMayNotBeWritten || self == .ofAFolderThatMayNotBeEntered
+  }
+
+  /// Hands the text to `look`, and what each of its commands is to show, while what they look at is as it was at the refusal.
+  func hand(
+    in folder: String, to look: (_ text: String, _ shown: [[String]]) throws -> Void
+  ) throws {
+    // a name that a shell takes apart
+    let tool = "\(folder)/it's a tool"
+    func refusalOfAScript(holding text: String) throws -> String {
+      try makeFileThatRuns(tool, holding: text)
+      return try #require(refusal { try run([tool], output: nowhere, errors: nowhere) })
+    }
+    func whileOneRuns(
+      _ words: [String] = sleeping, _ work: (borrowing Running) throws -> Void
+    ) throws {
+      try work(try Running(words, output: nowhere, errors: nowhere))
+    }
+    switch self {
+    case .ofAFileThatMayNotBeWritten:
+      try Data().write(to: URL(fileURLWithPath: tool))
+      try #require(unsafe chmod(tool, 0) == 0)
+      let text = try #require(
+        refusal { try run(["true"], output: .file(tool), errors: .ofThisProcess) })
+      try look(text, [["drwx", folder, "----------", tool]])
+    case .ofAFolderThatMayNotBeEntered:
+      try FileManager.default.createDirectory(atPath: tool, withIntermediateDirectories: false)
+      try #require(unsafe chmod(tool, 0) == 0)
+      // so that it can be removed with the folder it is in
+      defer { unsafe chmod(tool, 0o700) }
+      let text = try #require(
+        refusal { try run(["true"], in: tool, output: nowhere, errors: nowhere) })
+      try look(text, [["d---------", tool]])
+    case .ofAScriptWhoseFirstLineEndsAsOnWindows:
+      try look(try refusalOfAScript(holding: "#!/bin/sh\r\necho ran\r\n"), [["#!/bin/sh^M"]])
+    case .ofAScriptWhoseInterpreterMayNotRun:
+      try look(try refusalOfAScript(holding: "#!/\n"), [["#!/"]])
+    case .ofAScriptThatBeginsWithAByteOrderMark:
+      try look(
+        try refusalOfAScript(holding: "\u{FEFF}#!/bin/sh\necho ran\n"),
+        [["M-oM-;M-?#!/bin/sh"], [tool, "text"]])
+    case .ofAProgramThatIsNotWhole:
+      try look(try refusalOfAScript(holding: "\u{7F}ELF"), [["^?ELF"], [tool, "ELF"]])
+    case .ofScriptsThatNameEachOther:
+      try makeFileThatRuns("\(folder)/other", holding: "#!\(folder)/one\n")
+      try makeFileThatRuns("\(folder)/one", holding: "#!\(folder)/other\n")
+      let text = try #require(
+        refusal { try run(["\(folder)/one"], output: nowhere, errors: nowhere) })
+      try look(text, [["-rwx", "\(folder)/one"], ["\(folder)/one", "script"], ["execve(2)"]])
+    case .ofAnOutputInARoundOfLinks:
+      try FileManager.default.createSymbolicLink(atPath: tool, withDestinationPath: tool)
+      let text = try #require(
+        refusal { try run(["true"], output: .file(tool), errors: nowhere) })
+      try look(text, [["\(tool) -> \(tool)"]])
+    case .ofWhatStillRunsInAGroup:
+      // no start is refused so: the library says it of a program that it has killed and that is not over
+      try whileOneRuns { program in
+        let pid = program.pid
+        try look(
+          MayStillRun(program: pid, groups: [.init(number: pid)]).description,
+          [["\(pid)", sleeping.joined(separator: " ")]])
+      }
+    case .ofWhatIsNotKnownToRun:
+      try whileOneRuns { program in
+        let pid = program.pid
+        try look(
+          MayStillRun(program: pid, notKnown: .init(why: "no file was left to open")).description,
+          [["pgid", "\(pid)", sleeping.joined(separator: " ")]])
+      }
+    #if os(Linux)
+      case .ofAProgramThatIsHeldOpenForWriting:
+        try makeFileThatRuns(tool, holding: "#!/bin/sh\n")
+        let held = unsafe open(tool, O_WRONLY | O_CLOEXEC)
+        try #require(held != -1)
+        defer { close(held) }
+        let text = try #require(refusal { try run([tool], output: nowhere, errors: nowhere) })
+        try look(text, [["\(getpid())"]])
+      case .ofAnOutputThatIsAProgramThatRuns:
+        let program = try programOnPath("sleep")
+        try run(["cp", program, tool], output: nowhere, errors: .ofThisProcess)
+        try whileOneRuns([tool, "\(secondsThatAProgramRuns)"]) { program in
+          let pid = program.pid
+          let text = try #require(
+            refusal { try run(["true"], output: .file(tool), errors: nowhere) })
+          try look(text, [["\(pid)"]])
+        }
+    #else
+      case .ofAnOutputThatMayOnlyBeAppendedTo:
+        try Data("text".utf8).write(to: URL(fileURLWithPath: tool))
+        try run(["chflags", "uappnd", tool], output: nowhere, errors: .ofThisProcess)
+        defer {
+          try? run(["chflags", "nouappnd", tool], output: nowhere, errors: .ofThisProcess)
+        }
+        let held = unsafe open(tool, O_WRONLY | O_APPEND | O_CLOEXEC)
+        try #require(held != -1)
+        defer { close(held) }
+        let text = try #require(refusal { try run(["true"], output: .file(tool), errors: nowhere) })
+        let program = try programOnPath("true")
+        try look(
+          text, [["uappnd"], [program], [program], ["execve(2)"], ["\(getpid())"]])
+    #endif
+    }
+  }
+}
+
+/// What a reader does with a refusal is to copy its commands: one that a shell or the program refuses, or that shows another thing,
+/// sends the reader away from the cause.
+@Test(arguments: TextWithCommands.allCases)
+func eachCommandToLookThatARefusalGivesShowsWhatItIsGivenFor(of text: TextWithCommands) throws {
+  if text.isOfRights, !isNotRoot {
+    try Test.cancel("the rights of files and folders hold for no root")
+  }
+  var notRun: [String] = []
+  try inFolder { folder in
+    try text.hand(in: folder) { text, shown in
+      let looked = try LookByCommands(of: text, toShow: shown)
+      #expect(looked.wrong == [])
+      notRun = looked.notRun
+    }
+  }
+  if notRun.isEmpty { return }
+  // the package of the tests says nothing of one case of a test that is cancelled
+  let missing = notRun.joined(separator: "; ")
+  print("\(#function), \(text): \(missing)")
+  try Test.cancel("\(missing)")
+}
+
+/// In a process of its own, as the limit and the umask are those of the process, and are as before again for the commands.
+@Test(.enabled(if: isNotRoot, "the rights of a folder hold for no root"))
+func eachCommandThatShowsALimitOrTheTemporaryFolderShowsIt() async {
+  await #expect(processExitsWith: .success) {
+    #if canImport(Darwin)
+      let ofFiles = RLIMIT_NOFILE
+    #else
+      let ofFiles = __rlimit_resource_t(RLIMIT_NOFILE.rawValue)
+    #endif
+    var limit = rlimit()
+    unsafe getrlimit(ofFiles, &limit)
+    let files = limit.rlim_cur
+    limit.rlim_cur = 3
+    unsafe setrlimit(ofFiles, &limit)
+    let ofTheLimit = refusal { try run(["true"], output: .ofThisProcess, errors: .ofThisProcess) }
+    limit.rlim_cur = files
+    unsafe setrlimit(ofFiles, &limit)
+    let ofFilesLeft = try LookByCommands(of: ofTheLimit ?? "no refusal", toShow: [["\(files)"]])
+    #expect(ofFilesLeft.wrong + ofFilesLeft.notRun == [])
+
+    let before = umask(0o300)
+    let ofTheFolder = refusal { _ = try attempt(["true"]) }
+    umask(before)
+    let folder = FileManager.default.temporaryDirectory.path
+    // the room that is left, and how many files more, each as a part of a hundred too
+    let looked = try LookByCommands(
+      of: ofTheFolder ?? "no refusal", toShow: [["d", folder], ["%"], ["%"]])
+    #expect(looked.wrong + looked.notRun == [])
+  }
+}

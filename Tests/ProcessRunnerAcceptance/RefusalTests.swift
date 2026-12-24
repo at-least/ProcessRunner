@@ -825,6 +825,10 @@ func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
         + "folder, as with df -h \(temporary), and at what the system's log says of it. The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")
     #expect(try String(contentsOfFile: "\(left)/\(file)", encoding: .utf8) == "printed\n")
+    // the program's words before it are a script
+    let looked = try LookByCommands(
+      of: String(text.split(separator: " cannot be read from ").last ?? ""), toShow: [["%"]])
+    #expect(looked.wrong + looked.notRun == [])
     let (giveTheRight, remove) = commandsThatRemove(itsFolder)
     try run(["sh", "-c", giveTheRight], output: nowhere, errors: .ofThisProcess)
     try run(["sh", "-c", remove], output: nowhere, errors: .ofThisProcess)
