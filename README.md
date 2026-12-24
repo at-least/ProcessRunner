@@ -70,10 +70,9 @@ left. A `case .stopped:` that prints words of its own leaves it out, unless it r
 
 `run` and `answer` throw a `Refused` for each end but exit status 0, with the same words and the `end`. A wait throws where a
 signal ended it (see [Signals](#signals)) and where your process took the program's end by another way, as by a wait for any
-child: the program's number may be another's then, so nothing is sent to what it left, which runs on, and what is thrown says
-so, that of a signal too. `end()`,
-`endAfterWhatItStarted()` and `killThenEndWhatItStarted()` throw too where the program had ended by itself and something of
-what it left may still run. The `mayStillRun` of a `Refused` is that value beside its words. Letting go of a program and
+child: the program's number may be another's then, so nothing more is sent to what it left, which runs on, and what is thrown
+says so, that of a signal too. `end()`, `endAfterWhatItStarted()` and `killThenEndWhatItStarted()` throw too where the program
+had ended by itself and something of what it left may still run. The `mayStillRun` of a `Refused` is that value beside its words. Letting go of a program and
 `askToEnd()` say nothing. `processes()`, which ends nothing, throws where the processes cannot be read, as it cannot name them.
 
 Where your process ignores SIGCHLD or handles it with SA_NOCLDWAIT, the system keeps the end of no program for it: every

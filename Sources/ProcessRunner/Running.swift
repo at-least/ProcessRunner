@@ -104,7 +104,7 @@ public struct Running: ~Copyable, Sendable {
   private struct Ended {
     /// Its own, where it had ended by itself before this library sent it anything for that.
     var endBefore: End?
-    /// This process waited for it by another way: nothing was sent then.
+    /// This process waited for it by another way: this call sent it nothing.
     var isTaken = false
     /// It had ended by itself with no signal come, and what it left in its group was left to run.
     var isLeft = false

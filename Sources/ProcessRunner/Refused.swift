@@ -17,7 +17,7 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// `.stopped`; and beside a signal as the cause, or beside an `end` of the program's own, what was ended with it. So too
   /// where the cause is another and a program was ended: the output or the folder of `attempt` past its bound, or a start
   /// that left this process with a score that is not its own. And where this process took the program's end by another way: what
-  /// that left was sent nothing.
+  /// that left is sent nothing any more.
   ///
   /// For a caller that knows of the signal already and says nothing of the refusal: it says this.
   public let mayStillRun: MayStillRun?

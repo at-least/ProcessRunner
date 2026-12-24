@@ -278,7 +278,7 @@ func letItEndOnceItsFileHoldsText() {
       try untilItsFileHoldsText()
       try letItEnd()
     } catch {
-      print("it was sent nothing: \(error)")
+      print("it is sent nothing any more: \(error)")
       // so that the place ends by itself, with this printed, before the test stops it
       do { try letItEnd() } catch { print("it is not let end: \(error)") }
     }
@@ -1142,15 +1142,17 @@ func work() throws {
     print("its number is \(program.pid)")
     try raiseSIGINT()
     if place.hasPrefix("two") { raise(SIGINT) }
-    func sayWhetherItWasSentNothing(_ error: any Error) {
-      print("it was sent nothing: \((error as? Refused)?.mayStillRun?.isEndTakenElsewhere == true)")
+    func sayWhetherItIsSentNothingMore(_ error: any Error) {
+      print(
+        "it is sent nothing any more: \((error as? Refused)?.mayStillRun?.isEndTakenElsewhere == true)"
+      )
     }
     do { _ = try program.howItEnded() } catch {
-      sayWhetherItWasSentNothing(error)
+      sayWhetherItIsSentNothingMore(error)
       print("asked how it ended: \(error)")
     }
     do { _ = try program.wait(stoppingAfter: programBound) } catch {
-      sayWhetherItWasSentNothing(error)
+      sayWhetherItIsSentNothingMore(error)
       throw error
     }
   case "a-second-signal-comes-as-what-one-left-is-ended":
@@ -1204,7 +1206,7 @@ func work() throws {
     // on this thread, and until the program has asked the one it started
     func signalComes() {
       raise(SIGINT)
-      do { try untilItsFileHoldsText() } catch { print("it was sent nothing: \(error)") }
+      do { try untilItsFileHoldsText() } catch { print("it is sent nothing any more: \(error)") }
       Thread {
         // for one that the library sends it too: a machine that is held for so long just there hides that fault, and fails
         // nothing with the library right

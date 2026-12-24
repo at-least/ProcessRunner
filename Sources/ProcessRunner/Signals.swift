@@ -149,13 +149,14 @@ public struct EndedProgram: Sendable {
   public let pid: Int32
   /// How the program itself ended, which is never `.stopped`: `isKilled` and `mayStillRun` say the rest. Nil where that is not
   /// known, as where it was not over once it had been waited for, or where this process waited for it by another way: nothing
-  /// was sent to it then, and what it left runs on.
+  /// is sent to it from then on, and what it left runs on.
   public let end: End?
   /// As it, or a process of its group, still ran `timeToEnd` after it was let go of or its wait met the signal, or as
   /// `Running.killThenEndWhatItStarted()` killed it.
   public let isKilled: Bool
-  /// What of it was still there 10 seconds after it was killed, however long it had to end, in its group and in those that it
-  /// had started, or that this is not known, or that nothing was sent to it, as this process waited for the program by another way.
+  /// What of it was still there 10 seconds after it was killed, however long it had to end, in its group and in those that
+  /// it had started, or that this is not known, or that nothing is sent to it any more, as this process waited for the
+  /// program by another way.
   public let mayStillRun: MayStillRun?
 
   @available(*, unavailable, message: "write mayStillRun != nil, or say what mayStillRun says")

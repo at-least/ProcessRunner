@@ -1653,13 +1653,13 @@ func howAProgramEndedIsAskedAgainAndAgainAndLeftToTheWait(script: String, wanted
 }
 
 func refusalOfTheEndTakenElsewhere(_ pid: Int32) -> String {
-  causeOfTheEndTakenElsewhere(pid) + ". " + wasSentNothing(leftBy: pid)
+  causeOfTheEndTakenElsewhere(pid) + ". " + isSentNothingMore(leftBy: pid)
 }
 
 /// Of what is left of a program whose end this process took by another way.
-func wasSentNothing(leftBy pid: Int32) -> String {
-  "What the program \(pid) left, in its group and in groups of its own, may still run and was sent nothing, as this process took the end "
-    + "of the program by another way and its number may be another's by now: look for it with ps -eo pid,ppid,pgid,args, by the pgid "
+func isSentNothingMore(leftBy pid: Int32) -> String {
+  "What the program \(pid) left, in its group and in groups of its own, may still run and is sent nothing any more, as this process "
+    + "took the end of the program by another way and its number may be another's by now: look for it with ps -eo pid,ppid,pgid,args, by the pgid "
     + "\(pid) where that is not another's and else by its words, and end what you know to be the program's"
 }
 
@@ -1688,7 +1688,7 @@ private func causeOfTheEndTakenElsewhere(_ pid: Int32) -> String {
 
 /// For a caller that does more about it than to print the words. No way that throws for it leaves the value out.
 @Test(arguments: ["howItEnded", "wait", "end", "endAfterWhatItStarted", "killThenEndWhatItStarted"])
-func theRefusalOfAnEndTakenByAnotherWayHasAsAValueThatNothingWasSent(call: String) throws {
+func theRefusalOfAnEndTakenByAnotherWayHasAsAValueThatNothingIsSentAnyMore(call: String) throws {
   let program = try Running(["true"], output: nowhere, errors: nowhere)
   let pid = program.pid
   try #require(waitpid(pid, nil, 0) == pid)
