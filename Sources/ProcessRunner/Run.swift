@@ -4,8 +4,11 @@ import Foundation
 /// exit status 0 is refused, by the end's whole words and with it as `end`.
 ///
 /// What runs on after the program's end, and what is ended past `bound`: see `Running.wait(stoppingAfter:)`. The signals that the
-/// first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, for which another form of
-/// this has an argument.
+/// first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, which another form
+/// of this takes as `atASignal:`.
+///
+/// A `stoppingAfter:` of 0 or less is refused before the program is started, here and at `attempt`, `attemptInOneLog` and `answer`.
+/// `Running.wait(stoppingAfter:)` refuses it too, but of a program that runs, which it ends.
 ///
 /// Where the start is refused, the files of `output` and `errors` are as they were if this library refused it, as for a
 /// program that is on no PATH, and emptied already if the system refused the program, as a script whose interpreter is not
@@ -50,7 +53,8 @@ private func refuseNoTime(_ bound: Duration, for words: [String]) throws(Refused
       + "program may run for, or start it by Running and end it now by end()")
 }
 
-/// Nothing where its errors went to this process's own, as they stand above the refusal then.
+/// Nothing where its errors went to this process's own, as they stand above the refusal then. The refusal of a program that this
+/// process stopped leaves it out: what ended that one is its bound, which the words of the stop say, and no error of its own.
 private func whereItsWordsAre(output: OutputDestination, errors: OutputDestination) -> String {
   let files = filesAsTheProgramHasThem(
     StepOfAStart.all(input: "/dev/null", output: output, errors: errors, folder: nil))
@@ -106,8 +110,8 @@ private func whereItsWordsAre(output: OutputDestination, errors: OutputDestinati
 /// either refusal has the `.stoppedByThisProcess` as its `end`; an end of the program's own is in its words alone, as it is not
 /// the cause.
 ///
-/// The signals that the first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, for
-/// which another form of this has an argument.
+/// The signals that the first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, which
+/// another form of this takes as `atASignal:`.
 ///
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func attempt(
@@ -230,8 +234,8 @@ public func attempt(
 /// Refused where the program ended otherwise than with exit status 0, with the last lines of its errors before the end's
 /// whole words, and with that end as `end`. Where it wrote no error they are the last of its output, and none where that is
 /// more than `outputUpTo` allows, as such a flood is not the program's word on why it failed: the refusal says how much it
-/// held. They have U+FFFD in place of bytes that are no UTF-8. How many are shown, and how much of long ones, is bounded by
-/// `PrintedFile.lastLines(of:upTo:)`, and what is left out is said before them.
+/// held. They have U+FFFD in place of bytes that are no UTF-8. They are the last 40 lines, and of those no more than the last
+/// 16 KiB; what is left out is said before them.
 ///
 /// What runs on after the program's end, and what is ended past `bound`: see `Running.wait(stoppingAfter:)`.
 ///
@@ -246,8 +250,8 @@ public func attempt(
 /// is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
 /// Refused too where that folder cannot be removed, which may hold what was printed still.
 ///
-/// The signals that the first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, for
-/// which another form of this has an argument.
+/// The signals that the first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, which
+/// another form of this takes as `atASignal:`.
 ///
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func answer(

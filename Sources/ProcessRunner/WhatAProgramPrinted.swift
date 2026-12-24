@@ -144,6 +144,9 @@ final class PrintedFile: Sendable {
     return (text, nil)
   }
 
+  /// `answer` says both to its callers in numbers.
+  static let (linesShown, bytesShown) = (40, 16_384)
+
   /// The last lines of a program's output or errors, for a refusal to show: nil where that holds nothing but line ends. The
   /// end of the file is read alone, so that neither the refusal nor the memory it takes follows what the program printed, be it one
   /// line with no end. What is left out is said first: in bytes, and in lines where they are known, which is where all of it
@@ -164,17 +167,16 @@ final class PrintedFile: Sendable {
   private func lastLinesOfAll(of use: FileOfAStart.Use, upTo size: Int) throws(BytesNotGiven)
     -> String?
   {
-    let (linesShown, bytesShown) = (40, 16_384)
     let end = try endOfItsText(before: size)
     if end == 0 { return nil }
-    let startOfThoseRead = max(0, end - bytesShown)
+    let startOfThoseRead = max(0, end - Self.bytesShown)
     let read = try bytes(startOfThoseRead..<end)
     // by bytes: a line may end by "\r\n", which is one character of Swift's and none of "\n", and to compare characters may take
     // the square of the number of marks behind a letter
     let lineFeeds = read.indices.filter { read[$0] == UInt8(ascii: "\n") }
     let shown =
-      if lineFeeds.count >= linesShown {
-        read[(lineFeeds[lineFeeds.count - linesShown] + 1)...]
+      if lineFeeds.count >= Self.linesShown {
+        read[(lineFeeds[lineFeeds.count - Self.linesShown] + 1)...]
       } else if startOfThoseRead > 0 {
         // from the first byte that begins a character, which is among the first four where the text is UTF-8
         read[(read.prefix(3).firstIndex { $0 & 0xC0 != 0x80 } ?? min(3, read.count))...]
@@ -186,7 +188,7 @@ final class PrintedFile: Sendable {
     if left == 0 { return text }
     let itsLines =
       startOfThoseRead == 0
-      ? "which are the first \(lineFeeds.count + 1 - linesShown) of \(lineFeeds.count + 1) lines"
+      ? "which are the first \(lineFeeds.count + 1 - Self.linesShown) of \(lineFeeds.count + 1) lines"
       : "whose lines were not counted"
     return
       "(the first \(left) of the \(size) bytes of its \(use.rawValue) are left out, \(itsLines))\n\(text)"

@@ -9,8 +9,6 @@ import Testing
 /// time.
 @Test func theTextsSayHowLongWhatWasKilledIsWaitedFor() throws {
   let once = Int(timeToBeOverOnceKilled / .seconds(1))
-  let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    .deletingLastPathComponent().deletingLastPathComponent()
   for (file, wanted) in [
     (
       "Sources/ProcessRunner/Running.swift",
@@ -23,12 +21,30 @@ import Testing
     ),
     ("README.md", ["were still there \(once) seconds after they were killed"]),
   ] {
-    // a line may end between two words
-    let text = try String(contentsOf: root.appending(path: file), encoding: .utf8)
-      .replacing(/\n *(?:\/\/\/ )?/, with: " ")
+    let text = try inOneLine(file)
     for said in wanted {
       #expect(
         text.contains(said), "\(file) does not say timeToBeOverOnceKilled: write \(said)")
     }
   }
+}
+
+@Test func theTextsSayHowMuchOfAProgramARefusalShows() throws {
+  let words = "A program's first \(Running.shownWords) words"
+  #expect(
+    try inOneLine("Sources/ProcessRunner/Running.swift").contains(words),
+    "firstWords(of:) does not say Running.shownWords: write \(words)")
+  let lines =
+    "the last \(PrintedFile.linesShown) lines, and of those no more than the last \(PrintedFile.bytesShown / 1024) KiB"
+  #expect(
+    try inOneLine("Sources/ProcessRunner/Run.swift").contains(lines),
+    "answer does not say PrintedFile.linesShown and bytesShown: write \(lines)")
+}
+
+/// A line of the file may end between two words.
+private func inOneLine(_ file: String) throws -> String {
+  let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+  return try String(contentsOf: root.appending(path: file), encoding: .utf8)
+    .replacing(/\n *(?:\/\/\/ )?/, with: " ")
 }

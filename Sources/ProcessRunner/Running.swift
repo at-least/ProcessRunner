@@ -47,7 +47,7 @@ public enum OutputDestination: Equatable, Sendable {
   /// this process waits behind this one, and where the process has one thread the signals that `handleSignals()` names wait too. So
   /// two programs that this library starts are not joined by such a pipe as their files, as the start of the one would wait for that
   /// of the other: have something else open the other end, which is there before this start or comes by itself. The `input:` of
-  /// `Running` is held up in the same way, until something writes to the pipe.
+  /// `Running` is held up in the same way, until something has opened the pipe for writing.
   case file(String)
 }
 
@@ -105,7 +105,7 @@ public struct Running: ~Copyable, Sendable {
   /// No refusal shows a word after these, which may be a secret.
   static let shownWords = 12
 
-  /// A program's first words, no more than `shownWords`, and how many more it has, as each refusal names it. Of a long word, as a script
+  /// A program's first 12 words, and how many more it has, as each refusal names it. Of a long word, as a script
   /// given to a shell may be, it shows the beginning, cut before a letter that would be divided, with "…" and how many bytes the word
   /// has behind it. A NUL in a word is shown as `\0`, and of a long word with one the part around the first is shown.
   public static func firstWords(of words: [String]) -> String {
@@ -505,8 +505,8 @@ public struct Running: ~Copyable, Sendable {
 
   /// Waits for its end. What the program started runs on after that end; where the program runs past `bound`, it is
   /// ended together with what it started, as one let go of is, and its end is `.stoppedByThisProcess`, which says by its `Stop`
-  /// whether it was killed and what may still run. A bound of 0 or less is refused: `end()` ends a program now, and `wait(upTo:
-  /// .zero)` gives up one that has ended and leaves running what it started.
+  /// whether it was killed and what may still run. A bound of 0 or less is refused, and the program is ended by that as one let
+  /// go of is: `end()` ends one now, and `wait(upTo: .zero)` gives up one that has ended and leaves running what it started.
   ///
   /// `bound` counts from this call, and not from the program's start: one that `wait(upTo: .seconds(30))` was called for just
   /// before, and this with 570 seconds, has had 600, and its end has 570 seconds as `after`. A caller that waits in turns writes
