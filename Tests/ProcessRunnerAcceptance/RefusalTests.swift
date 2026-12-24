@@ -776,13 +776,14 @@ func anAttemptOrAnAnswerThatCannotMakeItsFilesNamesTheTemporaryFolder(isAnAttemp
 #endif
 
 /// What stands at the name of the file by the end is another file, one that may not be read, a pipe, whose opening would hold
-/// until somebody writes to it, or nothing.
+/// until somebody writes to it, or nothing, also where the program removed the folder with both files: nothing is left to remove.
 @Test(
   arguments: CallThatGivesText.allCases,
   [
     #"chmod(0, $file)"#, #"unlink($file)"#,
     #"rename($file, "$file.old") and open(F, ">$file") and print F "of another\n" and close F"#,
     #"unlink($file) and !system("mkfifo", $file)"#,
+    #"$file =~ s/output$// and !system("rm", "-r", $file)"#,
   ])
 func whatAProgramPrintsIsGivenWhateverItDoesToTheNameOfItsFile(
   call: CallThatGivesText, hiding: String

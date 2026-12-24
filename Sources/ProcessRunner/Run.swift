@@ -485,7 +485,7 @@ private func inScratch<Made>(
       end: error.end)
   }
   do {
-    try FileManager.default.removeItem(atPath: folder)
+    try removeScratch(folder)
   } catch {
     var saidFirst = ""
     var refused: Refused?
@@ -508,6 +508,19 @@ private func inScratch<Made>(
       end: end, mayStillRun: refused?.mayStillRun, notOnThePath: refused?.notOnThePath)
   }
   return try made.get().made
+}
+
+/// A folder that is not there is as this leaves one: its program may have removed it, and what it printed is read by the descriptor.
+private func removeScratch(_ folder: String) throws {
+  // by rmdir first, which opens no file: Foundation's removal on macOS opens a folder, an empty one too, and where no file is left to
+  // open the call is refused before it has made one in it
+  if unsafe rmdir(folder) == 0 || errno == ENOENT { return }
+  do {
+    try FileManager.default.removeItem(atPath: folder)
+  } catch {
+    // somebody else may have removed the folder meanwhile
+    if unsafe rmdir(folder) != 0 && errno != ENOENT { throw error }
+  }
 }
 
 /// Of a folder of a program's output that is left. Some of it may be gone, as by a removal that came no further.
