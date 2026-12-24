@@ -443,7 +443,7 @@ public enum PathReadInItsFolder: String, WordOfAFew {
   case programOnPathThatIsThere, programThatIsALink, emptyInput, input, output
   case outputByALinkToNothing, outputThatIsAFolder, outputInAClosedFolder, closedFolder, folder
   case programOfNoInterpreter, programThatIsATextInAFolder, inItsOwnPath, noProgramInAFolder
-  case programInAFolder, errorsOfARefusedEnd
+  case programInAFolder, errorsOfARefusedEnd, programWithNoRightToRun
 }
 
 /// What the program has the first pipe as.

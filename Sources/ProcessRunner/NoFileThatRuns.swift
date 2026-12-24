@@ -48,11 +48,14 @@ enum NoFileThatRuns {
   }
 }
 
-/// The files are regular ones that this process may not run. Which of the two causes it is of is not looked at: a file on such a disk
+/// The files are regular ones that this process may not run. Which of the causes it is of is not looked at: a file on such a disk
 /// may lack the right too.
+///
+/// By a+x, as +x alone gives the right to those alone whom the umask of the shell leaves it to.
 func lettingThisProcessRun(_ files: [String]) -> String {
   let (it, its) = files.count == 1 ? ("it", "its") : ("them", "their")
   return
-    "chmod +x \(files.map(quotedForAShell).joined(separator: " ")), run as \(its) owner or as root, lets this process run \(it), "
-    + "unless \(its) disk is mounted to run nothing (noexec)"
+    "chmod a+x \(files.map(quotedForAShell).joined(separator: " ")), run as \(its) owner or as root, lets this process run \(it), "
+    + "unless \(its) disk is mounted to run nothing (noexec) or another rule of the system's refuses \(it), as an access list or one "
+    + "of SELinux"
 }

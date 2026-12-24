@@ -196,7 +196,7 @@ private let withProgramsOfItsOwn = """
   mkdir folder && : > input && printf '#!/bin/sh\\necho the one here\\n' > true && chmod +x true && ln -s true link && \
   printf '#!/bin/sh\\necho the one in folder\\n' > folder/true && chmod +x folder/true && \
   printf '#!/bin/sh\\n' > tool && chmod +x tool && cp tool folder && ln -s none/deeper/output dangling && \
-  echo text > folder/text && chmod +x folder/text && exec "$@"
+  echo text > folder/text && chmod +x folder/text && printf '#!/bin/sh\\necho the text here\\n' > text && exec "$@"
   """
 
 private let startedByAPathNotFromTheRoot: [(use: PathReadInItsFolder, said: String)] = [
@@ -268,6 +268,13 @@ private let saidInAFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] 
       + "system, as in #!/bin/sh, on a line no longer than the system reads (255 bytes on Linux); or give the interpreter as "
       + "the first word and ./text as the second. Where it is a program, it was built for another system or is not whole, "
       + "which file folder/./text shows: get the one for this system. The path folder/./text \(runTheseThere)"
+  ),
+  (
+    .programWithNoRightToRun,
+    "refused: cannot start ./text: ./text is a file that this process may not run: chmod a+x ./text, run as its owner or as root, "
+      + "lets this process run it, unless its disk is mounted to run nothing (noexec) or another rule of the system's refuses it, as "
+      + "an access list or one of SELinux; or give the path of a file that this process may run. The path ./text \(runTheseThere)\n"
+      + "once that was run it says the text here\nthe work went on"
   ),
   (.inItsOwnPath, "refused: \(refusalOfAnEmptyFolder)"),
   (.outputByALinkToNothing, "refused: \(notOpened("dangling", as: "output"))"),
@@ -646,8 +653,9 @@ enum FoundAtThePathOfAProgram: String, CaseIterable {
     case .aFolder: "is a folder, not a file: \(another)"
     case .aPipe: "is a device, a pipe or a socket, not a file that runs: \(another)"
     case .aFileWithNoRightToRun:
-      "is a file that this process may not run: chmod +x \(quoted(path)), run as its owner or as root, lets this process run it, "
-        + "unless its disk is mounted to run nothing (noexec); or \(another)"
+      "is a file that this process may not run: chmod a+x \(quoted(path)), run as its owner or as root, lets this process run it, "
+        + "unless its disk is mounted to run nothing (noexec) or another rule of the system's refuses it, as an access list or one of "
+        + "SELinux; or \(another)"
     case .aFileInAFolderThatMayNotBeEntered:
       "cannot be looked at, as this process may not enter a folder above it: give it the right to, or \(another)"
     }
@@ -702,8 +710,9 @@ func aProgramNamedByItsPathIsRefusedWithWhatIsFoundThere(found: FoundAtThePathOf
     #expect(
       ofOne?.description
         == start(path)
-        + "\(one) is there and was passed over, as this process may not run it: chmod +x \(quoted(one)), run as "
-        + "its owner or as root, lets this process run it, unless its disk is mounted to run nothing (noexec)\(end)"
+        + "\(one) is there and was passed over, as this process may not run it: chmod a+x \(quoted(one)), run as "
+        + "its owner or as root, lets this process run it, unless its disk is mounted to run nothing (noexec) or another rule of the "
+        + "system's refuses it, as an access list or one of SELinux\(end)"
     )
     // a caller that reads it as "not found" would say how the program is installed, and drop the chmod
     #expect(ofOne?.notOnThePath == nil)
@@ -715,12 +724,21 @@ func aProgramNamedByItsPathIsRefusedWithWhatIsFoundThere(found: FoundAtThePathOf
     #expect(
       refused(on: path)?.description
         == start(path)
-        + "\(one) and \(two) are there and were passed over, as this process may not run them: chmod +x "
+        + "\(one) and \(two) are there and were passed over, as this process may not run them: chmod a+x "
         + "\(quoted(one)) \(quoted(two)), run as their owner or as root, lets this process run them, unless their disk is "
-        + "mounted to run nothing (noexec)\(end)")
-    // what the refusal gives to write mends it
-    try makeFileThatRuns(two, holding: "#!/bin/sh\necho two\n")
-    #expect(try answer(["tool"], environment: .only(["PATH": path])) == "two")
+        + "mounted to run nothing (noexec) or another rule of the system's refuses them, as an access list or one of SELinux\(end)"
+    )
+    // what the refusal gives to write mends it, also in a shell whose umask leaves nobody else a right, of which +x would take the
+    // right to run from all but the owner
+    try Data("#!/bin/sh\necho one\n".utf8).write(to: URL(fileURLWithPath: one))
+    try #require(unsafe chmod(one, 0o644) == 0)
+    let command = try #require(
+      refused(on: path)?.description.firstMatch(of: #/: (chmod .+?), run as /#)?.output.1)
+    try run(
+      ["sh", "-c", "umask 077; \(command)"], output: nowhere, errors: .ofThisProcess)
+    let rights = try FileManager.default.attributesOfItem(atPath: one)[.posixPermissions]
+    #expect((rights as? NSNumber)?.intValue == 0o755)
+    #expect(try answer(["tool"], environment: .only(["PATH": path])) == "one")
   }
 }
 

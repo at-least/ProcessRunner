@@ -1047,7 +1047,23 @@ func nameAPathReadInThisFolder(of use: PathReadInItsFolder) throws {
   case .errorsOfARefusedEnd:
     // a shell there may say that it cannot find where it is
     try run(["false"], output: nowhere, errors: .file("errors"))
+  case .programWithNoRightToRun:
+    let command = try commandOfTheRefusal(of: ["./text"], #/: (chmod .+?), run as /#)
+    try run(["sh", "-c", command], output: nowhere, errors: .ofThisProcess)
+    print("once that was run it says \(try answer(["./text"]))")
   }
+}
+
+/// Prints the refusal of a start of those words, and gives the command in it, to be run in the folder of this process, as that says.
+func commandOfTheRefusal(of words: [String], _ command: Regex<(Substring, Substring)>) throws
+  -> String
+{
+  let nowhere = OutputDestination.file("/dev/null")
+  do { try run(words, output: nowhere, errors: nowhere) } catch {
+    print("refused: \(error)")
+    if let found = "\(error)".firstMatch(of: command) { return String(found.output.1) }
+  }
+  throw Refused("no command was given for \(words)")
 }
 
 func work() throws {
