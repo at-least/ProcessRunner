@@ -299,13 +299,18 @@ private let saidOfAClosedFolder: [(use: PathReadInItsFolder, said: String)] = [
   (
     .outputInAClosedFolder,
     "refused: \(endingAtOnce) or open closed/output: Permission denied: it is the file of its output that cannot be "
-      + "opened: this process may not write it, or make it in its folder: give it the right to (ls -ld closed closed/output "
-      + "shows who has it), or give output: another file. The path closed/output \(runTheseThere)"
+      + "opened: this process may not enter closed: give it the right to (ls -ld closed shows who has it), or give output: another "
+      + "file. The path closed/output \(runTheseThere)"
   ),
   (
     .closedFolder,
     "refused: \(endingAtOnce) in closed: Permission denied: it is the folder it is to start in that this process cannot "
       + "enter: give it the right to (ls -ld closed shows who has it), or give in: another folder. The path closed \(runTheseThere)"
+  ),
+  (
+    .folderInAClosedFolder,
+    "refused: \(endingAtOnce): the folder closed/folder it is to start in cannot be looked at, as this process may not enter closed: "
+      + "give it the right to (ls -ld closed shows who has it), or give in: another folder. The path closed/folder \(runTheseThere)"
   ),
 ]
 
@@ -945,8 +950,9 @@ func aProgramThatIsOnNoPathThatCanBeLookedAtIsRefusedWithWhatHinderedTheLook() t
 /// is the closed one. Linux gives the path of such a folder, and macOS none.
 @Test(
   .enabled(if: isNotRoot, "root may enter every folder"),
-  arguments: saidOfAProgramInAClosedFolderWithNoPath)
-func aProgramReadInAFolderThatMayItselfNotBeEnteredIsRefusedWithThatFolder(
+  arguments: saidOfAProgramInAClosedFolderWithNoPath
+    + saidOfAFileOrAFolderInAClosedFolderWithNoPath)
+func aPathReadInAFolderThatMayItselfNotBeEnteredIsRefusedWithThatFolder(
   use: PathReadInItsFolder, saidWithNoPath: String
 ) throws {
   try inFolder { folder in
@@ -959,14 +965,21 @@ func aProgramReadInAFolderThatMayItselfNotBeEnteredIsRefusedWithThatFolder(
       ] + (try testProgram(in: .namesAPathThatIsReadInTheFolderItRunsIn(of: use))))
     let its = String(text.prefix { $0 != "\n" })
     #if os(Linux)
+      let mayNotEnterIt =
+        "this process may not enter \(its): give it the right to (ls -ld \(its) shows who has it), or give "
       func ofAPath(_ path: String) -> String {
-        "\(its)/\(path), \(path) read in the folder it starts in, cannot be looked at, as this process may not enter \(its): give it "
-          + "the right to (ls -ld \(its) shows who has it), or give its path from that folder, or from the root"
+        "\(its)/\(path), \(path) read in the folder it starts in, cannot be looked at, as \(mayNotEnterIt)its path from that folder, "
+          + "or from the root"
       }
       let said =
         switch use {
         case .program: "refused: cannot start ./tool: \(ofAPath("./tool"))"
         case .programOfBin: "refused: cannot start bin/sh -c exit 0: \(ofAPath("bin/sh"))"
+        case .output:
+          "refused: \(endingAtOnce) or open output: Permission denied: it is the file of its output that cannot be opened: "
+            + "\(mayNotEnterIt)output: another file"
+        case .folder:
+          "refused: \(endingAtOnce): the folder folder it is to start in cannot be looked at, as \(mayNotEnterIt)in: another folder"
         default:
           "refused: \(endingAtOnce): no folder of the PATH holds sh as a file that this process may run (bin). Whether the program is "
             + "at \(its)/bin/sh is not known, as this process may not enter \(its) (ls -ld \(its) shows who may): where it is there, "

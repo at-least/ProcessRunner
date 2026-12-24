@@ -202,6 +202,10 @@ extension FileOfAStart {
     case EACCES where isReadInAClosedFolderWithNoPath(path):
       return mayNotEnterItsOwnFolderWithTheMends(orGive: "\(use.rawValue): a path from the root")
     case EACCES:
+      // the file cannot be looked at then, so nothing is known of its own rights
+      if let closed = firstClosedFolder(on: path) {
+        return "\(mayNotEnter(closed)), or \(another)\(whereTheCommandsAreRun(fromRoot))"
+      }
       return
         "this process may not \(use == .input ? "read it" : "write it, or make it in its folder"): give it the right to "
         + "(ls -ld \(quotedForAShell(fromRoot.folder)) \(file) shows who has it), or \(another)"

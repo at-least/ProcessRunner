@@ -1202,6 +1202,11 @@ private func refuseWhereThatIsNoFolder(_ folder: String) throws(Refused) {
       "the folder \(folder) it is to start in cannot be looked at, as \(mayNotEnterItsOwnFolderWithTheMends(orGive: "in: a path from the root"))"
     )
   }
+  if fileStatus(folder) == nil, errno == EACCES, let closed = firstClosedFolder(on: folder) {
+    throw Refused(
+      "the folder \(folder) it is to start in cannot be looked at, as \(mayNotEnter(closed)), or give in: another folder"
+        + whereTheCommandsAreRun(fromTheRoot(folder)))
+  }
   let mend =
     readInAFolderWithNoPath(
       fromTheRoot(folder), whereThatIsThere: "\(folder) has to name a folder", givenAs: "in"

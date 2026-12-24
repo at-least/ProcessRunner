@@ -444,6 +444,7 @@ public enum PathReadInItsFolder: String, WordOfAFew {
   case outputByALinkToNothing, outputThatIsAFolder, outputInAClosedFolder, closedFolder, folder
   case programOfNoInterpreter, programThatIsATextInAFolder, inItsOwnPath, noProgramInAFolder
   case programInAFolder, errorsOfARefusedEnd, programWithNoRightToRun, programInAClosedFolder
+  case folderInAClosedFolder
 }
 
 /// What the program has the first pipe as.

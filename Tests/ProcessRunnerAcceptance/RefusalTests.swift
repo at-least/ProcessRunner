@@ -227,6 +227,50 @@ func aFolderThatThisProcessMayNotEnterIsRefusedAsTheCause() throws {
   }
 }
 
+/// Each is in a folder of the closed one, which is the only one that the command can show, by its path or by a link that is outside of it.
+@Test(
+  .enabled(if: isNotRoot, "root may enter every folder"),
+  arguments: [WhatAStartIsGiven.folder, .input, .output, .errors], [false, true])
+func whatAStartIsGivenBehindAClosedFolderIsRefusedWithThatFolder(
+  given: WhatAStartIsGiven, isByALink: Bool
+) throws {
+  try inFolder { folder in
+    let closed = "\(folder)/closed one"
+    try FileManager.default.createDirectory(
+      atPath: "\(closed)/between/folder", withIntermediateDirectories: true)
+    try Data().write(to: URL(fileURLWithPath: "\(closed)/between/file"))
+    let name = given == .folder ? "folder" : "file"
+    try FileManager.default.createSymbolicLink(
+      atPath: "\(folder)/link", withDestinationPath: "closed one/between/\(name)")
+    let status = unsafe chmod(closed, 0)
+    try #require(status == 0)
+    // so that it can be removed with the folder it is in
+    defer { unsafe chmod(closed, 0o700) }
+    let path = isByALink ? "\(folder)/link" : "\(closed)/between/\(name)"
+    let mayNotEnterIt =
+      "this process may not enter \(closed): give it the right to (ls -ld \(quoted(closed)) shows who has it), or give "
+    let its =
+      switch given {
+      case .folder:
+        ": the folder \(path) it is to start in cannot be looked at, as \(mayNotEnterIt)in: another folder"
+      case .input, .output, .errors:
+        " or open \(path): Permission denied: it is the file of its \(given) that cannot be opened: \(mayNotEnterIt)\(given): another file"
+      }
+    let refused = refusal {
+      switch given {
+      case .folder: try run(["true"], in: path, output: nowhere, errors: nowhere)
+      case .input:
+        _ = try Running(["true"], input: path, output: nowhere, errors: nowhere)
+      case .output: try run(["true"], output: .file(path), errors: nowhere)
+      case .errors: try run(["true"], output: nowhere, errors: .file(path))
+      }
+    }
+    #expect(refused == "cannot start true\(its)")
+  }
+}
+
+enum WhatAStartIsGiven { case folder, input, output, errors }
+
 /// The files it is given can be opened, so that none of them is named.
 @Test func aScriptWhoseInterpreterIsNotThereIsRefusedWithThatCause() throws {
   try inFolder { folder in

@@ -1048,6 +1048,8 @@ func nameAPathReadInThisFolder(of use: PathReadInItsFolder) throws {
   case .outputInAClosedFolder: try run(ending, output: .file("closed/output"), errors: nowhere)
   case .closedFolder: try run(ending, in: "closed", output: nowhere, errors: nowhere)
   case .folder: try run(ending, in: "folder", output: nowhere, errors: nowhere)
+  case .folderInAClosedFolder:
+    try run(ending, in: "closed/folder", output: nowhere, errors: nowhere)
   case .programOfNoInterpreter: try run(["./of-none"], output: nowhere, errors: nowhere)
   case .programThatIsATextInAFolder:
     try run(["./text"], in: "folder", output: nowhere, errors: nowhere)

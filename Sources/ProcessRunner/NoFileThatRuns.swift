@@ -61,7 +61,7 @@ enum NoFileThatRuns {
     case .mayNotBeRunByThisProcess:
       "is a file that this process may not run: \(lettingThisProcessRun([path])); or \(another)"
     case .isBehindAClosedFolder(let folder):
-      "\(isBehind(folder)), or \(another)"
+      "cannot be looked at, as \(mayNotEnter(folder)), or \(another)"
     // another path that is read in that folder would be refused as well
     case .isInAClosedFolderWithNoPath:
       "cannot be looked at, as \(mayNotEnterItsOwnFolderWithTheMends(orGive: "the path from the root of a file that this process may run"))"
@@ -116,10 +116,11 @@ private func isALink(throughAFileTo named: String) -> String {
   "is a link that leads to \(named), which cannot be there, as a file stands where that path has a folder: have the link name another file"
 }
 
-private func isBehind(_ folder: String) -> String {
+/// What a refusal says of a path for which `firstClosedFolder` finds that folder, before what to give in the place of the path.
+func mayNotEnter(_ folder: String) -> String {
   let folder = fromTheRoot(folder)
   return
-    "cannot be looked at, as this process may not enter \(folder): give it the right to (ls -ld \(quotedForAShell(folder)) shows who has it)"
+    "this process may not enter \(folder): give it the right to (ls -ld \(quotedForAShell(folder)) shows who has it)"
 }
 
 /// The files are regular ones that this process may not run. Which of the causes it is of is not looked at: a file on such a disk
