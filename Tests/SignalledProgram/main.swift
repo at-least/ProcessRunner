@@ -27,7 +27,9 @@ import SignalsAtTheStart
 /// path of the folder it prints into, to the second word with `.folder` after it. The third of
 /// `attempts-one-that-sends-the-signal` is the script in perl of its program, which is given the second. The third of
 /// `ends-one-after-what-it-started-with-no-file-left-to-open` is when no file is left, and that of
-/// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it.
+/// `ends-one-after-what-it-started-as-a-signal-comes` when the signal comes, as the `switch` of each names it. That of
+/// `holds-back-the-end-of-the-program-of-another-place` is start or end, which it gives on to
+/// `goes-on-past-a-killed-program-that-is-not-over`, the other place.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`,
 /// `starts-env-with-its-own-variables-after-a-change` (its variable CHANGE names that), `changes-a-variable-named-by-one-letter`,
@@ -505,6 +507,71 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     guard prctl(setChildSubreaper, 1, 0, 0, 0) == 0 else {
       throw Refused("this process cannot be made the parent of what loses its own: \(errno)")
     }
+  }
+#endif
+
+#if os(Linux)
+  /// Holds back the end of a program that `goOnPastAKilledProgramThatIsNotOver` kills: Linux gives the end of a process that
+  /// is traced to who traces it, and to its parent only after that. So it is as one that takes long to be over.
+  func holdBackTheEndOfTheProgramOfAnotherPlace() throws {
+    typealias Ptrace = @convention(c) (Int, pid_t, Int, Int) -> Int
+    guard let found = unsafe dlsym(dlopen(nil, RTLD_NOW), "ptrace") else {
+      throw Refused("the C library names no ptrace")
+    }
+    let ptrace = unsafe unsafeBitCast(found, to: Ptrace.self)
+    let other = try Running(
+      [CommandLine.arguments[0], "goes-on-past-a-killed-program-that-is-not-over", file]
+        + words.dropFirst(2), output: .ofThisProcess, errors: .ofThisProcess)
+    try untilItsFileHoldsText()
+    guard let program = pid_t(try String(contentsOfFile: file, encoding: .utf8)) else {
+      throw Refused("\(file) holds no number of a program")
+    }
+    // <linux/ptrace.h>, which Swift's Glibc leaves out. A process may seize what it has started, and what that started
+    let seize = 0x4206
+    guard ptrace(seize, program, 0, 0) == 0 else {
+      throw Refused(
+        "the program cannot be traced: \(errno): /proc/sys/kernel/yama/ptrace_scope has to be below 2"
+      )
+    }
+    try letItEnd()
+    try waitForTheFile("\(file).let-go") {
+      FileManager.default.fileExists(atPath: "\(file).let-go")
+    }
+    guard waitpid(program, nil, 0) == program else {
+      throw Refused("cannot wait for the program that is traced: \(errno)")
+    }
+    try Data().write(to: URL(fileURLWithPath: "\(file).is-over"))
+    print("the other place ended with \(try other.wait(stoppingAfter: secondsThatOnlyAFaultTakes))")
+  }
+
+  func goOnPastAKilledProgramThatIsNotOver() throws {
+    let program = try Running(
+      ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: 0)
+    let another = try Running(
+      ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess,
+      endingWithin: secondsThatOnlyAFaultTakes)
+    let pid = program.pid
+    try Data("\(pid)".utf8).write(to: URL(fileURLWithPath: file), options: .atomic)
+    try waitForTheFile("\(file).may-end") {
+      FileManager.default.fileExists(atPath: "\(file).may-end")
+    }
+    let began = ContinuousClock.now
+    _ = consume program
+    print("it was given 10 seconds to be over: \(ContinuousClock.now - began >= .seconds(10))")
+    try Data().write(to: URL(fileURLWithPath: "\(file).let-go"))
+    try waitForTheFile("\(file).is-over") {
+      FileManager.default.fileExists(atPath: "\(file).is-over")
+    }
+    var next: Running?
+    switch words.dropFirst(2).first ?? "" {
+    case "start":
+      next = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+    case "end": _ = consume another
+    case let other: throw Refused("the third word of \(place) is \(other): give start or end")
+    }
+    let waited = waitpid(pid, nil, WNOHANG)
+    print("it was waited for by then: \(waited == -1 && errno == ECHILD)")
+    _ = consume next
   }
 #endif
 
@@ -1388,6 +1455,9 @@ func work() throws {
   case "reads-back-with-no-file-left-to-open":
     try readBackWithNoFileLeftToOpen()
   #if os(Linux)
+    case "holds-back-the-end-of-the-program-of-another-place":
+      try holdBackTheEndOfTheProgramOfAnotherPlace()
+    case "goes-on-past-a-killed-program-that-is-not-over": try goOnPastAKilledProgramThatIsNotOver()
     case "starts-one-whose-errors-go-to-the-output-as-that-of-this-process-is-closed":
       let isGivenAFile = words.count > 1
       if isGivenAFile { try writeScriptOfNoInterpreter() }

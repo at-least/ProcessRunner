@@ -137,8 +137,9 @@ public struct EndedProgram: Sendable {
   public let pid: Int32
   /// As it, or a process of its group, still ran `seconds` after it was let go of or its wait met the signal.
   public let isKilled: Bool
-  /// A process of its group ran on `seconds` after it was killed.
+  /// A process of its group was not over 10 seconds after it was killed, however many `seconds` it had to end.
   public let stillRuns: Bool
+  /// Those that its start gave it to end by itself, by `endingWithin:` or as `Running.secondsToEnd`.
   public let seconds: Int
 }
 

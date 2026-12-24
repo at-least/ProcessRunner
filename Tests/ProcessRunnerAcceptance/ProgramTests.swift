@@ -2041,6 +2041,27 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
   }
 #endif
 
+#if os(Linux)
+  /// As one that holds much memory may be. It is given no seconds to end, which are not those that it has to be over once it
+  /// is killed. Its end is held back until the library has gone on without it, and is there then for the next `call`: a
+  /// program that nobody waits for is a zombie until this process ends.
+  @Test(arguments: ["start", "end"])
+  func aKilledProgramThatIsNotOverInTimeIsWaitedForAtTheNextStartAndTheNextEnd(call: String) throws
+  {
+    try inFolder { folder in
+      let (_, text) = try attempt(
+        [
+          try besideTheTests("signalled-program"),
+          "holds-back-the-end-of-the-program-of-another-place", "\(folder)/file", call,
+        ], stoppingAfter: 2 * secondsThatOnlyAFaultTakes)
+      #expect(
+        text
+          == "it was given 10 seconds to be over: true\nit was waited for by then: true\nthe work went on\ncleaned up\n"
+          + "the other place ended with exit status 0\nthe work went on\ncleaned up")
+    }
+  }
+#endif
+
 /// By a count, as no comparison of time tells the 1 second of its start from the library's own 10 on a machine that is held.
 /// The program starts the next process 0.05 seconds after the last has ended. The library ends the first, and only then
 /// begins to count the 1 second. In that time it ends 21 more at the most (at 0, 0.05 and so on to 1.0), and then one more,

@@ -30,12 +30,16 @@ public enum OutputDestination: Equatable, Sendable {
 /// of is ended first, with every process it started, and the thread waits for that: its group is asked to end by
 /// SIGTERM, unless `askToEnd()` or, where it is the work's, a signal to this process had asked it before, and is killed
 /// once its seconds are over. Then each group of what it started is asked and killed the same way. Where each ignores
-/// SIGTERM that takes some two times those seconds, and at the most, where each is still there as long again after it
-/// was killed, some four times; and beside them as long as a start under way on another thread takes, which this waits
-/// for before it asks those other groups. On Linux, with no file left for this process to open, the processes cannot be
-/// read: what the program started in groups of their own is not known then and runs on, and neither this nor
-/// `askToEnd()` says so. Each other call that looks for it throws then, and what a wait throws for a signal says it. Of
-/// one that ended by itself before it is let go of, `howItEnded()` says what is ended.
+/// SIGTERM that takes some two times those seconds. What was killed is waited for until it is over, but no longer than 10
+/// seconds, however few or many the program had to end: at the most, where each is still there then, that is 20 seconds
+/// more. Beside them it takes as long as a start under way on another thread, which this waits for before it asks those
+/// other groups. A program that is not over by then, as one that holds much memory may be, is waited for at the next start
+/// or the next end of a program, neither of which holds for it.
+///
+/// On Linux, with no file left for this process to open, the processes cannot be read: what the program started in groups
+/// of their own is not known then and runs on, and neither this nor `askToEnd()` says so. Each other call that looks for
+/// it throws then, and what a wait throws for a signal says it. Of one that ended by itself before it is let go of,
+/// `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {
   /// The program's number. It names the program for as long as this value is held, also once the program has ended, as the
   /// number is given back only when the program is waited for or let go of; but not where this process waited for it by
@@ -48,7 +52,8 @@ public struct Running: ~Copyable, Sendable {
 
   /// The seconds a program has to end by itself once it is let go of, its wait is past its time or a signal ends its
   /// wait, unless its start gives its own by `endingWithin:`, as it must for one whose cleanup takes longer. `askToEnd()`
-  /// alone begins none.
+  /// alone begins none. They are not the time that what was killed has to be over, which is 10 seconds for its group and
+  /// 10 for those that it started in groups of their own, all together.
   public static var secondsToEnd: Int { 10 }
 
   /// No refusal shows a word after these, which may be a secret.
@@ -106,7 +111,9 @@ public struct Running: ~Copyable, Sendable {
   /// what it runs is the first the kernel kills for memory. Once it is let go of, its wait is past its time or a signal
   /// ends its wait, it is asked to end, unless it was before, and is killed `grace` seconds later with its cleanup undone
   /// where that is not over: one that needs longer to delete what it made, or to end what it started, is given its seconds
-  /// here, as in `endingWithin: 60`.
+  /// here, as in `endingWithin: 60`. The call that ends it, or the end of the scope that lets go of it, may hold its thread
+  /// for two times these seconds and 20 more, as the words on this type say, and `endAfterWhatItStarted()` for five times
+  /// these and 40 more: with `endingWithin: 0` too, which kills the program as soon as it was asked to end.
   ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
   /// writes there. What it wrote by another C stream (`fopen`, `fdopen`) is not: flush or close that one before the
@@ -172,6 +179,7 @@ public struct Running: ~Copyable, Sendable {
       )
     }
     handleSignals()
+    waitForThoseKilledBefore()
     let steps = StepOfAStart.all(input: input, output: output, errors: errors, folder: folder)
     try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: environment.given)
     let variables = environment.variables
@@ -306,6 +314,7 @@ public struct Running: ~Copyable, Sendable {
         unsafe posix_spawn(&started, program, &actions, &attributes, argv, envp)
       }
       guard status == 0 else { return (started, status) }
+      _ = killedAndNotWaitedFor.withLock { $0.remove(started) }
       // before the number: another thread's handler that finds the number reads what this says of it
       unsafe programs[slot].isOfTheCleanup.store(isOfTheCleanup, ordering: .sequentiallyConsistent)
       unsafe programs[slot].number.store(started, ordering: .sequentiallyConsistent)
@@ -439,6 +448,7 @@ public struct Running: ~Copyable, Sendable {
     let pid = self.pid
     discard self
     forget(pid)
+    waitForThoseKilledBefore()
   }
 
   /// How the program ended, and nil while it runs: `.stopped` is never its end. It ends nothing, so what the program
@@ -526,7 +536,7 @@ public struct Running: ~Copyable, Sendable {
   /// the last look, just before the program ends by itself or is ended.
   ///
   /// Where each ignores SIGTERM and the program starts another at the end of its seconds, this takes some five times
-  /// those seconds, and at the most, where each is still there as long again after it was killed, some nine times; and
+  /// those seconds, and at the most, where each is still there 10 seconds after it was killed, 40 seconds more; and
   /// beside them as long as a start under way on another thread takes.
   ///
   /// Throws as `wait` does, and has ended all of that by then too. A signal that comes ends the looks: what the program
@@ -678,6 +688,9 @@ public struct Running: ~Copyable, Sendable {
 /// So that the cleanup after a signal finds no process still writing in what it removes. The report is told of a
 /// program of the work's alone, as the first signal does not end one of the cleanup's. Gives the program's words, as
 /// `forget` does.
+///
+/// The program may not be over once this has waited long enough: it is no longer in the list that the handler reads then, and
+/// its number is left to `waitForThoseKilledBefore`.
 private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) -> String? {
   var reaped = false
   var limit = ContinuousClock.now + .seconds(seconds)
@@ -704,18 +717,37 @@ private func endGroup(of pid: pid_t, within seconds: Int, isOfTheCleanup: Bool) 
       }
       kill(-pid, SIGKILL)
       killed = true
-      // a busy machine takes a while to end what was killed, and a cleanup would meet it still writing
-      limit = ContinuousClock.now + .seconds(seconds)
+      // a cleanup would meet it still writing
+      limit = ContinuousClock.now + .seconds(secondsToBeOverOnceKilled)
     }
     usleep(2_000)
   }
   let words = forget(pid)
+  waitForThoseKilledBefore()
+  if !reaped { _ = killedAndNotWaitedFor.withLock { $0.insert(pid) } }
   if let words, isInterrupted, !isOfTheCleanup {
     tell(
       of: EndedProgram(
         words: words, pid: pid, isKilled: killed, stillRuns: stillRuns, seconds: seconds))
   }
   return words
+}
+
+/// How long what was killed is waited for: a busy machine takes a while to end it, and so does the system to take back the
+/// memory of one that holds much. Not the seconds that its caller gives a program to clean up in, which may be none.
+private let secondsToBeOverOnceKilled = 10
+
+/// The programs that were not over by then. Each stays a child of this process, a zombie once it is over, until it is waited
+/// for. A number is this process's no more where it waited for the program by another way: a start that is given it again takes
+/// it out, so that no other program of this library's is waited for in its place.
+///
+/// A lock, as a program is let go of at the end of a scope, where no actor can be waited for. Not in `slotsTaken`, which a
+/// start holds until the system has made its program, however long that takes.
+private let killedAndNotWaitedFor = Mutex<Set<pid_t>>([])
+
+/// At each start and each end of a program, and holds neither: one that is still not over is left for the next.
+private func waitForThoseKilledBefore() {
+  killedAndNotWaitedFor.withLock { left in left = left.filter { waitpid($0, nil, WNOHANG) == 0 } }
 }
 
 /// Ends the groups a program started beside its own. Where its own is to be ended too, that is done first, but for those
@@ -725,7 +757,7 @@ private func end(_ groups: Set<pid_t>, within seconds: Int) {
   var looks = LooksForGroupsEnded()
   // one that is gone is not asked for again: its number may be given to another group before the second signal
   var left = groups.filter { kill(-$0, 0) == 0 }
-  for signal in [SIGTERM, SIGKILL] {
+  for (signal, seconds) in [(SIGTERM, seconds), (SIGKILL, secondsToBeOverOnceKilled)] {
     for group in left { kill(-group, signal) }
     let limit = ContinuousClock.now + .seconds(seconds)
     while !left.isEmpty, ContinuousClock.now < limit {

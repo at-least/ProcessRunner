@@ -51,10 +51,9 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
-/// Before the wait throws, one of no time too. It would run for 300 seconds, and its start gives it 1 to end, which is also
-/// how long the library waits for its end once it is killed: a machine that is held for so long just there has the report
-/// say that it still runs, and fails this with the library right. It stays, as no other test holds that the report says
-/// of one that was killed that it is gone.
+/// Before the wait throws, one of no time too. It would run for 300 seconds, and its start gives it 1 to end. That is not how
+/// long the library waits for its end once it is killed, which is 10 seconds whatever the start gave: a machine that is held for a
+/// second there does not have the report say that it still runs.
 @Test(arguments: ["ignored", "ignored-in-a-wait-of-no-time"])
 func aProgramThatIgnoresTheSignalIsKilledAndToldSo(place: String) throws {
   let (end, lines, _) = try signalled(in: place)
@@ -184,8 +183,7 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
   #expect(
     lines[2...3] == ["asked how it ended: ended by signal 2", "it runs after that: true"],
     "\(lines)")
-  // whether it still runs is not looked at: the report says so of one that has not ended a second after it was killed
-  #expect(lines[4].contains("killed true"), "\(lines)")
+  #expect(lines[4].hasSuffix("killed true, still runs false"), "\(lines)")
   #expect(
     lines.suffix(3) == ["the program has ended", "the work went on", "cleaned up"], "\(lines)")
 }
@@ -265,7 +263,7 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: String) throws {
       [try besideTheTests("signalled-program"), place, pid], stoppingAfter: boundOfAPlace)
     #expect(end == .exited(128 + SIGINT), "\(text)")
     let started = try processNamed(in: pid)
-    // for `other-group` the library waits a second for its end, and as long again once it is killed, and then no more
+    // for `other-group` the library waits a second for its end, and 10 once it is killed, and then no more
     #expect(try hasEndedOrIsKilled(started))
   }
 }
