@@ -124,8 +124,11 @@ struct ProcessesNotRead: Error {
     if let mend = mendOfNoFileLeftToOpen(error) { return mend }
     if error == EOVERFLOW {
       return
-        "End some of the processes that ps -e shows, as this library finds what a program started only where it has room for "
-        + "all"
+        "Look for what started so many: ps -e -o ppid= | sort | uniq -c | sort -n | tail gives the parents with the most, each "
+        + "number behind how many it has, and ps -o user,args -p with that number shows whose it is. Where it is yours, end it "
+        + "and what it started, which runs on where it alone is ended. Under 1 stand those whose parent has ended: "
+        + "ps -e -o user,pid,args shows which of them are yours. This library finds what a program started only where it has "
+        + "room for all"
     }
     #if os(Linux)
       if error == ESRCH || error == ENOENT {

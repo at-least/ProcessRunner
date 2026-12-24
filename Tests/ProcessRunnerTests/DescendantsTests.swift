@@ -62,6 +62,7 @@ import Testing
 }
 
 /// By their number, as the system's words of that error, "Value too large for defined data type", tell nobody what it is.
+/// Others' processes run on that machine too, so nobody is told to end any but their own.
 @Test func whereMoreProcessesRunThanThereIsRoomForTheRefusalSaysHowMany() {
   let refused = ProcessesNotRead(error: EOVERFLOW).refusal(
     "it was ended, but another may still run")
@@ -71,8 +72,11 @@ import Testing
   #expect(
     refused.description
       == "it was ended, but another may still run, as the system's processes could not be read (more than 262144 processes "
-      + "are there, and this library has room for no more): look for it with ps -eo pid,ppid,pgid,args. End some of the "
-      + "processes that ps -e shows, as this library finds what a program started only where it has room for all"
+      + "are there, and this library has room for no more): look for it with ps -eo pid,ppid,pgid,args. Look for what "
+      + "started so many: ps -e -o ppid= | sort | uniq -c | sort -n | tail gives the parents with the most, each number behind "
+      + "how many it has, and ps -o user,args -p with that number shows whose it is. Where it is yours, end it and what it "
+      + "started, which runs on where it alone is ended. Under 1 stand those whose parent has ended: ps -e -o user,pid,args "
+      + "shows which of them are yours. This library finds what a program started only where it has room for all"
   )
 }
 
