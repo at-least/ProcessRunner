@@ -3,10 +3,9 @@ import Testing
 
 @testable import ProcessRunner
 
-/// A caller reckons a bound of its own by these numbers, and has no name to read them from. How many times each call waits so is counted
-/// here from the code: letting go of a program does it for the program's own group and once for all the others, and
-/// `endWhatItStartedThenItself()` twice more before that, for what its first look finds and for what the program starts at the end of its
-/// time.
+/// A caller reckons a bound of its own by these numbers, and has no name to read them from. This holds the seconds alone. How many times
+/// a call waits so and gives the time to end is written here by hand, as it is in the texts, and nothing fails where the code comes to do
+/// it more often: whoever changes what letting go of a program or `endWhatItStartedThenItself()` waits for counts it anew in both.
 @Test func theTextsSayHowLongWhatWasKilledIsWaitedFor() throws {
   let once = Int(timeToBeOverOnceKilled / .seconds(1))
   for (file, wanted) in [

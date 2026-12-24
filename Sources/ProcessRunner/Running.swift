@@ -51,16 +51,16 @@ public enum OutputDestination: Equatable, Sendable {
   case file(String)
 }
 
-/// A program under way. It is waited for by `wait` or `waitWithNoBound`, and ended by `end()`, which consume it. A wait that
-/// gives `.exited` or `.signaled` ends nothing: what the program started runs on, in its group and in groups of their own.
-/// One let go of is ended first, with every process it started, and the thread waits for that: its group is asked to end by
-/// SIGTERM, unless `askToEnd()` or, where it is the work's, a signal to this process had asked it before, and is killed once
-/// its time to end is over. Then each group of what it started is asked and killed the same way, with that time once more, all
-/// together. What was killed is waited for until it is over, but no longer than 10 seconds for the program's own group and 10 more for
-/// all the groups that it had started, however few or many. So the thread is held for two times the time to end and 20 seconds more at
-/// the most: that is where nothing ends as it is asked and something of each is still there after the kill. A program that is not over by
-/// then, as one that holds much memory may be, is waited for by a thread of its own, for which nothing else holds; where the system lets
-/// this process make no thread more, it stays a zombie until this process ends.
+/// A program under way. It is waited for by `wait` or `waitWithNoBound`, and ended by `end()`, which consume it. A wait that gives
+/// `.exited` or `.signaled` ends nothing: what the program started runs on, in its group and in groups of their own. One let go of is ended
+/// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, unless `askToEnd()` or, where
+/// it is the work's, a signal to this process had asked it before, and is killed once its time to end is over. Then each group of what it
+/// started is asked and killed the same way, with that time once more, all together. What was killed is waited for until it is over, but no
+/// longer than 10 seconds for the program's own group and 10 more for all the groups that it had started, however few or many. So the
+/// thread is held for two times the time to end and 20 seconds more at the most, beside the time that reading the system's processes takes,
+/// which may be long: that is where nothing ends as it is asked and something of each is still there after the kill. A program that is not
+/// over by then, as one that holds much memory may be, is waited for by a thread of its own, for which nothing else holds; where the system
+/// lets this process make no thread more, it stays a zombie until this process ends.
 ///
 /// Where this process has waited for the program by another way, as by a wait for any child, nothing is sent to its number, which
 /// may be another's: no call that ends a program does, nor a signal to this process, unless that is another child of this
@@ -787,10 +787,10 @@ public struct Running: ~Copyable, Sendable {
   /// group of what it had started by the last look at the processes, or as `askToEnd()` asked it. What a look misses runs on: see
   /// `processes()`.
   ///
-  /// This may hold its thread for five times the time to end and 40 seconds more, so with `endingWithin: .zero` for those 40 seconds: what
-  /// the first look finds has the time to end, and 10 seconds to be over once it was killed. Then the program has its time to end by itself,
-  /// and what it starts just before that is over has both times again. Then the program is ended as one let go of is, which the words on
-  /// this type count.
+  /// This may hold its thread for five times the time to end and 40 seconds more, beside the time that reading the system's processes takes
+  /// at each look, so with `endingWithin: .zero` for those 40 seconds and that: what the first look finds has the time to end, and 10
+  /// seconds to be over once it was killed. Then the program has its time to end by itself, and what it starts just before that is over has
+  /// both times again. Then the program is ended as one let go of is, which the words on this type count.
   ///
   /// Throws as `end()` does, and has ended all of that by then too: where the program ended by itself after a look of this
   /// call, that look counts there as the one of `askToEnd()` does. A signal that comes ends the looks: what the program started
