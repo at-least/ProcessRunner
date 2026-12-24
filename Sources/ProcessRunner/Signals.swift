@@ -1,21 +1,14 @@
 public import Foundation
+import ProcessTable
 import SignalsAtTheStart
 import Synchronization
-
-/// The first signal, 0 where none came. Set once for good.
-// one-owner: signal-handler: the handler of the four signals writes the first that comes, and reads by it that a later one is not the first
-private let interruption = Atomic<Int32>(0)
-
-/// Whether the work's programs that ran were asked to end for it. Set once for good.
-// one-owner: signal-handler: the handler of the four signals writes it once it has asked the programs, which other threads hold for
-private let worksProgramsWereAskedToEndAtTheSignal = Atomic<Bool>(false)
 
 @available(*, unavailable, message: "write interruptingSignal != nil")
 public var isInterrupted: Bool { fatalError("no call of it compiles") }
 
 /// The first signal that asked this process to end.
 public var interruptingSignal: Int32? {
-  let signal = interruption.load(ordering: .sequentiallyConsistent)
+  let signal = unsafe sharedWithTheHandler.pointee.firstSignal
   return signal == 0 ? nil : signal
 }
 
@@ -25,34 +18,10 @@ public var interruptingSignal: Int32? {
 /// cleanup's holds for the handler.
 func theWorksProgramsWereAskedToEndAtASignal() -> Bool {
   while interruptingSignal != nil {
-    if worksProgramsWereAskedToEndAtTheSignal.load(ordering: .sequentiallyConsistent) {
-      return true
-    }
+    if unsafe sharedWithTheHandler.pointee.worksProgramsWereAskedToEnd { return true }
     usleep(1_000)
   }
   return false
-}
-
-/// What the work's programs are sent at the first signal, from the handler and from a start under way as it came.
-/// SIGHUP and SIGPIPE say something of this process alone, that its terminal or its reader is gone; what its programs
-/// are to be told is to end. A program may ignore either, as one does that reads the error of its writes or that nohup
-/// started, or read its settings anew at a SIGHUP, as a server does: sent that, it would run on until it is killed,
-/// with its cleanup undone. SIGINT asks to end, and is kept, as a program may clean up at that one alone: Python's
-/// default does, and ends at once at a SIGTERM. A shell without job control, as one that runs a script, starts what it
-/// runs by & with SIGINT ignored, so at a SIGINT nothing asks such a process of the group of one of them to end, unless
-/// it takes that signal by itself, and it is killed once the program's time to end is over. The library still sends no
-/// SIGTERM after the SIGINT: that would be a second signal to a program that handles them as this library does, and end
-/// it at once with its cleanup undone.
-///
-/// Where this process began with SIGTERM ignored, its programs start with it ignored too, and one that does not take it by
-/// itself would be asked by nothing. There each is sent the signal that came: this process did not begin with that one
-/// ignored, as the handler took it, so a program starts with it at its default. What that costs: a program that takes
-/// SIGTERM by itself and not the signal that came ends at once there, with its cleanup undone.
-///
-/// The handler may call it: it compares the signal it is given and reads whether SIGTERM was ignored as this process began,
-/// and does no more.
-func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 {
-  signal == SIGINT || signalWasIgnoredWhenTheProcessBegan(SIGTERM) == 1 ? signal : SIGTERM
 }
 
 /// Whether a program is the work's or the cleanup's, which its start says and which holds for as long as it runs: what
@@ -112,7 +81,7 @@ public func refuseIfInterrupted() throws(Refused) {
 func refusalOfTheSignal(
   toStart words: [String]? = nil, killed: String? = nil, mayStillRun ofOne: MayStillRun? = nil
 ) -> Refused {
-  let signal = interruption.load(ordering: .sequentiallyConsistent)
+  let signal = unsafe sharedWithTheHandler.pointee.firstSignal
   let notStarted =
     words.map {
       ": \(Running.firstWords(of: $0)) was not started, as no work is begun after a signal"
@@ -177,8 +146,8 @@ public struct EndedProgram: Sendable {
     ) -> Void
   public typealias ProgramsSignaled = @convention(c) (_ signal: Int32, _ isFirst: Bool) -> Void
 
-  fileprivate let came: Came
-  fileprivate let programsSignaled: ProgramsSignaled
+  let came: Came
+  let programsSignaled: ProgramsSignaled
   fileprivate let ended: @Sendable (EndedProgram) -> Void
 
   /// - Parameters:
@@ -205,23 +174,15 @@ public struct EndedProgram: Sendable {
   }
 }
 
-/// The address of the report, 0 for none: never freed, as the handler may be reading it.
-// one-owner: signal-handler: the handler of the four signals reads it, to call the first two functions of the report
-private let report = Atomic<UInt>(0)
-
-private func reportNow() -> UnsafeMutablePointer<SignalReport>? {
-  unsafe UnsafeMutablePointer(bitPattern: report.load(ordering: .sequentiallyConsistent))
-}
-
 /// Gives what is said of each signal from now on, in place of any given before.
 public func setSignalReport(_ new: SignalReport) {
   let made = UnsafeMutablePointer<SignalReport>.allocate(capacity: 1)
   unsafe made.initialize(to: new)
-  report.store(UInt(bitPattern: made), ordering: .sequentiallyConsistent)
+  unsafe sharedWithTheHandler.pointee.give(report: made)
 }
 
 func tell(of program: EndedProgram) {
-  unsafe reportNow()?.pointee.ended(program)
+  unsafe sharedWithTheHandler.pointee.reportNow()?.pointee.ended(program)
 }
 
 /// Takes SIGINT, SIGTERM, SIGHUP and SIGPIPE for this process from now on; the first start of a program does it too.
@@ -323,43 +284,13 @@ private func takeTheSignals() throws(Refused) {
         + "setSignalReport(_:) as the signal comes, and a start with atASignal: .runsAsCleanup after it"
     )
   }
-  // each made here, as making one in the handler would allocate or wait for the thread that makes it
-  makeProgramSlots()
-  makeRoomForTheProcessesAtTheSignal()
-  _ = interruptingSignal
-  _ = worksProgramsWereAskedToEndAtTheSignal.load(ordering: .sequentiallyConsistent)
-  _ = unsafe reportNow()
+  // its use here makes all that the handler reads, before the handler is set, which may make nothing itself
+  unsafe giveToTheSignalHandler(sharedWithTheHandler)
   var action = sigaction()
-  let handler:
-    @convention(c) (Int32, UnsafeMutablePointer<siginfo_t>?, UnsafeMutableRawPointer?) -> Void = {
-      signal, info, _ in
-      let errorBefore = errno
-      defer { errno = errorBefore }
-      let (isFirst, _) = interruption.compareExchange(
-        expected: 0, desired: signal, ordering: .sequentiallyConsistent)
-      // neither asks for the end to be forced, as handleSignals() says: one taken for a second signal would kill the
-      // programs in their cleanup, the cleanup's own too, and end this process
-      if !isFirst, signal == SIGPIPE || signal == SIGHUP { return }
-      let report = unsafe reportNow()
-      unsafe report?.pointee.came(signal, isFirst, info)
-      if isFirst {
-        // a program may end at once as it is asked, and nothing names what it had started then
-        readTheProcessesAtTheSignal()
-        signalTheWorksProgramsOnce(signalThatAsksToEnd(atTheFirst: signal))
-        worksProgramsWereAskedToEndAtTheSignal.store(true, ordering: .sequentiallyConsistent)
-        unsafe report?.pointee.programsSignaled(signal, true)
-        return
-      }
-      killPrograms()
-      unsafe report?.pointee.programsSignaled(signal, false)
-      var none = sigaction()
-      unsafe sigaction(signal, &none, nil)
-      raise(signal)
-    }
   #if canImport(Darwin)
-    unsafe action.__sigaction_u.__sa_sigaction = handler
+    unsafe action.__sigaction_u.__sa_sigaction = handleASignal
   #else
-    unsafe action.__sigaction_handler.sa_sigaction = handler
+    unsafe action.__sigaction_handler.sa_sigaction = handleASignal
   #endif
   // without SA_RESTART: the pause between a wait's two looks is cut short
   action.sa_flags = Int32(SA_SIGINFO)

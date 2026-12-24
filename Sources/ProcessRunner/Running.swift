@@ -445,9 +445,10 @@ public struct Running: ~Copyable, Sendable {
       unsafe pthread_sigmask(SIG_BLOCK, &handled, &before)
       defer { unsafe pthread_sigmask(SIG_SETMASK, &before, nil) }
       (started, slot, status, scoreNotSetBack) = try oneStartAtATime.withLock { _ throws(Refused) in
-        guard let slot = (0..<programSlots).first(where: { unsafe programs[$0].isFree }) else {
+        guard let slot = (0..<ProgramSlots.count).first(where: { unsafe programs[$0].isFree })
+        else {
           throw Refused(
-            "cannot start \(Self.firstWords(of: words)): \(programSlots) programs are started and not waited for: wait for "
+            "cannot start \(Self.firstWords(of: words)): \(ProgramSlots.count) programs are started and not waited for: wait for "
               + "one of them, or let go of it, before this start")
         }
         var started = pid_t()
@@ -1015,15 +1016,6 @@ public struct Running: ~Copyable, Sendable {
   }
 }
 
-/// Whether this process has waited for the program by another way than this library, as by a wait for any child: its number may
-/// be another process's from then on, and is sent nothing. Asked directly before each first signal, as nothing else tells it:
-/// another thread may take the end at any time. The few instructions between the two cannot be closed by `kill`, which takes a
-/// number, whosever that is. A signal handler may ask it.
-private func endIsTaken(of pid: pid_t) -> Bool {
-  var end = ChildEnd()
-  return unsafe readChildEnd(pid, &end) != 0 && errno == ECHILD
-}
-
 private func isNotOver(_ pid: pid_t) -> Bool {
   var end = ChildEnd()
   return unsafe readChildEnd(pid, &end) == 0 && end.hasEnded == 0
@@ -1083,82 +1075,9 @@ private let keepingTheEndsOfProgramsInItsCode =
   "call signal(SIGCHLD, SIG_DFL) before this start and after whatever ignores SIGCHLD; or, where this process is to "
   + "handle SIGCHLD, give it a handler without SA_NOCLDWAIT"
 
-private let programSlots = 256
-
-/// What a signal handler reads of a program started and not yet waited for.
-private struct ProgramSlot: ~Copyable {
-  /// 0 where the slot is free, and below 0 for a program that was sent a signal to end.
-  // one-owner: signal-handler: the handler of the four signals reads which program to signal, and marks the one that it has asked to end
-  private let number = Atomic<pid_t>(0)
-  /// Not to be asked to end at the first signal. Written while the slot is free, before the number, and left as it is
-  /// when the slot is given up: it says something only of the program whose number was read before it.
-  // one-owner: signal-handler: the handler of the first signal reads whether it is to leave the program alone
-  private let isOfTheCleanup = Atomic<Bool>(false)
-  /// Whether this library has waited for the program, as it ends it. Its number stands for what is left of its group then, and
-  /// for that alone, which a signal asks to end, unless it was asked before, and a second one kills.
-  // one-owner: signal-handler: the handler of a signal tells by it an end that this library took from one that is gone by another way
-  private let isWaitedForByThisLibrary = Atomic<Bool>(false)
-
-  var isFree: Bool { number.load(ordering: .sequentiallyConsistent) == 0 }
-
-  /// By a start alone, which holds `oneStartAtATime`, of a slot that is free.
-  func take(for pid: pid_t, isOfTheCleanup isMarked: Bool) {
-    // before the number: another thread's handler that finds the number reads what this says of it
-    isOfTheCleanup.store(isMarked, ordering: .sequentiallyConsistent)
-    isWaitedForByThisLibrary.store(false, ordering: .sequentiallyConsistent)
-    number.store(pid, ordering: .sequentiallyConsistent)
-  }
-
-  /// By the one that holds its program, and once: another start may take it from then on.
-  func free() { number.store(0, ordering: .sequentiallyConsistent) }
-
-  func markAsWaitedFor() {
-    isWaitedForByThisLibrary.store(true, ordering: .sequentiallyConsistent)
-  }
-
-  /// Sends it the signal where it holds the slot, unless it was sent one this way before: the
-  /// handler, a start under way on another thread as the signal came, `askToEnd()` and the end of one let go of may each ask
-  /// it to end, and one that handles signals as this library does would end at once at a second, its cleanup undone.
-  func signalOnce(_ signal: Int32, to pid: pid_t) {
-    let (isMarked, _) = number.compareExchange(
-      expected: pid, desired: -pid, ordering: .sequentiallyConsistent)
-    if isMarked { sendWhereItIsItsOwn(signal, to: pid) }
-  }
-
-  /// From a signal handler, at the first signal.
-  func signalOnceWhereItIsTheWorks(_ signal: Int32) {
-    // the number first: a slot may be given up and taken meanwhile, and the mark is then that of a later program, for
-    // which this number no longer stands there
-    let pid = number.load(ordering: .sequentiallyConsistent)
-    if pid > 0, !isOfTheCleanup.load(ordering: .sequentiallyConsistent) {
-      signalOnce(signal, to: pid)
-    }
-  }
-
-  /// From a signal handler.
-  func kill() {
-    let pid = abs(number.load(ordering: .sequentiallyConsistent))
-    if pid > 0 { sendWhereItIsItsOwn(SIGKILL, to: pid) }
-  }
-
-  /// Not where the program's end was taken by another way. Where this library took it, as it ends what the program left in its
-  /// group, that is what gets the signal. The system is asked first and the mark is read after: the library stores the mark before
-  /// it takes the end, so an end that it took is never found with the mark not there yet.
-  private func sendWhereItIsItsOwn(_ signal: Int32, to pid: pid_t) {
-    if !endIsTaken(of: pid) || isWaitedForByThisLibrary.load(ordering: .sequentiallyConsistent) {
-      _ = Foundation.kill(-pid, signal)
-    }
-  }
+private var programs: UnsafeMutablePointer<ProgramSlot> {
+  unsafe sharedWithTheHandler.pointee.programs.block
 }
-
-/// A block made once, as a signal handler may not allocate. The handler asks each program of the work's to end, as a
-/// signal sent to this process alone would leave them running. A slot is taken by a start that holds `oneStartAtATime`, and
-/// given up by the one that holds its program, which waits for nothing.
-private nonisolated(unsafe) let programs: UnsafeMutablePointer<ProgramSlot> = {
-  let block = UnsafeMutablePointer<ProgramSlot>.allocate(capacity: programSlots)
-  for slot in 0..<programSlots { unsafe (block + slot).initialize(to: ProgramSlot()) }
-  return unsafe block
-}()
 
 /// Held by a start from its look for a free slot until its program is in it, which is as long as the system takes to make the
 /// program: a pipe with a name among its files holds that until its other end is opened. Two starts at once would find the same
@@ -1168,18 +1087,6 @@ private nonisolated(unsafe) let programs: UnsafeMutablePointer<ProgramSlot> = {
 /// have no task, where no owner can be waited for.
 // one-owner: outside-the-process: this process's own score for the kernel's choice out of memory, one for the whole process, which a start on Linux raises, makes its program under and writes back
 private let oneStartAtATime = Mutex<Void>(())
-
-func makeProgramSlots() { _ = unsafe programs }
-
-/// From a signal handler: two words read of each slot, and two calls to the system.
-func killPrograms() {
-  for slot in 0..<programSlots { unsafe programs[slot].kill() }
-}
-
-/// From a signal handler, as `killPrograms`: at the first signal, by what `signalThatAsksToEnd` gives for it.
-func signalTheWorksProgramsOnce(_ signal: Int32) {
-  for slot in 0..<programSlots { unsafe programs[slot].signalOnceWhereItIsTheWorks(signal) }
-}
 
 /// Starts a program by `start`. On Linux, out of memory, the kernel kills the process whose score is highest, and a
 /// session's own (an agent's, its shell's) is often larger than any one test: what this library starts is scored above

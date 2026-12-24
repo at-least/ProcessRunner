@@ -18,3 +18,10 @@ func theSignalsTakenAreTheOnesTheTextsName(file: String) throws {
   let text = try String(contentsOf: root.appending(path: file), encoding: .utf8).lowercased()
   #expect(text.contains(said.lowercased()), "\(file) does not say signalsThatEnd: write \(said)")
 }
+
+@Test func theCompilerOfTheGateHoldsTheSignalHandlerToTakeNoLock() {
+  #expect(
+    compilerHoldsTheSignalHandler,
+    "this compiler builds handleASignal without @_noLocks: have the condition above it, in Sources/ProcessRunner/SignalHandler.swift, take this version too, and see that swift build then refuses an array made in the handler"
+  )
+}

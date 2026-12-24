@@ -1,6 +1,16 @@
 #ifndef PROCESS_TABLE_H
 #define PROCESS_TABLE_H
 
+#include <stdbool.h>
+
+#pragma clang assume_nonnull begin
+
+/// Of a function that the signal handler calls: Swift's compiler lets a function marked `@_noLocks` call no C function
+/// without this. It reads no C, so the mark is this library's word, and nothing but a reader holds the function to it: it neither
+/// allocates nor takes a lock, and calls the system alone, by system calls that do no more than that and by functions that POSIX
+/// lets a signal handler call. The two that call a function of a `SignalReport` have the word of who gave that.
+#define CALLED_BY_THE_SIGNAL_HANDLER __attribute__((swift_attr("@_noLocks")))
+
 /// A process as it was when the table was read, one that has ended and is not yet waited for too: it may be the last to
 /// name its group.
 struct ProcessRow {
@@ -25,7 +35,7 @@ struct ProcessRow {
 /// file of Linux's that does not say of a process what is asked here, which is EBADMSG and of no call to the system either.
 ///
 /// By system calls alone, on memory of its caller's: a signal handler may call it, on any thread and at any place.
-int readProcessTable(struct ProcessRow *rows, int room);
+CALLED_BY_THE_SIGNAL_HANDLER int readProcessTable(struct ProcessRow *rows, int room);
 
 #if defined(__linux__)
 /// As `readProcessTable`, which gives it /proc: for a test, which makes a folder with processes that cannot be read.
@@ -45,6 +55,35 @@ struct ChildEnd {
 /// Reads whether the child has ended, and how, and leaves it to be waited for, so its number stays its own. Gives 0, or
 /// -1 with errno where the system refuses, as it does for a process that is no child of this one. It is in C because
 /// Swift names what it reads otherwise on macOS than on Linux.
-int readChildEnd(int pid, struct ChildEnd *end);
+CALLED_BY_THE_SIGNAL_HANDLER int readChildEnd(int pid, struct ChildEnd *end);
+
+// The rest is what the signal handler calls of the system beside these, each here as the system's own function has no such
+// mark. No type of the system's headers is named: a public declaration of ProcessRunner that names one (siginfo_t) would take
+// it from this module, which ProcessRunner imports as internal.
+
+/// What the handler shares with the rest of this process, given before the handler is set. It is held in C, whose variables are
+/// there as the process begins: Swift may make a global `Atomic` at its first use, by a call that holds a lock. Where nothing
+/// was given it says so on standard error and ends this process by SIGABRT.
+CALLED_BY_THE_SIGNAL_HANDLER void *sharedWithTheSignalHandler(void);
+void giveToTheSignalHandler(void *shared);
+
+/// The calling thread's errno.
+CALLED_BY_THE_SIGNAL_HANDLER int errorNumber(void);
+CALLED_BY_THE_SIGNAL_HANDLER void setErrorNumber(int error);
+
+/// To each process of the group.
+CALLED_BY_THE_SIGNAL_HANDLER void sendToTheGroup(int group, int signal);
+
+/// Gives the signal its default and raises it: called in the handler of that signal, it ends this process as that returns.
+CALLED_BY_THE_SIGNAL_HANDLER void raiseAtItsDefault(int signal);
+
+/// Calls `came`, a `void (*)(int signal, bool isFirst, siginfo_t *info)` given as another type of function, with `info`, which
+/// is a `siginfo_t *` or NULL. What `came` does is its caller's word, as `SignalReport` says.
+CALLED_BY_THE_SIGNAL_HANDLER void callCame(
+    void (*came)(void), int signal, bool isFirst, void *_Nullable info);
+CALLED_BY_THE_SIGNAL_HANDLER void callProgramsSignaled(
+    void (*programsSignaled)(int signal, bool isFirst), int signal, bool isFirst);
+
+#pragma clang assume_nonnull end
 
 #endif

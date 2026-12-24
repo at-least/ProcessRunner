@@ -6,11 +6,13 @@
 
 #include <errno.h>
 #include <signal.h>
+#include <stdatomic.h>
+#include <stdlib.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #if defined(__linux__)
 #include <sys/syscall.h>
-#include <unistd.h>
 #endif
 
 int readChildEnd(int pid, struct ChildEnd *end) {
@@ -42,6 +44,40 @@ int readChildEnd(int pid, struct ChildEnd *end) {
   return 0;
 }
 
+static _Atomic(void *) shared = NULL;
+
+void giveToTheSignalHandler(void *given) { atomic_store(&shared, given); }
+
+void *sharedWithTheSignalHandler(void) {
+  void *given = atomic_load(&shared);
+  if (given == NULL) {
+    static const char said[] = "ProcessRunner's signal handler was set before giveToTheSignalHandler was called\n";
+    write(STDERR_FILENO, said, sizeof said - 1);
+    abort();
+  }
+  return given;
+}
+
+int errorNumber(void) { return errno; }
+
+void setErrorNumber(int error) { errno = error; }
+
+void sendToTheGroup(int group, int signal) { kill(-group, signal); }
+
+void raiseAtItsDefault(int signal) {
+  struct sigaction byDefault = {0};
+  sigaction(signal, &byDefault, NULL);
+  raise(signal);
+}
+
+void callCame(void (*came)(void), int signal, bool isFirst, void *info) {
+  ((void (*)(int, bool, siginfo_t *))came)(signal, isFirst, info);
+}
+
+void callProgramsSignaled(void (*programsSignaled)(int, bool), int signal, bool isFirst) {
+  programsSignaled(signal, isFirst);
+}
+
 // Of the system's error for one process, by the rule that the header gives.
 static int isLeftOutFor(int error) {
   return error == ENOENT || error == ESRCH || error == EACCES || error == EPERM;
@@ -51,7 +87,6 @@ static int isLeftOutFor(int error) {
 
 #include <libproc.h>
 #include <sys/proc.h>
-#include <unistd.h>
 
 // proc_listpids and proc_pidinfo are each one system call (proc_info) and hold no lock.
 int readProcessTable(struct ProcessRow *rows, int room) {
@@ -94,7 +129,6 @@ int readProcessTable(struct ProcessRow *rows, int room) {
 #include <fcntl.h>
 #include <string.h>
 #include <sys/syscall.h>
-#include <unistd.h>
 
 // The system calls themselves here and below: opendir allocates, readdir takes a lock, and glibc's open, read and close
 // end a thread that is to be cancelled, in the midst of a handler too.

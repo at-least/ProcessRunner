@@ -1,6 +1,5 @@
 import Foundation
 import ProcessTable
-import Synchronization
 
 /// The process groups, but `pid`'s own, of what `pid` started and what those started, as `rows` were read. `swift test`
 /// starts the process that holds the tests in a group of its own, so a signal to the group of `swift test` leaves it
@@ -133,7 +132,7 @@ func groupsEnded(of groups: Set<pid_t>, first: [ProcessRow], second: [ProcessRow
 
 /// More processes than most machines run, as where there are more they are not read: the memory is the system's to give as
 /// it is written to.
-private let rowsOfATable = 1 << 18
+let rowsOfATable = 1 << 18
 
 /// The system refused the processes, which are files on Linux, or there are more of them than `rowsOfATable`; or, on Linux,
 /// /proc held none, or a file there did not say what is asked of a process.
@@ -210,36 +209,14 @@ func processesNow() throws(ProcessesNotRead) -> [ProcessRow] {
   return unsafe Array(UnsafeBufferPointer(start: rows, count: Int(read)))
 }
 
-/// Made once and written once, by the handler of the first signal, which may not allocate.
-private nonisolated(unsafe) let rowsAtTheSignal: UnsafeMutablePointer<ProcessRow> =
-  .allocate(capacity: rowsOfATable)
-/// Below 0 where they could not be read: the system's number of its error, negated.
-// one-owner: signal-handler: the handler of the first signal writes it once it has read the processes, which other threads read after
-private let countAtTheSignal = Atomic<Int>(0)
-
 /// Then what the programs had started is known no more where they ended at once as they were asked to.
 func whyTheProcessesWereNotReadAtTheSignal() -> ProcessesNotRead? {
-  let count = countAtTheSignal.load(ordering: .sequentiallyConsistent)
-  return count < 0 ? ProcessesNotRead(error: Int32(-count), when: .asTheSignalCame) : nil
-}
-
-func makeRoomForTheProcessesAtTheSignal() {
-  _ = unsafe rowsAtTheSignal
-  _ = countAtTheSignal.load(ordering: .sequentiallyConsistent)
-}
-
-/// From the handler of the first signal, before the programs are asked to end.
-func readTheProcessesAtTheSignal() {
-  let read = unsafe readProcessTable(rowsAtTheSignal, Int32(rowsOfATable))
-  countAtTheSignal.store(
-    read < 0 ? min(-1, -Int(errno)) : Int(read), ordering: .sequentiallyConsistent)
+  unsafe sharedWithTheHandler.pointee.processes.whyNotRead()
 }
 
 /// The system's processes as the first signal came, none where none came. For a program of the work's alone, for the
 /// reasons that `Running.otherGroupsItStarted()` gives.
 func processesAtTheSignal() throws(ProcessesNotRead) -> [ProcessRow] {
   guard theWorksProgramsWereAskedToEndAtASignal() else { return [] }
-  let read = countAtTheSignal.load(ordering: .sequentiallyConsistent)
-  if let notRead = whyTheProcessesWereNotReadAtTheSignal() { throw notRead }
-  return unsafe Array(UnsafeBufferPointer(start: rowsAtTheSignal, count: read))
+  return try unsafe sharedWithTheHandler.pointee.processes.asRead()
 }

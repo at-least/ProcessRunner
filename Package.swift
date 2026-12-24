@@ -23,8 +23,8 @@ let package = Package(
     // the signals ignored when the process began, read before main, whether one is ignored now, whether the ends of
     // programs are lost by that, and the flush of the process's standard output and errors
     .target(name: "SignalsAtTheStart"),
-    // the processes that run, read in the signal handler too, where Swift's runtime may allocate or take a lock, and how
-    // a child ended, which Swift names otherwise on macOS than on Linux
+    // the processes that run, read in the signal handler too, where Swift's runtime may allocate or take a lock, how a child
+    // ended, which Swift names otherwise on macOS than on Linux, and what else the signal handler calls of the system
     .target(name: "ProcessTable"),
     // the variables of this process as the system holds them: Foundation changes those that are no UTF-8, gives one of each
     // name and leaves out those with no "="

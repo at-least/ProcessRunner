@@ -6,7 +6,8 @@
 
 /// 1 where the signal was ignored when this process began, as nohup ignores SIGHUP and a shell SIGINT and SIGQUIT for a
 /// program it starts in the background, else 0: read before main, so a signal the process ignored itself is not one.
-int signalWasIgnoredWhenTheProcessBegan(int signal);
+/// The signal handler calls it, by the mark that ProcessTable.h tells of: it reads one number, written before main.
+int signalWasIgnoredWhenTheProcessBegan(int signal) __attribute__((swift_attr("@_noLocks")));
 
 /// 1 where the signal is ignored as this is called, whoever made it so, else 0.
 int signalIsIgnoredNow(int signal);
