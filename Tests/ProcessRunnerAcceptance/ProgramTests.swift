@@ -1093,7 +1093,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
     "The process groups 12, 34 were still there 10 s after the SIGKILL: look at them with ps -eo pgid,pid,ppid,stat,user,args | awk "
     + "'$1 == 12 || $1 == 34', where one whose stat begins with D (U on macOS) waits for the system, as for a disk or a folder of the "
     + "network, and is over once that answers; and the process group 56 runs as another user, so that this process may not end it: run "
-    + "kill -TERM -- -56 as that user or as root"
+    + "kill -s TERM -- -56 as that user or as root"
   #expect("\(known)" == isThere)
   #expect(
     said(Stop(after: nil, isKilled: true, mayStillRun: known))
@@ -1123,6 +1123,19 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
     + "is over once that answers"
   let theRest = "\(notKnown)".dropFirst("What".count)
   #expect("\(both)" == "\(itsGroup); and what\(theRest)")
+}
+
+/// The sh of Debian takes no "kill -TERM -- -56", as bash does.
+@Test(arguments: ["sh", "bash"])
+func theCommandThatEndsAGroupOfAnotherUserIsOneThatEachShellTakes(shell: String) throws {
+  // it leads its group, and stands for one that runs as the user who gives the command
+  let program = try Running(
+    ["sleep", "300"], output: nowhere, errors: nowhere, endingWithin: timeThatOnlyAFaultTakes)
+  let left = MayStillRun(
+    program: nil, groups: [.init(number: program.pid, isOfAnotherUser: true)])
+  let command = try #require("\(left)".firstMatch(of: /run (kill .+) as that user/)?.output.1)
+  try run([shell, "-c", String(command)], output: nowhere, errors: .ofThisProcess)
+  #expect(try program.wait(stoppingAfter: timeThatOnlyAFaultTakes) == .signaled(SIGTERM))
 }
 
 /// Each is refused with the call to write. A wait consumes the program, so it is ended by the refusal.
@@ -2281,7 +2294,7 @@ private let runningInAGroupOfItsOwn =
       let isAnotherUsers = which == "another-group-of-another-user"
       let mayStillRun =
         isAnotherUsers
-        ? "The process group \(group) runs as another user, so that this process may not end it: run kill -TERM -- -\(group) as that "
+        ? "The process group \(group) runs as another user, so that this process may not end it: run kill -s TERM -- -\(group) as that "
           + "user or as root"
         : "The process group \(group) was still there 10 s after the SIGKILL: look at it with ps -eo pgid,pid,ppid,stat,user,args | awk "
           + "'$1 == \(group)', where one whose stat begins with D (U on macOS) waits for the system, as for a disk or a folder of the "

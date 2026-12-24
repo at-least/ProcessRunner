@@ -155,7 +155,7 @@ public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
     if !others.isEmpty {
       said.append(
         "\(Self.named(others)) \(others.count == 1 ? "runs" : "run") as another user, so that this process may not end "
-          + "\(others.count == 1 ? "it" : "them"): run kill -TERM -- \(others.map { "-\($0)" }.joined(separator: " ")) as that user or "
+          + "\(others.count == 1 ? "it" : "them"): run kill -s TERM -- \(others.map { "-\($0)" }.joined(separator: " ")) as that user or "
           + "as root")
     }
     if isEndTakenElsewhere {
