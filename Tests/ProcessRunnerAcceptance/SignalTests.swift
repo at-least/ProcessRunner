@@ -273,15 +273,6 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Pla
   #expect(file == "cleaned\n", "\(lines)")
 }
 
-/// As above, where what the program had started is over, if there was any, and it is asked itself: the signal comes after the last look at
-/// whether one has. The program is asked only once its time to end by itself is over, and has as much then to send the signal.
-@Test func aSignalThatComesAsAProgramIsAskedAfterWhatItStartedEndsTheWaitToo() throws {
-  let text = try textWithTheFirstTimeToEnd(
-    in: { .asOneIsAskedAfterWhatItStarted(file: itsFile, secondsToEnd: $0) },
-    byWhichTheProgram: "had ended as it was asked", endingWith: .exited(128 + SIGINT))
-  #expect(text.hasSuffix("\nrefused: ended by signal 2\ncleaned up"), "\(text)")
-}
-
 /// The end of the program is the signal's then, and no work goes on after it.
 @Test(arguments: [
   Place.asOnePastItsTimeEnds(file: itsFile), .asOneEndsAfterWhatItStarted(file: itsFile),
@@ -289,6 +280,15 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Pla
 func aSignalThatComesWhileAProgramIsBeingEndedEndsTheWaitToo(place: Place) throws {
   let (lines, _) = try signalled(in: place)
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
+}
+
+/// As above, where what the program had started is over, if there was any, and it is asked itself: the signal comes after the last look at
+/// whether one has. The program is asked only once its time to end by itself is over, and has as much then to send the signal.
+@Test func aSignalThatComesAsAProgramIsAskedAfterWhatItStartedEndsTheWaitToo() throws {
+  let text = try textWithTheFirstTimeToEnd(
+    in: { .asOneIsAskedAfterWhatItStarted(file: itsFile, secondsToEnd: $0) },
+    byWhichTheProgram: "had ended as it was asked", endingWith: .exited(128 + SIGINT))
+  #expect(text.hasSuffix("\nrefused: ended by signal 2\ncleaned up"), "\(text)")
 }
 
 /// The program uses this library, and asks what it started by the signal. A SIGTERM of this process's beside that would be the
