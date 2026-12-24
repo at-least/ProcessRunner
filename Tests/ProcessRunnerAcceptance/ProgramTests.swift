@@ -461,7 +461,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
       of: try Running(sleeping, output: nowhere, errors: nowhere).wait(upTo: .zero)) == nil)
 }
 
-@Test func aProgramGivenUpUnwaitedFreesItsPlace() throws {
+@Test func aProgramLetGoOfUnwaitedFreesItsSlot() throws {
   for _ in 0..<300 {
     let began = ContinuousClock.now
     let ended = end(
@@ -469,7 +469,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
         sleeping, output: nowhere, errors: nowhere,
         endingWithin: timeThatOnlyAFaultTakes
       ).wait(upTo: .zero))
-    // one that had ended would give its place back by the wait
+    // one that had ended would give its slot back by the wait
     try #require(ended == nil)
     // one that is not asked to end takes those seconds, and the test ends at the first
     try #require(ContinuousClock.now - began < timeThatOnlyAFaultTakes)
@@ -477,7 +477,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
   try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
 }
 
-@Test func aProgramGivenUpIsEndedWithEveryProcessOfItsGroup() throws {
+@Test func aProgramLetGoOfIsEndedWithEveryProcessOfItsGroup() throws {
   try inFolder { folder in
     let pids = "\(folder)/pids"
     do {
@@ -502,7 +502,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
 }
 
 /// `swift test` starts the process that holds the tests in a group of its own, which no signal to the program's reaches.
-@Test func aProgramGivenUpIsEndedWithWhatItStartedInAnotherGroup() throws {
+@Test func aProgramLetGoOfIsEndedWithWhatItStartedInAnotherGroup() throws {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
     do {
@@ -522,7 +522,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
 }
 
 /// One that has ended is a process of its parent's until that waits for it, and alone names the group it led.
-@Test func aProgramGivenUpIsEndedWithAGroupWhoseLeaderHasEnded() throws {
+@Test func aProgramLetGoOfIsEndedWithAGroupWhoseLeaderHasEnded() throws {
   try inFolder { folder in
     let (leaderFile, leftFile) = ("\(folder)/leader", "\(folder)/left")
     do {
@@ -810,7 +810,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   }
 }
 
-@Test func aProgramGivenUpIsEndedAtOnce() throws {
+@Test func aProgramLetGoOfIsEndedAtOnce() throws {
   let began = ContinuousClock.now
   _ = try Running(
     sleeping, output: nowhere, errors: nowhere, endingWithin: timeThatOnlyAFaultTakes
@@ -819,7 +819,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   #expect(ContinuousClock.now - began < timeThatOnlyAFaultTakes)
 }
 
-@Test func aProgramGivenUpThatIgnoresTheSignalIsKilledWithItsGroup() throws {
+@Test func aProgramLetGoOfThatIgnoresTheSignalIsKilledWithItsGroup() throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
     do {
@@ -1929,7 +1929,7 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
 
 /// The program itself ends when it is asked to: what it started, in its group or in one of its own, has to be killed.
 @Test(arguments: ["", "setpgrp(0, 0);"])
-func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throws {
+func aProgramLetGoOfIsEndedWithAProcessThatIgnoresTheSignal(group: String) throws {
   try inFolder { folder in
     let pidFile = "\(folder)/pid"
     do {
@@ -1951,7 +1951,7 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
   /// The system gives a process's name as the bytes it is, between brackets: they need be no UTF-8, and a character (an
   /// Arabic number sign) can be one with the bracket after it.
   @Test(arguments: [#"\xff\xfe"#, #"\xd8\x80"#])
-  func aProgramGivenUpIsEndedWithAProcessOfAnyName(name: String) throws {
+  func aProgramLetGoOfIsEndedWithAProcessOfAnyName(name: String) throws {
     try inFolder { folder in
       let pidFile = "\(folder)/pid"
       do {

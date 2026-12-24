@@ -36,7 +36,7 @@ to the package's dependencies, the second to those of each target that uses it.
 
 A tool or a test that runs other programs has to end them too. Foundation's `Process` ends the one program it started,
 and leaves what that one started running: a test run past its time, a server a script put in the background, the process
-`swift test` keeps its tests in. Here a program past its time, one that nothing holds any more and, at a signal to your
+`swift test` keeps its tests in. Here a program past its time, one that is let go of and, at a signal to your
 process, one of the work's (see [Signals](#signals)) is ended with every process of its group and of the groups it
 started: asked first, and killed 10 seconds later. `run`, `answer`, `attempt`, `attemptInOneLog` and each wait leave running
 what the program started, a server that a script put in the background too, where they give its end. A program that has ended

@@ -62,12 +62,12 @@ private final class Held {
   init(_ program: consuming Running) { self.program = program }
 }
 
-/// In a process of its own, whose places no other test takes.
-@Test func aStartWithEveryPlaceTakenSaysWhatFreesOne() async {
+/// In a process of its own, whose slots no other test takes.
+@Test func aStartWithEverySlotTakenSaysWhatFreesOne() async {
   await #expect(processExitsWith: .success) {
     var held: [Held] = []
     for _ in 0..<256 {
-      // each has ended soon, and keeps its place all the same
+      // each has ended soon, and keeps its slot all the same
       held.append(Held(try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)))
     }
     let refused = #expect(throws: Refused.self) {

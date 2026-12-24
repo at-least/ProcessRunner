@@ -429,7 +429,7 @@ func signalDuringTheStartOfAProgramOfFiles(beside file: String, by signal: Signa
 func sayWhatEndedThenWait(for program: consuming Running) throws {
   let pid = program.pid
   var end = unsafe siginfo_t()
-  // it is read and left, so that the library's wait takes the child and gives up a program that its start asked
+  // it is read and left, so that the library's wait takes the child
   guard unsafe waitid(P_PID, id_t(pid), &end, WEXITED | WNOWAIT) == 0 else {
     throw Refused("cannot wait for \(pid): \(errno)")
   }
@@ -1595,7 +1595,7 @@ func work() throws {
     _ = consume program
   case .theWorksProgramRunsWhereOneOfTheCleanupsDid(let file):
     try refuseWhereSIGINTIsNotTaken()
-    // no other program runs, so the next one is held in the place that this one is given up from
+    // no other program runs, so the next one is held in the slot that this one leaves
     try run(
       ["true"], output: .ofThisProcess, errors: .ofThisProcess,
       stoppingAfter: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
@@ -1961,7 +1961,7 @@ func work() throws {
     case .goesOnPastAKilledProgramThatIsNotOver(let file, let call):
       try goOnPastAKilledProgramThatIsNotOver(endedBy: call, file)
     case .startsOneAsAnotherThreadTakesTheLastFiles(let file):
-      // given up for the one that lets the start go on, as that opens the output
+      // closed for the one that lets the start go on, as that opens the output
       let spare = unsafe open("/dev/null", O_RDONLY)
       try startOneOfTheseWords(["true"], beside: file) { output in
         let letFilesBeOpened = leaveNoFileToOpen()

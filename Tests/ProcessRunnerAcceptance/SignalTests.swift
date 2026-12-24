@@ -589,7 +589,7 @@ func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(
   }
 }
 
-/// A place in the list of programs is given again, and what it held of the cleanup's program is not the next one's.
+/// A slot in the list of programs is given again, and what it held of the cleanup's program is not the next one's.
 @Test func aProgramOfTheWorksIsAskedToEndWhereOneOfTheCleanupRanBefore() throws {
   let (lines, file) = try signalled(in: .theWorksProgramRunsWhereOneOfTheCleanupsDid(file: itsFile))
   #expect(file == "INT\n")
