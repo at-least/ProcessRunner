@@ -1,13 +1,23 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-let strict: [SwiftSetting] = [
-  .treatAllWarnings(as: .error),
-  .enableUpcomingFeature("ExistentialAny"),
-  .enableUpcomingFeature("MemberImportVisibility"),
-  .enableUpcomingFeature("InternalImportsByDefault"),
-  .strictMemorySafety(),
-]
+// An older compiler warns otherwise: 6.3 wants an `unsafe` where 6.4 refuses one as unneeded, and 6.2 does not know the group
+// ExplicitSendable. The sources are written for 6.4, so with an older one a warning stays a warning.
+#if compiler(>=6.4)
+  let warningsAreErrors: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+  let missingSendableIsAnError: [SwiftSetting] = [.treatWarning("ExplicitSendable", as: .error)]
+#else
+  let warningsAreErrors: [SwiftSetting] = []
+  let missingSendableIsAnError: [SwiftSetting] = []
+#endif
+
+let strict: [SwiftSetting] =
+  warningsAreErrors + [
+    .enableUpcomingFeature("ExistentialAny"),
+    .enableUpcomingFeature("MemberImportVisibility"),
+    .enableUpcomingFeature("InternalImportsByDefault"),
+    .strictMemorySafety(),
+  ]
 
 let package = Package(
   name: "ProcessRunner",
@@ -18,7 +28,7 @@ let package = Package(
     .target(
       name: "ProcessRunner",
       dependencies: ["ProcessTable", "SignalsAtTheStart", "VariablesOfThisProcess"],
-      swiftSettings: strict + [.treatWarning("ExplicitSendable", as: .error)]
+      swiftSettings: strict + missingSendableIsAnError
     ),
     // the signals ignored when the process began, read before main, whether one is ignored now, whether the ends of
     // programs are lost by that, and the flush of the process's standard output and errors
