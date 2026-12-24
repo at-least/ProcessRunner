@@ -65,7 +65,7 @@ private func compilersErrors(
   func errors(with planted: String) throws -> (errors: [String], end: End, log: String) {
     try inFolder { folder in
       let words = try compilersWords(
-        ["-emit-sil", "-wmo", "-o", "/dev/null"], without: [name], in: folder)
+        ["-emit-sil", "-wmo", "-o", "\(folder)/library.sil"], without: [name], in: folder)
       let file = "\(folder)/\(name)"
       try Data((parts[0] + place + planted + parts[1]).utf8).write(to: URL(fileURLWithPath: file))
       let (end, log) = try attemptInOneLog(
@@ -79,7 +79,11 @@ private func compilersErrors(
   let refused = try errors(with: array)
   try #require(
     refused.end != .exited(0),
-    "nothing looks at the signal handler: is @_noLocks above handleASignal in \(name), under a condition that names this compiler?"
+    """
+    \(name) builds with an array planted in "\(place)", so the compiler did not look there on the signal handler's behalf. Is \
+    @_noLocks above handleASignal, under a condition that names this compiler? Does handleASignal still call that function? If \
+    not, have this test plant the array in one that it calls.
+    """
   )
   #expect(!refused.errors.isEmpty, "\(refused.log)")
   #expect(
