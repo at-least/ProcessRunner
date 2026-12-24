@@ -1116,7 +1116,7 @@ private func fileThatStarts(
   // one named with a "/" is looked for on no PATH
   guard let path = program.bytesHold("/") ? "" : variables.value(of: "PATH") else {
     throw Refused(
-      "the variables it starts with hold no PATH to look for \(program) on: add one, as \"PATH\": "
+      "the variables it starts with hold no PATH to look for \(Running.firstWords(of: [program])) on: add one, as \"PATH\": "
         + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and do not "
         + "name it in leavingOut:, or name the program by its path from the root")
   }
@@ -1160,22 +1160,24 @@ private func found(
       return file
     }
   }
+  let shown = Running.firstWords(of: [program])
   if program.bytesBegin(with: "/") {
-    throw Refused("\(program) is no file that runs: give the path of one")
+    throw Refused("\(shown) is no file that runs: give the path of one")
   }
   if program.bytesHold("/") {
     let file = fromTheRoot(program, in: folder)
+    let shownFile = Running.firstWords(of: [file])
     if let read = readInAFolderWithNoPath(
-      file, whereThatIsThere: "\(file) has to name a file that this process may run")
+      file, whereThatIsThere: "\(shownFile) has to name a file that this process may run")
     {
-      throw Refused("\(file) is no file that runs: its path \(read)")
+      throw Refused("\(shownFile) is no file that runs: its path \(read)")
     }
     throw Refused(
-      "\(file), \(program) read in the folder it starts in, is no file that runs: give its path from that "
+      "\(shownFile), \(shown) read in the folder it starts in, is no file that runs: give its path from that "
         + "folder, or from the root")
   }
   throw Refused(
-    "no folder of the PATH holds \(program) (\(path)): install it, or add its folder to the PATH",
+    "no folder of the PATH holds \(shown) (\(path)): install it, or add its folder to the PATH",
     notOnThePath: Refused.NotOnThePath(program: program, path: path))
 }
 

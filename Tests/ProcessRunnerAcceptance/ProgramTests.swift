@@ -779,6 +779,25 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   #expect(
     refused?.description
       == "sh -c exit 1 \(beginning)… (100001 bytes) last ended with exit status 1")
+  // so is the program's own name, as where a whole script was given in its place
+  let name = String(repeating: "x", count: 5_000)
+  func shown(_ beginning: String) -> String {
+    "\(beginning)\(String(repeating: "x", count: 400 - beginning.count))… (\(5_000 + beginning.count) bytes)"
+  }
+  #expect(
+    refusal { _ = try programOnPath(name, environment: .only(["PATH": "/bin"])) }
+      == "no folder of the PATH holds \(shown("")) (/bin): install it, or add its folder to the PATH"
+  )
+  #expect(
+    refusal { _ = try programOnPath(name, environment: .only([:])) }?
+      .contains("no PATH to look for \(shown("")) on: ") == true)
+  #expect(
+    refusal { _ = try programOnPath("/\(name)") }
+      == "\(shown("/")) is no file that runs: give the path of one")
+  #expect(
+    refusal { _ = try programOnPath("./\(name)", in: "/usr") }
+      == "\(shown("/usr/./")), \(shown("./")) read in the folder it starts in, is no file that runs: give its path from that folder, or "
+      + "from the root")
   // one that is shown whole says no length
   let whole = String(repeating: "\u{e9}", count: 200)
   #expect(Running.firstWords(of: ["echo", whole]) == "echo \(whole)")
