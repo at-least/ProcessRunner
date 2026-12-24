@@ -47,7 +47,8 @@ public enum OutputDestination: Equatable, Sendable {
 /// this library has room for, what the program started in groups of their own is not known and runs on. So may a process that is
 /// not over 10 seconds after it was killed, or that runs as another user, whom this process may not signal. Letting go of the
 /// program says nothing of either. Each call that ends it and gives its `End` does, by `Stop.mayStillRun`, also where
-/// `askToEnd()` could not read them, and so does what a wait throws for a signal. Of one that ended by itself before it is
+/// `askToEnd()` could not read them, and so does what a wait throws for a signal; of one that had ended by itself, where the
+/// words at `end()` say. Of one that ended by itself before it is
 /// let go of, `howItEnded()` says what is ended.
 public struct Running: ~Copyable, Sendable {
   /// The program's number. It names the program for as long as this value is held, also once the program has ended, as the
@@ -210,7 +211,7 @@ public struct Running: ~Copyable, Sendable {
     guard let left = ended.mayStillRun else { return own }
     let kill = ended.isKilled ? "\(Stop.saidOfTheKill(of: "It")). " : ""
     throw Refused(
-      "\(words) had ended with \(own) before this call, which was to end what it had left too. \(kill)\(left)",
+      "\(words) had ended with \(own) before this call sent it anything, and what it had left was to be ended too. \(kill)\(left)",
       end: own,
       mayStillRun: left)
   }
@@ -528,13 +529,16 @@ public struct Running: ~Copyable, Sendable {
   /// then as well, as where such a one is let go of, and `wait(upTo: .zero)` is the call that leaves it. Else its end is
   /// `.stopped`, whose `after` is nil. An end of its own does not say that a process which it had left in its group was killed.
   ///
-  /// Throws as `wait(stoppingAfter:)` does. It throws too where the program had ended before this call and something of
-  /// what it left may still run: the refusal's `end` is the program's own then, and its `mayStillRun` says the rest. That
-  /// is so where a process of its group, or of a group that it had started, is still there once it was killed, or runs as
-  /// another user; and where `askToEnd()` or a signal to this process came before the program's end and what it had started
-  /// then could not be looked for, at that time or now. Where nothing had asked it to end its end is given also where the
-  /// processes cannot be read: a program that has ended is the parent of nothing, so no look would name what it had started
-  /// in groups of its own, which runs on.
+  /// Throws as `wait(stoppingAfter:)` does. It throws too where the program had ended before this call sent it anything and
+  /// something of what it left may still run: the refusal's `end` is the program's own then, and its `mayStillRun` says the rest.
+  /// That is so where a process of its group, or of a group that it had started, is still there once it was killed, or runs as
+  /// another user; and where the processes could not be read, now or before, and
+  /// - `askToEnd()` had asked the program before it ended, or a signal to this process came before this call, or the program ended
+  ///   while this call ran: what it had started in groups of its own by then is not known;
+  /// - or a process of its group is still there once that was killed: whether it runs is not known.
+  ///
+  /// Else its end is given also where the processes cannot be read: a program that has ended is the parent of nothing, so no look
+  /// would name what it had started in groups of its own, which runs on.
   public consuming func end() throws -> End {
     let (words, pid) = (self.words, self.pid)
     return try Self.end(of: words, pid, try endThrowingForASignal())
@@ -700,8 +704,9 @@ public struct Running: ~Copyable, Sendable {
   /// signal or after, and its wait gives its end.
   public mutating func askToEnd() {
     // read before the SIGTERM: what ends at it no longer links what it had started to the program. Where it cannot be
-    // read the program is asked all the same, and the call that ends it says so
-    if startedByTheLooks == nil {
+    // read the program is asked all the same, and the call that ends it says so. What has ended is the parent of nothing, so a
+    // look then finds nothing, and one that cannot be made loses nothing
+    if startedByTheLooks == nil, (try? itsEndNow()) == nil {
       do throws(ProcessesNotRead) {
         startedByTheLooks = ProcessRunner.processes(startedBy: pid, among: try processesNow())
       } catch {
