@@ -125,9 +125,14 @@ final class PrintedFile: Sendable {
         }
         text += String(decoding: part, as: UTF8.self)
       } else {
-        return (
-          text, placeOfNoUTF8(in: part).map { ByteOfNoUTF8(byte: part[$0], place: start + $0) }
-        )
+        // no bytes are known of which the two say otherwise. With no place the text so far would be given as the whole
+        guard let place = placeOfNoUTF8(in: part) else {
+          fatalError(
+            "String(validating:as:) refuses \(part.count) bytes of \(path), from byte \(start) on, as no UTF-8, and placeOfNoUTF8(in:) "
+              + "finds none among them that is not: the two are to agree, and nothing is given of what the program printed"
+          )
+        }
+        return (text, ByteOfNoUTF8(byte: part[place], place: start + place))
       }
       start += part.count
     }
