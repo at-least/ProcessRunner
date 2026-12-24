@@ -3,9 +3,10 @@ import ProcessTable
 import SignalsAtTheStart
 import Synchronization
 
-/// The time a wait gives a program, counted from that wait, before it is taken as hung, unless its caller gives its own
-/// bound or, by `Running.waitWithNoBound()`, none: one that waits for a lock another process holds (SwiftPM's build
-/// folder), or for a thread blocked for good, would hold its caller without end.
+/// The time that `run`, `attempt` and `answer` give a program before it is taken as hung, unless their caller gives its own
+/// bound: one that waits for a lock another process holds (SwiftPM's build folder), or for a thread blocked for good, would
+/// hold its caller without end. A wait of `Running` has it only where its caller writes it, as in
+/// `wait(stoppingAfter: programBound)`.
 public let programBound: Duration = .seconds(3600)
 
 /// What a wait of a time found.
@@ -34,7 +35,7 @@ public enum OutputDestination: Equatable, Sendable {
 /// that takes some two times that. What was killed is waited for until it is over, but no longer than 10 seconds, however
 /// few or many the program had to end: at the most, where each is still there then, that is 20 seconds more. A program that
 /// is not over by then, as one that holds much memory may be, is waited for by a thread of its own, for which nothing else
-/// holds.
+/// holds; where the system lets this process make no thread more, it stays a zombie until this process ends.
 ///
 /// Where this process has waited for the program by another way, as by a wait for any child, nothing is sent to its number, which
 /// may be another's: no call that ends a program does, nor a signal to this process, unless that is another child of this
@@ -961,7 +962,9 @@ let timeToBeOverOnceKilled: Duration = .seconds(10)
 
 /// For a program that was not over by then: it stays a child of this process, a zombie once it is over, until it is waited for.
 /// The thread lasts for as long as the program does, and there is one for each such program, so no more than the processes that
-/// the system lets this user have. It ends with nothing done where this process waits for that child by another way first.
+/// the system lets this user have. It ends with nothing done where this process waits for that child by another way first. Where
+/// the system lets this process make no thread more, the program stays a zombie until this process ends, and nobody hears of it:
+/// Foundation does not say that the thread was not made.
 private func waitOnAThreadOfItsOwn(for pid: pid_t) {
   Thread {
     // a signal that this thread handles cuts the wait short
@@ -1086,10 +1089,11 @@ private nonisolated(unsafe) let programs: UnsafeMutablePointer<ProgramSlot> = {
 
 /// Held by a start from its look for a free slot until its program is in it, which is as long as the system takes to make the
 /// program: a pipe with a name among its files holds that until its other end is opened. Two starts at once would find the same
-/// slot free, and one would take the raised score for this process's own and leave it with that. It guards no value: what is
+/// slot free; and on Linux one would take the raised score for this process's own and leave it with that. macOS has no such
+/// score, and there it is the choice of the free slot alone that takes one start at a time. It guards no value: what is
 /// known of a program is held by its `Running`. It is a lock, as a start is made in a `defer` or a `deinit` and on threads that
 /// have no task, where no owner can be waited for.
-// one-owner: outside-the-process: this process's own score for the kernel's choice out of memory, one for the whole process, which a start raises, makes its program under and writes back
+// one-owner: outside-the-process: this process's own score for the kernel's choice out of memory, one for the whole process, which a start on Linux raises, makes its program under and writes back
 private let oneStartAtATime = Mutex<Void>(())
 
 func makeProgramSlots() { _ = unsafe programs }

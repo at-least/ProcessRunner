@@ -266,7 +266,8 @@ public func handleSignals() throws(Refused) {
 
 /// Whether the four signals were taken. The system holds one handler for each signal of the whole process, and gives no way to
 /// set one only where none is: a second thread that begins its first start is not to find some of them taken, or to look at one
-/// as this library sets it. Nothing in this process is guarded by it, and nothing under it waits. It is a lock, as a start is
+/// as this library sets it. Beside those handlers it guards its own value, whether they were set, by which a second call does
+/// nothing. Nothing under it waits. It is a lock, as a start is
 /// made in a `defer` and on threads that have no task, where no owner can be waited for.
 // one-owner: outside-the-process: the system's own table of what is done at each signal, one for the whole process, is read and then written by one thread at a time
 private let handlersOfTheSystem = Mutex<Bool>(false)
