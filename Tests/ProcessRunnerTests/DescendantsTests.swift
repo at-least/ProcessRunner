@@ -50,8 +50,8 @@ import Testing
 
 #if canImport(Darwin)
   private let howTheLimitOfTheSystemIsRaised =
-    "sysctl kern.num_files kern.maxfiles shows how many are open and the limit, and sysctl kern.maxfiles=, with a larger number behind it, raises the "
-    + "limit until the system starts anew, which needs root"
+    "sysctl kern.num_files kern.maxfiles shows how many are open and the limit, and sysctl kern.maxfiles=, with a larger number behind it, run as root, "
+    + "raises the limit until the system starts anew; where sysctl does not start either, as no file is left for it, end a program first"
 #else
   private let howTheLimitOfTheSystemIsRaised =
     "cat /proc/sys/fs/file-nr shows how many are open, how many of those are unused, and the limit, and sysctl "
