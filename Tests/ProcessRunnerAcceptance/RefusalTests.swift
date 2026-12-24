@@ -1,5 +1,6 @@
 import Foundation
 import ProcessRunner
+import SharedByTheTests
 import Testing
 
 /// What it throws, or nil where it throws nothing.
@@ -479,7 +480,8 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     try inFolder { folder in
       let running = "\(folder)/sleep"
       try run(["cp", try programOnPath("sleep"), running], output: nowhere, errors: nowhere)
-      let program = try Running([running, "300"], output: nowhere, errors: nowhere)
+      let program = try Running(
+        [running, "\(secondsThatAProgramRuns)"], output: nowhere, errors: nowhere)
       try run(["chmod", "a-x", running], output: nowhere, errors: nowhere)
       #expect(
         refusal { try run(["true"], output: .file(running), errors: .ofThisProcess) }
@@ -549,7 +551,7 @@ func anAttemptPastItsBoundWhoseFolderCannotBeRemovedSaysThatItWasStopped() throw
         mkdir "$folder/in" or die "$!";
         open(F, ">$folder/in/file") or die "$!"; close F;
         chmod 0500, "$folder/in" or die "$!";
-        exec("sleep", "300");
+        exec("sleep", "\#(secondsThatAProgramRuns)");
         """#
     let words = ["perl", "-e", closing, named]
     var bound = 1
@@ -589,7 +591,7 @@ func aSignalIsToldAlsoWhereTheFolderOfAnAttemptCannotBeRemoved() throws {
         open(F, ">$folder/in/file") or die "$!"; close F;
         chmod 0500, "$folder/in" or die "$!";
         kill "INT", getppid();
-        sleep 300;
+        sleep \#(secondsThatAProgramRuns);
         """#
     let text = try textInOneLog(
       of: [

@@ -1,5 +1,6 @@
 import Foundation
 import ProcessTable
+import SharedByTheTests
 import Synchronization
 import Testing
 
@@ -10,11 +11,10 @@ import Testing
   let running = try Running(
     [
       "sh", "-c",
-      #"perl -e 'setpgrp(0, 0); exec("sh", "-c", "sleep 300 & sleep 300; true")' & wait"#,
+      #"perl -e 'setpgrp(0, 0); exec("sh", "-c", "sleep \#(secondsThatAProgramRuns) & sleep \#(secondsThatAProgramRuns); true")' & wait"#,
     ], output: .file("/dev/null"), errors: .file("/dev/null"))
   var started = try running.processes()
-  // far more than a machine that is held takes for the three it starts
-  let limit = ContinuousClock.now + .seconds(120)
+  let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
   while started.count < 4 {
     try #require(
       ContinuousClock.now < limit,
@@ -153,7 +153,7 @@ private func running(_ pid: Int32) -> ProcessRow {
 @Test func aGroupThatIsGoneByTheLookAtItIsNotToldAsLeft() throws {
   let program = try Running(["true"], output: .file("/dev/null"), errors: .file("/dev/null"))
   let pid = program.pid
-  let limit = ContinuousClock.now + .seconds(120)
+  let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
   while try program.howItEnded() == nil {
     try #require(ContinuousClock.now < limit, "true has not ended")
     usleep(1_000)

@@ -1,19 +1,7 @@
 import Foundation
 import ProcessRunner
+import SharedByTheTests
 import Testing
-
-/// Seconds that no run with the library right uses up, on a machine that is held for a minute too. A test gives them to a
-/// program that ends as soon as it is asked to (`endingWithin:`), so that it is not killed first; to a wait for a program
-/// that ends by itself, and to each look below for what a program has done; and as the most that may pass where the library
-/// is to end a program at once. It has to stay below the 300 seconds that the program of such a test runs for (`sleep 300`,
-/// `runningFor300Seconds`), so that one which a fault left alone is not taken for one that was ended.
-let timeThatOnlyAFaultTakes: Duration = .seconds(120)
-
-/// The seconds that a program of the tests' own has, but where its test gives it fewer (`textInOneLog`). More than `timeThatOnlyAFaultTakes`, which each look inside it has
-/// (Tests/SignalledProgram/main.swift), so that a look which finds nothing says what it looked for before the program is stopped.
-/// Fewer than the 300 seconds that the programs it starts run for, so that one which a fault leaves alone is not waited for until it
-/// ends by itself.
-let boundOfAPlace: Duration = timeThatOnlyAFaultTakes * 2
 
 /// What a program of the tests' own (`besideTheTests`) printed. Each of them is run by this, whose test is not to read a text and
 /// drop the end: an end that is not the wanted one fails the test at its line, with the whole text, and the test goes on to what it
@@ -38,18 +26,12 @@ func textInOneLog(
 /// open: were they this process's own, `swift test`, which reads those by a pipe, would print nothing more until it ends.
 let nowhere = OutputDestination.file("/dev/null")
 
-/// For a shell, to run for some 300 seconds and end with 5, so that one which a fault leaves alone ends by itself. In short
-/// turns, as a shell does what it traps for a signal only between two programs.
-let runningFor300Seconds =
-  "i=0; while [ $i -lt 6000 ]; do sleep 0.05; i=$((i + 1)); done; exit 5"
-
 /// The words of a program that runs until the file is there, then does what `ending` says. Without the file it ends with 5
-/// after some 300 seconds, so that one which a fault leaves alone ends by itself.
+/// after `secondsThatAProgramRuns`, so that one which a fault leaves alone ends by itself.
 func runningUntilThere(_ file: String, then ending: String) -> [String] {
   [
     "sh", "-c",
-    #"i=0; while [ ! -e "$1" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done; "#
-      + ending, "sh", file,
+    holdingInAShell(untilThereIs: #""$1""#) + "; " + ending, "sh", file,
   ]
 }
 
@@ -78,13 +60,6 @@ func processNamed(in file: String) throws -> pid_t {
     throw Refused("\(file) names no process: \(text)")
   }
   return pid
-}
-
-/// One killed and not yet waited for is a zombie: none that runs. On Linux one whose main thread alone has ended is shown as
-/// a zombie too, and with an l, as it has more threads: it runs.
-func isRunning(_ pid: pid_t) throws -> Bool {
-  let state = try attempt(["ps", "-o", "stat=", "-p", "\(pid)"]).output
-  return !state.isEmpty && (!state.hasPrefix("Z") || state.contains("l"))
 }
 
 /// Holds until a program of the test's has written it. One that has not within `timeThatOnlyAFaultTakes` fails the test,

@@ -1,5 +1,6 @@
 import Foundation
 import ProcessRunner
+import SharedByTheTests
 import Testing
 
 private let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

@@ -1,5 +1,6 @@
 import Foundation
 import ProcessRunner
+import SharedByTheTests
 import Testing
 
 // MARK: one file as input and as output

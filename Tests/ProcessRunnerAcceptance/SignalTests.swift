@@ -1,5 +1,6 @@
 import Foundation
 import ProcessRunner
+import SharedByTheTests
 import Testing
 
 /// What a place of the test program prints in which a signal comes, and the file that its programs write.
@@ -71,7 +72,7 @@ func aSignalReachesTheProgramAndEndsItsWaitAndTheProcessCleansUp(place: String) 
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
-/// Before the wait throws, one of no time too. It would run for 300 seconds, and its start gives it 1 to end. That is not how
+/// Before the wait throws, one of no time too. It would run for `secondsThatAProgramRuns`, and its start gives it 1 to end. That is not how
 /// long the library waits for its end once it is killed, which is 10 seconds whatever the start gave: a machine that is held for a
 /// second there does not have the report say that it still runs.
 @Test(arguments: ["ignored", "ignored-in-a-wait-of-no-time"])
@@ -292,7 +293,7 @@ func aProgramTheSignalEndedAndThisProcessWaitedForItselfEndsItsWaitAsTheSignal(p
     "\(lines)")
   #expect(
     lines.dropFirst(2) == [
-      "ended sleep 300 with an end not known, killed false, may still run: \(isSentNothingMore(leftBy: pid))",
+      "ended sleep \(secondsThatAProgramRuns) with an end not known, killed false, may still run: \(isSentNothingMore(leftBy: pid))",
       "refused: ended by signal 2. \(isSentNothingMore(leftBy: pid))", "cleaned up",
     ], "\(lines)")
 }
@@ -431,7 +432,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
     #expect(
       lines.suffix(3) == [
         "why the processes were not read: \"no file was left to open as the signal came\"",
-        "refused: sleep 300 had ended with signal 2 before this call sent it anything, and what it had left was to be ended too. "
+        "refused: sleep \(secondsThatAProgramRuns) had ended with signal 2 before this call sent it anything, and what it had left was to be ended too. "
           + whatItStartedIsNotKnown(of: pid, when: " as the signal came"), "cleaned up",
       ], "\(lines)")
   }
@@ -449,7 +450,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
       switch call {
       case "killThenEndWhatItStarted":
         [
-          "refused: sleep 300 had ended with signal 2 before this call sent it anything, and what it had left was to be ended too. "
+          "refused: sleep \(secondsThatAProgramRuns) had ended with signal 2 before this call sent it anything, and what it had left was to be ended too. "
             + notKnown
         ]
       case "processes":
@@ -459,7 +460,7 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
         ]
       default: ["it ended with \(stoppedAfter1Second). \(notKnown)", "the work went on"]
       }
-    let ofTheCall = lines.filter { !$0.hasPrefix("ended sleep 300 ") }
+    let ofTheCall = lines.filter { !$0.hasPrefix("ended sleep \(secondsThatAProgramRuns) ") }
     // `processes()` ends nothing, so what may still run is not its to say: it throws for this cause alone
     let given = call == "processes" ? noCauseGiven : causeGiven
     #expect(ofTheCall.suffix(said.count + 2) == [given] + said + ["cleaned up"], "\(lines)")
@@ -487,7 +488,7 @@ func aProgramOfTheWorksIsAskedToEndAtASignalThatComesDuringItsStart(
   #expect(
     lines.dropFirst(2) == [
       "the start's program was ended by signal \(sent)",
-      "ended sleep 300 with signal \(sent), killed false, may still run: nothing",
+      "ended sleep \(secondsThatAProgramRuns) with signal \(sent), killed false, may still run: nothing",
       "refused: ended by signal \(number)",
       "cleaned up",
     ], "\(lines)")
@@ -524,7 +525,7 @@ func atASignalAProgramOfTheWorksIsAskedToEndAndOneOfTheCleanupRunsToItsEnd(
   #expect(
     lines == [
       "came first", "programs signaled first",
-      "ended sleep 300 with signal \(signal.number), killed false, may still run: nothing",
+      "ended sleep \(secondsThatAProgramRuns) with signal \(signal.number), killed false, may still run: nothing",
       "the work's wait threw: ended by signal \(signal.number)",
     ] + looks + [
       "the cleanup's program ended with exit status 4",
@@ -569,7 +570,7 @@ func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(
 @Test func aProgramOfTheCleanupThatRanAsTheSignalCameAndEndedByItselfLeavesWhatItStarted() throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    // shorter than the 300 seconds after which what it leaves ends by itself, so that one waited for fails this
+    // shorter than the `secondsThatAProgramRuns` after which what it leaves ends by itself, so that one waited for fails this
     let text = try textInOneLog(
       of: [
         try besideTheTests("signalled-program"),
@@ -724,7 +725,10 @@ func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
   let (lines, file) = try signalled(in: place)
   #expect(file == written)
   try #require(lines.count == 6, "\(lines)")
-  #expect(lines[2] == "ended sleep 300 with signal 2, killed false, may still run: nothing")
+  #expect(
+    lines[2]
+      == "ended sleep \(secondsThatAProgramRuns) with signal 2, killed false, may still run: nothing"
+  )
   #expect(lines[3].hasPrefix(said), "\(lines)")
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
@@ -733,7 +737,7 @@ func aStartInTheEndedOfAReportIsMadeOnlyAsTheCleanupsAndHoldsNothingUp(
 @Test func aProgramOfTheCleanupMayLeaveAProcessRunning() throws {
   try inFolder { folder in
     let pid = "\(folder)/pid"
-    // shorter than the 300 seconds after which what it leaves ends by itself, so that one waited for fails this
+    // shorter than the `secondsThatAProgramRuns` after which what it leaves ends by itself, so that one waited for fails this
     let text = try textInOneLog(
       of: [try besideTheTests("signalled-program"), "cleanup-leaves-a-program", pid],
       endingWith: .exited(128 + SIGTERM))

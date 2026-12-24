@@ -33,6 +33,10 @@ let package = Package(
     .executableTarget(
       name: "example", dependencies: ["ProcessRunner"], path: "Tests/Example",
       swiftSettings: strict),
+    // what the test program below and both kinds of tests share: the times that hang together, and whether a process runs
+    .target(
+      name: "SharedByTheTests", dependencies: ["ProcessRunner"], path: "Tests/SharedByTheTests",
+      swiftSettings: strict),
     // a process of its own for what would reach every test in the process they share: a signal sent to it, a signal
     // it ignores itself, the lock of one of its C streams, its errors made to be held in their buffer, its
     // output and its errors sent to files, its limit of open files lowered, a folder of its own that it runs in.
@@ -40,14 +44,17 @@ let package = Package(
     // It asks SignalsAtTheStart whether the signal a place needs was ignored as it began, which no public name of
     // ProcessRunner says.
     .executableTarget(
-      name: "signalled-program", dependencies: ["ProcessRunner", "SignalsAtTheStart"],
+      name: "signalled-program",
+      dependencies: ["ProcessRunner", "SharedByTheTests", "SignalsAtTheStart"],
       path: "Tests/SignalledProgram",
       swiftSettings: strict),
     .testTarget(
       name: "ProcessRunnerAcceptance",
-      dependencies: ["ProcessRunner", "example", "signalled-program"], swiftSettings: strict),
+      dependencies: ["ProcessRunner", "SharedByTheTests", "example", "signalled-program"],
+      swiftSettings: strict),
     .testTarget(
-      name: "ProcessRunnerTests", dependencies: ["ProcessRunner", "ProcessTable"],
+      name: "ProcessRunnerTests",
+      dependencies: ["ProcessRunner", "ProcessTable", "SharedByTheTests"],
       swiftSettings: strict),
   ]
 )

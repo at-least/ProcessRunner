@@ -1,5 +1,6 @@
 import Foundation
 import ProcessRunner
+import SharedByTheTests
 import SignalsAtTheStart
 import Synchronization
 
@@ -57,20 +58,8 @@ let words = CommandLine.arguments.dropFirst()
 let place = words.first ?? ""
 let file = words.dropFirst().first ?? "/dev/null"
 
-/// The seconds to end of a program that ends by itself once it is asked to, and those that a look for what a program has
-/// done has: far more than a machine that is held takes for either, so that only a fault has the program killed or the look
-/// find nothing. They have to stay below the 300 seconds that the programs run for (`sleep 300`, `runningFor300Seconds`), so
-/// that one which a fault left alone is not taken for one that ended as it was asked, and below `boundOfAPlace` of
-/// Tests/ProcessRunnerAcceptance/Fixtures.swift, twice the 120 that the tests have by this name too, so that a look which
-/// finds nothing says so before the place is stopped.
-let timeThatOnlyAFaultTakes: Duration = .seconds(120)
-
 /// The looks of 10 milliseconds each that take that time. Made here, as the handler looks too.
 let looksThatOnlyAFaultTakes = Int(timeThatOnlyAFaultTakes / .milliseconds(10))
-
-/// Of a wait for a program that ends once a file is there. More than the look has that is made before that file is written,
-/// so that the look says first what it did not find, and less than `boundOfAPlace`, so that the wait still says its end.
-let boundOfAWaitBesideALook: Duration = .seconds(180)
 
 /// By the system alone, as the report calls it in the signal handler.
 private func write(_ text: StaticString) {
@@ -198,24 +187,19 @@ func giveASecondReport() {
       }))
 }
 
-/// For a shell, to run for some 300 seconds and end with 5, so that one left running ends. In short turns, as a shell does
-/// what it traps for a signal only between two programs.
-let runningFor300Seconds =
-  "i=0; while [ $i -lt 6000 ]; do sleep 0.05; i=$((i + 1)); done; exit 5"
-
 /// Its trap says that the signal reached it.
 let trapping = """
   trap 'echo forwarded > "$1"; exit 1' INT
   : > "$1.ready"
   [ "$2" = asks ] && kill -INT $PPID
-  \(runningFor300Seconds)
+  \(runningInAShell)
   """
 
 /// Takes a signal as a program that uses this library does: it cleans up at the first and ends at once at a second.
 let cleaningUp = """
   trap 'trap - INT TERM; [ "$2" = asks ] && kill -INT $PPID; sleep 0.3; echo cleaned > "$1"; exit 0' INT TERM
   : > "$1.ready"
-  \(runningFor300Seconds)
+  \(runningInAShell)
   """
 
 /// Ignores the signal of its second word, as one started by nohup does a SIGHUP and one that reads the error of its
@@ -224,25 +208,25 @@ let ignoringTheSignalAndCleaningUpAtSIGTERM = """
   trap '' "$2"
   trap 'echo cleaned > "$1"; exit 0' TERM
   : > "$1.ready"
-  \(runningFor300Seconds)
+  \(runningInAShell)
   """
 
 /// Cleans up at a signal, and is done with that only once it finds the file that says so.
 let cleaningUpOnceAFileIsThere = """
-  trap 'i=0; while [ ! -e "$1.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done
+  trap '\(holdingInAShell(untilThereIs: #""$1.may-end""#))
     echo cleaned > "$1"; exit 0' INT TERM
   : > "$1.ready"
-  \(runningFor300Seconds)
+  \(runningInAShell)
   """
 
 /// Writes each signal it is sent and goes on, so that a second one is seen, and so that a file never made says that none
-/// was sent. It ends with 4 once it finds the file that `letItEnd` makes, and with 5 after 300 seconds without it, so that
+/// was sent. It ends with 4 once it finds the file that `letItEnd` makes, and with 5 after `secondsThatAProgramRuns` without it, so that
 /// one left running ends. In perl, as a shell that waits for a program takes a SIGINT by how that one ended.
 let writingItsSignals = #"""
   for my $name ("INT", "TERM", "HUP", "PIPE") {
     $SIG{$name} = sub { open(F, ">>$ARGV[0]"); print F "$name\n"; close F };
   }
-  my $end = time + 300;
+  my $end = time + \#(secondsThatAProgramRuns);
   open(F, ">$ARGV[0].ready"); close F;
   until (-e "$ARGV[0].may-end") {
     exit 5 if time > $end;
@@ -274,7 +258,7 @@ let startingOneInItsGroup = #"""
     open(F, ">$file.pid"); print F $$; close F;
     exec("perl", "-e", $program, $file) or exit 5;
   }
-  sleep 300;
+  sleep \#(secondsThatAProgramRuns);
   """#
 
 /// Lets a program that writes its signals end once it has written what it was sent, so that nothing hangs on how long that
@@ -294,22 +278,11 @@ func letItEndOnceItsFileHoldsText() {
 
 func letItEnd() throws { try Data().write(to: URL(fileURLWithPath: "\(file).may-end")) }
 
-/// Asked by a program of the cleanup's, as a signal has come by then.
-func isRunning(_ pid: Int32) throws -> Bool {
-  let state = try attempt(
-    ["ps", "-o", "stat=", "-p", "\(pid)"], stoppingAfter: timeThatOnlyAFaultTakes,
-    atASignal: .runsAsCleanup
-  )
-  .output
-  return !state.isEmpty && !state.hasPrefix("Z")
-}
-
 /// It ends with 0 once it finds the file that `letItEnd` makes, so a signal raised before that comes while it runs, and with
-/// 5 after some 300 seconds without it, so that one left running ends.
+/// 5 after `secondsThatAProgramRuns` without it, so that one left running ends.
 let runningUntilItIsLetEnd = [
   "sh", "-c",
-  #"i=0; while [ ! -e "$1.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done"#,
-  "sh", file,
+  holdingInAShell(untilThereIs: #""$1.may-end""#), "sh", file,
 ]
 
 /// Its file is there once it ran.
@@ -601,8 +574,8 @@ func readBackByADescriptorThatIsNotOpenForThat() throws {
   let itsWords = [
     "sh", "-c",
     #"perl -e "$3" "$1.folder" || exit 6; "#
-      + #"echo printed >&2; : > "$1.ready"; i=0; while [ ! -e "$1.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; "#
-      + #"i=$((i + 1)); done; exit "$2""#, "sh", file, try fourthWord(), writingThePathOfItsFolder,
+      + #"echo printed >&2; : > "$1.ready"; \#(holdingInAShell(untilThereIs: #""$1.may-end""#)); exit "$2""#,
+    "sh", file, try fourthWord(), writingThePathOfItsFolder,
   ]
   print("its words are \(Running.firstWords(of: itsWords))")
   Thread {
@@ -654,7 +627,7 @@ func sayWhatTheCallOfTheThirdWordGives(
 func sayWhatIsGivenOfOnePastItsBoundThatHasEnded() throws {
   let script = #"""
     my ($own, $itself) = (getppid, $$);
-    sub holds { for (1 .. 6000) { return if `ps -o stat= -p $_[0]` =~ $_[1]; select undef, undef, undef, 0.01 } }
+    sub holds { for (1 .. 100 * \#(secondsThatAProgramRuns)) { return if `ps -o stat= -p $_[0]` =~ $_[1]; select undef, undef, undef, 0.01 } }
     unless (fork) { holds($itself, qr/Z/); kill CONT => $own; exit 0 }
     kill STOP => $own; holds($own, qr/T/);
     syswrite STDOUT, "x" x 3000;
@@ -814,10 +787,10 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     let isInAnotherGroup = which.hasPrefix("another-group")
     let child =
       (isInAnotherGroup ? "setpgrp(0, 0); " : "")
-      + #"open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
+      + #"open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "\#(secondsThatAProgramRuns)")"#
     let itsEnd =
       which == "of-one-that-had-ended"
-      ? #"while [ ! -e "$2" ]; do sleep 0.05; done; exit 4"# : "wait"
+      ? #"\#(holdingInAShell(untilThereIs: #""$2""#)); exit 4"# : "wait"
     let program = try Running(
       ["sh", "-c", #"perl -e "$1" "$2" & "# + itsEnd, "sh", child, file], output: .ofThisProcess,
       errors: .ofThisProcess, endingWithin: isInAnotherGroup ? .seconds(1) : .zero)
@@ -955,7 +928,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
 
   func goOnPastAKilledProgramThatIsNotOver() throws {
     let program = try Running(
-      ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .zero)
+      sleeping, output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .zero)
     let pid = program.pid
     try Data("\(pid)".utf8).write(to: URL(fileURLWithPath: file), options: .atomic)
     try waitForTheFile("\(file).may-end") {
@@ -995,7 +968,7 @@ func writeScriptOfNoInterpreter() throws {
   func startOneThatStartsAnotherGroup() throws -> Running {
     let child =
       #"setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F getppid(), " $$"; close F; "#
-      + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
+      + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "\#(secondsThatAProgramRuns)")"#
     let words = ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, file]
     let program = try Running(
       words, output: .ofThisProcess, errors: .ofThisProcess,
@@ -1107,7 +1080,8 @@ func work() throws {
   case "in-the-wait-of-run":
     try refuseWhereSIGINTIsNotTaken()
     try run(
-      ["sh", "-c", "kill -INT $PPID; exec sleep 300"], output: .ofThisProcess,
+      ["sh", "-c", "kill -INT $PPID; exec sleep \(secondsThatAProgramRuns)"],
+      output: .ofThisProcess,
       errors: .ofThisProcess)
   case "attempts-one-that-sends-the-signal":
     try refuseWhereSIGINTIsNotTaken()
@@ -1120,7 +1094,8 @@ func work() throws {
     giveASecondReport()
     // the shell sends it by itself, and starts no other process for that
     let program = try Running(
-      ["sh", "-c", "kill -INT $PPID; exec sleep 300"], output: .ofThisProcess,
+      ["sh", "-c", "kill -INT $PPID; exec sleep \(secondsThatAProgramRuns)"],
+      output: .ofThisProcess,
       errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
     let pid = program.pid
     defer {
@@ -1175,7 +1150,10 @@ func work() throws {
     _ = try program.wait(stoppingAfter: programTimeBound)
   case "ignored", "ignored-in-a-wait-of-no-time":
     let program = try Running(
-      ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 300"#, "sh", file],
+      [
+        "sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep \#(secondsThatAProgramRuns)"#, "sh",
+        file,
+      ],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .seconds(1))
     try untilReady()
     try raiseSIGINT()
@@ -1189,9 +1167,9 @@ func work() throws {
     // a process it leaves behind writes half a second after it
     let late = """
       sh -c ': > "$1.ready"
-        i=0; while kill -0 "$2" 2>/dev/null; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done
+        \(holdingInAShell(while: #"kill -0 "$2" 2>/dev/null"#))
         sleep 0.5; echo late > "$1"' sh "$1" $$ &
-      i=0; while [ ! -e "$1.ready" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done
+      \(holdingInAShell(untilThereIs: #""$1.ready""#))
       kill -INT $PPID
       wait
       """
@@ -1205,8 +1183,8 @@ func work() throws {
     let script = """
       trap '' INT
       perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
-        exec("sleep", "300")' "$1" &
-      i=0; while [ ! -e "$1" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done
+        exec("sleep", "\(secondsThatAProgramRuns)")' "$1" &
+      \(holdingInAShell(untilThereIs: #""$1""#))
       kill -INT $PPID
       wait
       """
@@ -1217,8 +1195,8 @@ func work() throws {
   case "other-group-of-one-that-ends-at-once":
     let script = """
       perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
-        exec("sleep", "300")' "$1" &
-      i=0; while [ ! -e "$1" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done
+        exec("sleep", "\(secondsThatAProgramRuns)")' "$1" &
+      \(holdingInAShell(untilThereIs: #""$1""#))
       : > "$1.ready"
       wait
       """
@@ -1236,13 +1214,13 @@ func work() throws {
     _ = try program.wait(stoppingAfter: programTimeBound)
   case "starts-in-the-ended-of-its-report", "starts-in-the-ended-of-its-report-as-cleanup":
     let program = try Running(
-      ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess,
+      sleeping, output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes)
     try raiseSIGINT()
     _ = try program.wait(stoppingAfter: programTimeBound)
   case "waited-for-elsewhere", "waited-for-elsewhere-and-ended-after-what-it-started",
     "waited-for-elsewhere-and-killed-first":
-    let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
     let pid = program.pid
     try raiseSIGINT()
     // as a process that waits for every child of its own does
@@ -1355,18 +1333,18 @@ func work() throws {
         "the third word of \(place) is \(other): give before-the-first-look or in-the-first-look")
     }
   case "no-file-left-to-open":
-    let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
     try withNoFileLeftToOpen { try raiseSIGINT() }
     _ = try program.wait(stoppingAfter: programTimeBound)
   case "killed-first-after-a-signal-with-no-file-left-to-open":
-    let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
     try withNoFileLeftToOpen { try raiseSIGINT() }
     try holdUntilItHasEnded(program.pid)
     say(try program.killThenEndWhatItStarted())
   case "refused-after-a-signal-with-still-no-file-left-to-open":
     let call = words.dropFirst(2).first ?? ""
     let program = try Running(
-      ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess,
+      sleeping, output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes,
       atASignal: call == "wait-for-one-of-the-cleanup" ? .runsAsCleanup : .endsAsWork)
     print("its number is \(program.pid)")
@@ -1406,7 +1384,10 @@ func work() throws {
     _ = try program.wait(stoppingAfter: programTimeBound)
   case "asked-how-it-ended-after-the-signal":
     let program = try Running(
-      ["sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep 300"#, "sh", file],
+      [
+        "sh", "-c", #"trap '' INT TERM; : > "$1.ready"; sleep \#(secondsThatAProgramRuns)"#, "sh",
+        file,
+      ],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .seconds(1))
     try untilReady()
     try raiseSIGINT()
@@ -1422,7 +1403,7 @@ func work() throws {
     while try isRunning(pid) { usleep(10_000) }
     print("the program has ended")
   case "asked-how-it-ended-as-the-signal-comes":
-    let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
     try interruptOnAThreadOfItsOwn()
     while interruptingSignal == nil { usleep(1_000) }
     do {
@@ -1434,7 +1415,7 @@ func work() throws {
     }
   case "ended-after-what-it-started-during-another-start":
     let program = try Running(
-      ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .seconds(1))
+      sleeping, output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .seconds(1))
     let pid = program.pid
     let (otherEnded, programEnded) = try holdAnotherStartUntilTheProgramHasEnded()
     Thread {
@@ -1446,7 +1427,7 @@ func work() throws {
     _ = try program.endWhatItStartedThenItself()
     otherEnded.wait()
   case "asked-to-end-during-another-start":
-    var program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    var program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
     let (otherEnded, programEnded) = try holdAnotherStartUntilTheProgramHasEnded()
     program.askToEnd()
     while try program.howItEnded() == nil { usleep(10_000) }
@@ -1454,7 +1435,7 @@ func work() throws {
     otherEnded.wait()
     print("the program ended with \(try program.wait(stoppingAfter: programTimeBound))")
   case "let-go-during-another-start":
-    let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
     let (otherEnded, programEnded) = try holdAnotherStartUntilTheProgramHasEnded()
     _ = consume program
     programEnded.signal()
@@ -1470,7 +1451,7 @@ func work() throws {
     let program = try Running(
       [
         "sh", "-c",
-        #"i=0; while [ ! -e "$1" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done; exit 4"#,
+        #"\#(holdingInAShell(untilThereIs: #""$1""#)); exit 4"#,
         "sh", file,
       ],
       output: .ofThisProcess, errors: .ofThisProcess, atASignal: .runsAsCleanup)
@@ -1518,7 +1499,7 @@ func work() throws {
   case "during-a-start":
     let (input, output) = try signalDuringTheStartOfAProgramOfTheseFiles()
     try sayWhatEndedThenWait(
-      for: Running(["sleep", "300"], input: input, output: .file(output), errors: .ofThisProcess))
+      for: Running(sleeping, input: input, output: .file(output), errors: .ofThisProcess))
   case "during-a-start-of-the-cleanup":
     let (input, output) = try signalDuringTheStartOfAProgramOfTheseFiles()
     let program = try Running(
@@ -1616,7 +1597,7 @@ func work() throws {
       ["perl", "-e", writingItsSignals, file], output: .ofThisProcess, errors: .ofThisProcess,
       atASignal: .runsAsCleanup)
     let ofTheWork = try Running(
-      ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess,
+      sleeping, output: .ofThisProcess, errors: .ofThisProcess,
       endingWithin: timeThatOnlyAFaultTakes)
     try untilReady()
     raise(signal.number)
@@ -1688,8 +1669,8 @@ func work() throws {
     try refuseWhereSIGINTIsNotTaken()
     let script = """
       perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
-        exec("sleep", "300")' "$1" &
-      i=0; while [ ! -e "$1.may-end" ] && [ $i -lt 6000 ]; do sleep 0.05; i=$((i + 1)); done
+        exec("sleep", "\(secondsThatAProgramRuns)")' "$1" &
+      \(holdingInAShell(untilThereIs: #""$1.may-end""#))
       """
     let program = try Running(
       ["sh", "-c", script, "sh", file], output: .file("/dev/null"), errors: .file("/dev/null"),
@@ -1716,9 +1697,12 @@ func work() throws {
   case "twice-as-the-cleanups-program-runs":
     let first = try signalOfTheThirdWord()
     let second = try signalNamed(by: words.dropFirst(3).first, "fourth")
-    // it ignores both, so that only what kills it ends it before its 300 seconds, which are longer than the test waits
+    // it ignores both, so that only what kills it ends it before its `secondsThatAProgramRuns`, which are more than the test waits
     let program = try Running(
-      ["sh", "-c", #"trap '' INT TERM; echo $$ > "$1"; exec sleep 300"#, "sh", file],
+      [
+        "sh", "-c", #"trap '' INT TERM; echo $$ > "$1"; exec sleep \#(secondsThatAProgramRuns)"#,
+        "sh", file,
+      ],
       output: .ofThisProcess, errors: .ofThisProcess, atASignal: .runsAsCleanup)
     try untilItsFileHoldsText()
     // the first is handled as this returns
@@ -1729,7 +1713,8 @@ func work() throws {
     try handleSignals()
     raise(SIGTERM)
     let end = try Running(
-      ["sh", "-c", #"sleep 300 & echo $! > "$1""#, "sh", file], output: .file("/dev/null"),
+      ["sh", "-c", #"sleep \#(secondsThatAProgramRuns) & echo $! > "$1""#, "sh", file],
+      output: .file("/dev/null"),
       errors: .file("/dev/null"), atASignal: .runsAsCleanup
     ).wait(stoppingAfter: programTimeBound)
     print("the cleanup's program ended with \(end)")
@@ -1737,12 +1722,12 @@ func work() throws {
     let first = try signalOfTheThirdWord()
     let second = try signalNamed(by: words.dropFirst(3).first, "fourth")
     // it sends the second once it is asked to end for the first: two that wait at once are taken in the order of their
-    // numbers, or as one. It goes on after that until it is killed, or for 300 seconds, which is longer than the test
+    // numbers, or as one. It goes on after that until it is killed, or for `secondsThatAProgramRuns`, which are more than the test
     // waits for this process: one that ended as this process is gone would pass for one that was killed. In perl, as a
     // shell writes a line of its own where a program it waits for, as a sleep, ends by the signal to their group
     let script = #"""
       my ($file, $first, $second, $parent) = @ARGV;
-      my $end = time + 300;
+      my $end = time + \#(secondsThatAProgramRuns);
       # where this process was killed alone perl has another parent, the system's first process, which is not to be sent any
       sub signal_parent { kill($_[0], $parent) if getppid() == $parent }
       $SIG{INT} = $SIG{TERM} = sub { signal_parent($second) };
@@ -1800,7 +1785,7 @@ func work() throws {
     }
     try refuseWhereIsNotTaken(number, named: "signal \(number)")
     _ = signal(number, SIG_IGN)
-    let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+    let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
     raise(number)
     _ = try program.wait(stoppingAfter: .seconds(5))
   case "ignored-from-the-start":
@@ -1938,8 +1923,8 @@ func work() throws {
   case "ends-one-after-a-child-that-it-does-not-wait-for":
     let startingOneAndNotWaitingForIt = #"""
       defined(my $child = fork) or exit 5;
-      if (!$child) { setpgrp(0, 0); open(F, ">$ARGV[0].ready"); close F; exec("sleep", "300") or exit 5 }
-      my $end = time + 300;
+      if (!$child) { setpgrp(0, 0); open(F, ">$ARGV[0].ready"); close F; exec("sleep", "\#(secondsThatAProgramRuns)") or exit 5 }
+      my $end = time + \#(secondsThatAProgramRuns);
       until (-e "$ARGV[0].may-end") { exit 5 if time > $end; select(undef, undef, undef, 0.05) }
       """#
     let program = try Running(
@@ -2023,7 +2008,7 @@ func work() throws {
     case "ends-one-of-which-a-process-cannot-be-ended": try endOneOfWhichAProcessCannotBeEnded()
     case "asks-one-with-no-file-left-to-open-and-ends-it-once-there-is":
       var program = try Running(
-        ["sh", "-c", #"trap : TERM; : > "$1.ready"; "# + runningFor300Seconds, "sh", file],
+        ["sh", "-c", #"trap : TERM; : > "$1.ready"; "# + runningInAShell, "sh", file],
         output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .milliseconds(200))
       try untilReady()
       print("its number is \(program.pid)")
@@ -2036,11 +2021,11 @@ func work() throws {
     case "asks-one-again-once-files-can-be-opened":
       let child =
         #"setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]); "#
-        + #"exec("sleep", "300")"#
+        + #"exec("sleep", "\#(secondsThatAProgramRuns)")"#
       var program = try Running(
         [
           "sh", "-c",
-          #"trap : TERM; perl -e "$1" "$2" & while [ ! -e "$2.may-end" ]; do sleep 0.05; done; exit 4"#,
+          #"trap : TERM; perl -e "$1" "$2" & \#(holdingInAShell(untilThereIs: #""$2.may-end""#)); exit 4"#,
           "sh",
           child, file,
         ], output: .ofThisProcess, errors: .ofThisProcess)
@@ -2068,7 +2053,7 @@ func work() throws {
     case "starts-one-whose-score-cannot-be-written-back":
       let isRefused = words.dropFirst(2).first == "is-refused"
       if isRefused { try writeScriptOfNoInterpreter() }
-      try startOneOfTheseWords(isRefused ? [file] : ["sleep", "300"]) { output in
+      try startOneOfTheseWords(isRefused ? [file] : sleeping) { output in
         try haveTheScoreNotWrittenBack()
         _ = unsafe open(output, O_RDONLY)
         return {}
@@ -2099,7 +2084,6 @@ func work() throws {
       defer { letFilesBeOpened() }
       say(try program.endWhatItStartedThenItself())
     case "ends-one-with-no-file-left-to-open":
-      let sleeping = ["sleep", "300"]
       let nowhere = OutputDestination.file("/dev/null")
       do {
         switch words.dropFirst(2).first ?? "" {
@@ -2141,7 +2125,7 @@ func work() throws {
       }
     case "attempts-two-at-once-with-few-files-left-to-open":
       let script =
-        #"touch "$1.$2"; i=0; while [ ! -e "$1.may-end" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done; "#
+        #"touch "$1.$2"; \#(holdingInAShell(untilThereIs: #""$1.may-end""#)); "#
         + #"echo "$2""#
       let haveEnded = DispatchSemaphore(value: 0)
       // two for each, and one that a start opens by itself and closes, one start at a time
@@ -2170,7 +2154,7 @@ func work() throws {
       let couldBeLookedAt = how == "once-it-was-asked-with-files-left-to-open-then"
       let hadBeenAsked = how == "once-it-was-asked" || couldBeLookedAt
       var program = try Running(
-        hadBeenAsked ? ["sleep", "300"] : ["true"], output: .ofThisProcess, errors: .ofThisProcess)
+        hadBeenAsked ? sleeping : ["true"], output: .ofThisProcess, errors: .ofThisProcess)
       if couldBeLookedAt { program.askToEnd() }
       if !hadBeenAsked || couldBeLookedAt { try holdUntilItHasEnded(program.pid) }
       let letFilesBeOpened = leaveNoFileToOpen()
@@ -2196,14 +2180,14 @@ func work() throws {
       }
     case "no-file-left-to-open-after-the-signal":
       let program = try Running(
-        ["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess,
+        sleeping, output: .ofThisProcess, errors: .ofThisProcess,
         endingWithin: timeThatOnlyAFaultTakes)
       try raiseSIGINT()
       let letFilesBeOpened = leaveNoFileToOpen()
       defer { letFilesBeOpened() }
       _ = try program.wait(stoppingAfter: programTimeBound)
     case "ends-one-where-proc-holds-no-process":
-      let program = try Running(["sleep", "300"], output: .ofThisProcess, errors: .ofThisProcess)
+      let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
       // its cleanup starts a program, which the empty folder does not hold
       let itsRoot = unsafe open("/", O_RDONLY | O_DIRECTORY)
       defer { if unsafe fchdir(itsRoot) != 0 || chroot(".") != 0 { print("still in \(file)") } }
@@ -2224,13 +2208,15 @@ func work() throws {
       // the empty folder holds no program to start
       if file == "/dev/null" {
         let (end, text) = try attemptInOneLog(
-          ["sh", "-c", "echo printed; exec sleep 300"], stoppingAfter: .seconds(1))
+          ["sh", "-c", "echo printed; exec sleep \(secondsThatAProgramRuns)"],
+          stoppingAfter: .seconds(1))
         print("it printed \(text)")
         say(end)
       }
     case "asks-one-to-end-with-no-file-left-to-open":
       var program = try Running(
-        ["sh", "-c", "sleep 300 & wait"], output: .ofThisProcess, errors: .ofThisProcess,
+        ["sh", "-c", "sleep \(secondsThatAProgramRuns) & wait"], output: .ofThisProcess,
+        errors: .ofThisProcess,
         endingWithin: timeThatOnlyAFaultTakes)
       // so that its number alone says that the processes could not be read
       try waitForTheFile("the table") { try program.processes().count == 2 }
@@ -2250,7 +2236,7 @@ func work() throws {
         [
           // it is there once what it started has a group of its own: one that has none yet is in no look, and runs on after this
           "sh", "-c",
-          #"perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].ready"); close F; exec("sleep", "300")' "$1" & wait $!"#,
+          #"perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].ready"); close F; exec("sleep", "\#(secondsThatAProgramRuns)")' "$1" & wait $!"#,
           "sh", file,
         ], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
       try untilReady()
@@ -2266,7 +2252,7 @@ func work() throws {
       try takeWhatLosesItsParentAsTheFirstProcessOfAContainerDoes()
       let child =
         (words.dropFirst(2).first ?? "")
-        + #"; open(F, ">$ARGV[0].ready"); close F; exec("sleep", "300")"#
+        + #"; open(F, ">$ARGV[0].ready"); close F; exec("sleep", "\#(secondsThatAProgramRuns)")"#
       let program = try Running(
         ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, file], output: .ofThisProcess,
         errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
@@ -2296,7 +2282,7 @@ func work() throws {
               == true
           }
           try Data("\(getpid())".utf8).write(to: URL(fileURLWithPath: file), options: .atomic)
-          sleep(300)
+          sleep(UInt32(secondsThatAProgramRuns))
         } catch {
           print("its main thread has not ended: \(error)")
         }

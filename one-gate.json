@@ -15,7 +15,7 @@
           "step": "unit",
           "run": ["swift", "test", "--skip-build", "--filter", "ProcessRunnerTests"],
           "stops-after": 300,
-          "reads": ["Package.swift", "README.md", "Sources", "Tests/ProcessRunnerTests"],
+          "reads": ["Package.swift", "README.md", "Sources", "Tests/ProcessRunnerTests", "Tests/SharedByTheTests"],
           "fix": "mend the test, or what it tests"
         },
         {

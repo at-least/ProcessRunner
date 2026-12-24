@@ -1,13 +1,13 @@
 import Foundation
 import ProcessTable
+import SharedByTheTests
 import Testing
 
 @testable import ProcessRunner
 
-/// Holds until `ps` shows the process as stopped, or as one that is not. Far more time than a machine that is held takes for that
-/// fails the test.
+/// Holds until `ps` shows the process as stopped, or as one that is not.
 private func wait(until isStopped: Bool, _ pid: pid_t) throws {
-  let limit = ContinuousClock.now + .seconds(120)
+  let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
   while true {
     let state = try answer(["ps", "-o", "stat=", "-p", "\(pid)"])
     if state.hasPrefix("T") == isStopped { return }
@@ -27,7 +27,7 @@ func aStoppedChildHasNotEndedAndItsEndIsReadOnceItHas(isKilledAsItIsStopped: Boo
   defer { try? FileManager.default.removeItem(at: folder) }
   let file = folder.appending(path: "file")
   let running = try Running(
-    ["sh", "-c", #"while [ ! -e "$1" ]; do sleep 0.01; done; exit 7"#, "sh", file.path],
+    ["sh", "-c", holdingInAShell(untilThereIs: #""$1""#) + "; exit 7", "sh", file.path],
     output: .file("/dev/null"), errors: .file("/dev/null"))
   let pid = try #require(try running.processes().first)
   func read() throws -> [Int32] {
@@ -47,7 +47,7 @@ func aStoppedChildHasNotEndedAndItsEndIsReadOnceItHas(isKilledAsItIsStopped: Boo
     #expect(try read() == [0, 0, 0], "it goes on")
     try Data().write(to: file)
   }
-  let limit = ContinuousClock.now + .seconds(120)
+  let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
   while try read()[0] == 0 {
     try #require(ContinuousClock.now < limit, "\(pid) has not ended")
     usleep(10_000)
