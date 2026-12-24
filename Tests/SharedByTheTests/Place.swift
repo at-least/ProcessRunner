@@ -1,0 +1,354 @@
+import Foundation
+public import ProcessRunner
+
+/// What the test program, `signalled-program`, does in a process of its own, by the word that it is started with: each place
+/// starts programs, most of them as a signal comes, prints what the library says of them, and then cleans up.
+///
+/// The compiler holds the two sides together. The tests start the program by a value of this alone, and the program goes by a
+/// switch over it with no `default`, so a case that is added, or whose words change, does not compile until both have it. The
+/// way there and back is the compiler's own too: a value is one word, in JSON, by the `Codable` that it writes for an enum.
+///
+/// `file` is the path of a file that the programs of the place write. It may be read in the folder that the place runs in.
+/// Beside it stand files whose names begin with its own, as `<file>.ready`, which a program makes once it takes its signals,
+/// and `<file>.may-end`, which lets one end.
+public enum Place: Codable, Sendable {
+  // MARK: a signal comes
+
+  case inAWait(file: String)
+  case withNoReport(file: String)
+  case inTheWaitOfRun
+  /// The script is in perl, and has the file as its first word.
+  case attemptsOneThatSendsTheSignal(file: String, script: String)
+  /// After the one that every place gives before it starts anything.
+  case givesASecondReport
+  case beforeAWait(file: String)
+  case beforeAWaitWithNoBound(file: String)
+  case beforeAWaitForOneThatIgnoresTheSignal(file: String, signal: SignalToEnd)
+  case beforeAWaitForOneThatWritesItsSignals(file: String, signal: SignalToEnd)
+  /// A SIGHUP follows the first signal.
+  case beforeAWaitAsTheTerminalIsClosed(file: String, first: SignalToEnd)
+  case ignored(file: String)
+  case ignoredInAWaitOfNoTime(file: String)
+  case group(file: String)
+  case otherGroup(file: String)
+  case otherGroupOfOneThatEndsAtOnce(file: String)
+  case startsInTheEndedOfItsReport(file: String)
+  case startsInTheEndedOfItsReportAsCleanup(file: String)
+  case endsOneAfterWhatItStartedAsASignalComes(file: String, when: LookOfAnEnd)
+  case letGoAfterTheSignal(file: String)
+  case askedToEndBeforeTheSignal(file: String)
+  case askedToEndAfterTheSignal(file: String)
+  case askedHowItEndedAfterTheSignal(file: String)
+  case askedHowItEndedAsTheSignalComes
+  case askedHowOneThatHadEndedDidAfterTheSignal
+  case asOneLetGoOfEnds(file: String)
+  case asOnePastItsTimeEnds(file: String)
+  case asOneEndsAfterWhatItStarted(file: String)
+  case endsAsTheSignalComes
+  case betweenPrograms
+  case twice(file: String, first: SignalToEnd, second: SignalToEnd)
+  case aSecondSignalComesAsWhatOneLeftIsEnded(file: String)
+  case aSignalComesAsWhatAKilledOneLeftIsEnded(file: String)
+  /// For `endsOneAfterWhatItStartedAsASignalComes`, whose program this is.
+  case runsOneThatWritesItsSignals(file: String)
+  #if os(Linux)
+    case endsOneThatLeftAnEndedProcessInItsGroup(file: String)
+  #endif
+
+  // MARK: a start as a signal comes, or after one
+
+  /// The first two make `<file>.input` and `<file>.output` alone.
+  case duringAStart(file: String, signal: SignalToEnd)
+  case duringAStartOfTheCleanup(file: String, signal: SignalToEnd)
+  case refusedAsTheSignalComes(file: String)
+  case runningRefusedAfterASignal(file: String)
+  case runRefusedAfterASignal(file: String)
+  case attemptRefusedAfterASignal(file: String)
+  case answerRefusedAfterASignal(file: String)
+  case manyWordsRefusedAfterASignal
+  case noSuchProgramAfterASignal
+
+  // MARK: programs of the cleanup's
+
+  case runningInTheCleanup(file: String)
+  case runInTheCleanup(file: String)
+  case attemptInTheCleanup(file: String)
+  case answerInTheCleanup(file: String)
+  case readmesCleanup(folder: String)
+  case askedHowTheCleanupsProgramEnded(file: String)
+  case letGoInTheCleanup(file: String)
+  case cleanupAsTheSignalComes(file: String)
+  case cleanupLeavesAProgram(file: String)
+  case oneOfEachKindRunsAsTheSignalComes(file: String, signal: SignalToEnd, look: LookAtTheCleanups)
+  case endsTheCleanupsProgramThatRanAsTheSignalCame(
+    file: String, signal: SignalToEnd, by: EndOfTheCleanups)
+  case endsTheCleanupsProgramAfterWhatItStarted(file: String)
+  case theCleanupsProgramEndsByItselfAndLeavesAnotherGroup(file: String)
+  case theWorksProgramRunsWhereOneOfTheCleanupsDid(file: String)
+  case twiceAsTheCleanupsProgramRuns(file: String, first: SignalToEnd, second: SignalToEnd)
+
+  // MARK: signals that are ignored
+
+  /// The signal is to be ignored as the process begins.
+  case ignoredFromTheStart(file: String, signal: SignalToEnd)
+  /// SIGCHLD is to be ignored as the process begins.
+  case startedWithSIGCHLDIgnored
+  case ignoredByItself(signal: SignalWhoseDefaultLeavesNoCore)
+  case raisesASignalItIgnoredItself(signal: SignalToEnd)
+  case readerGone
+  case readerGoneInTheCleanup(file: String)
+  case readerGoneWhereItsSignalWasIgnoredBeforeHandleSignals(file: String)
+  case readerGoneWhereItsSignalWasIgnoredBeforeTheFirstStart(file: String)
+  case readerGoneWhereItsSignalWasIgnoredAfterTheFirstStart(file: String)
+
+  // MARK: an end that something else of the process takes
+
+  case waitedForElsewhere
+  case waitedForElsewhereAndEndedAfterWhatItStarted
+  case waitedForElsewhereAndKilledFirst
+  case aSignalComesAfterOneWasWaitedForElsewhere(file: String)
+  case twoSignalsComeAfterOneWasWaitedForElsewhere(file: String)
+  #if os(Linux)
+    case waitedForElsewhereAsItIsKilledFirst
+  #endif
+
+  // MARK: another start holds meanwhile
+
+  /// Each makes `<file>.input` and `<file>.output` alone.
+  case endedAfterWhatItStartedDuringAnotherStart(file: String)
+  case askedToEndDuringAnotherStart(file: String)
+  case letGoDuringAnotherStart(file: String)
+
+  // MARK: no file is left to open, or few
+
+  case noFileLeftToOpen
+  case killedFirstAfterASignalWithNoFileLeftToOpen
+  case refusedAfterASignalWithStillNoFileLeftToOpen(call: CallThatThrowsForNoSignal)
+  case refusedAsTheSignalComesWithNoFileLeftToOpen(file: String)
+  case asksAsTheSignalComesWithNoFileLeftToOpen
+  case printsAfterASignalWithNoFileLeftToOpen(call: CallThatGivesText)
+  case printsWithFewFilesLeftToOpen(file: String, call: CallThatGivesText, left: Int)
+  #if os(Linux)
+    case noFileLeftToOpenAfterTheSignal
+    case endsOneWithNoFileLeftToOpen(file: String, call: CallThatEndsPastABoundOrAtOnce)
+    case endsOneAfterWhatItStartedWithNoFileLeftToOpen(file: String, when: FirstLookWithNoFile)
+    case endsOneAfterWhatItStartedUntilNoFileIsLeftToOpen(file: String)
+    case endsOneThatHadEndedWithNoFileLeftToOpen(
+      call: CallThatEndsOneThatHadEnded, how: HowItHadEnded)
+    case asksOneToEndWithNoFileLeftToOpen
+    case asksOneWithNoFileLeftToOpenAndEndsItOnceThereIs(file: String)
+    case asksOneAgainOnceFilesCanBeOpened(file: String)
+    case attemptsTwoAtOnceWithFewFilesLeftToOpen(file: String)
+    /// It makes `<file>.input` and `<file>.output` alone.
+    case startsOneAsAnotherThreadTakesTheLastFiles(file: String)
+  #endif
+
+  // MARK: ends that need more of the system
+
+  case endsOneAfterAChildThatItDoesNotWaitFor(file: String)
+  #if os(Linux)
+    case endsOneOfWhichAProcessCannotBeEnded(file: String, which: ProcessThatCannotBeEnded)
+    /// It starts `goesOnPastAKilledProgramThatIsNotOver`, whose program it holds.
+    case holdsBackTheEndOfTheProgramOfAnotherPlace(file: String, call: EndOfOneHeldBack)
+    case goesOnPastAKilledProgramThatIsNotOver(file: String, call: EndOfOneHeldBack)
+    /// What the program does first in perl, as `setpgrp(0, 0)`, or nothing.
+    case letsGoOfOneThatLeavesWhatNobodyWaitsFor(file: String, first: String)
+    /// `newRoot` is an empty folder, where no /proc is. With none an empty /proc is mounted, and the process is to have the
+    /// right to that.
+    case endsOneWhereProcHoldsNoProcess(newRoot: String?)
+    /// It writes its own number to the file, once its main thread has ended.
+    case runsOnAsItsMainThreadHasEnded(file: String)
+  #endif
+
+  // MARK: files, folders and what a program printed
+
+  case anotherThreadHoldsAStream
+  case itsErrorsAreBuffered
+  case writesIntoTheOutputsOfThisProcess
+  /// Into `<file>.output` and `<file>.errors` alone.
+  case writesIntoFilesAndEndsWithAnotherStatusThan0(file: String)
+  /// Its folder is the one that it runs in.
+  case namesFilesInItsOwnFolderForAProgramInAnother
+  case startsOneInTheFolderItRunsInByItsPath
+  case namesAPathThatIsReadInTheFolderItRunsIn(of: PathReadInItsFolder)
+  case startsAScriptOfNoInterpreterWhoseFirstPipeHasNoOtherEndLeft(file: String, first: FirstPipe)
+  /// Of `<file>.input`, `<file>.output` and `<file>.errors`.
+  case saysWhoLocks(file: String)
+  /// Its lines are of `byte`.
+  case saysItsPeakOfMemory(
+    call: CallThatGivesText, mebibytesOfOutput: Int, mebibytesOfErrors: Int, status: Int,
+    byte: UInt8)
+  case answersWithALetterOfManyMarks
+  case readsAPathOfALetterOfManyMarks
+  case givesWhatOnePrintedPastItsBoundThatHasEnded(call: CallThatGivesText, status: Int)
+  /// `script` is in perl: it writes the path of the folder that its program prints into to the file of its first word, which
+  /// is `<file>.folder`.
+  case cannotReadBackWhatItsProgramPrinted(
+    file: String, call: CallThatGivesText, status: Int, script: String, printsInto: FileOfAText,
+    descriptor: DescriptorThatIsNotRead)
+  #if os(Linux)
+    case givesATextThatIsMadeShorterAsItIsRead(file: String, call: CallThatGivesText)
+    /// With a file it starts that, a script of no interpreter, whose output goes to `<file>.output`.
+    case startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed(file: String?)
+    case startsOneWhoseScoreCannotBeWrittenBack(file: String, program: ProgramOfAScore)
+  #endif
+
+  // MARK: variables
+
+  case startsEnvWithItsOwnVariables
+  case startsEnvWithItsOwnVariablesAfterAChange(ChangeOfItsVariables)
+  case changesAVariableNamedByOneLetter
+
+  /// The word that the test program is started with for this place, behind its own path.
+  public var words: [String] {
+    get throws {
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+      return [String(decoding: try encoder.encode(self), as: UTF8.self)]
+    }
+  }
+
+  /// The place of the words that the test program was started with, behind its own path. Refuses any that `words` does not
+  /// give, with those it took and what it wanted.
+  public init(words: [String]) throws {
+    func refused(_ why: String) throws -> Refused {
+      Refused(
+        "the test program was started with \(words), and wants one word, a case of Place with its values as JSON, as "
+          + "\(try Place.duringAStart(file: "/tmp/file", signal: .int).words[0]): \(why). The cases and what each takes stand in "
+          + "Tests/SharedByTheTests/Place.swift")
+    }
+    guard words.count == 1 else { throw try refused("\(words.count) words were given") }
+    do {
+      self = try JSONDecoder().decode(Place.self, from: Data(words[0].utf8))
+    } catch { throw try refused("\(error)") }
+  }
+}
+
+/// A word that is one of a few, and is refused with all of them where it is none.
+public protocol WordOfAFew: RawRepresentable, CaseIterable, Codable, Sendable
+where RawValue == String {}
+
+extension WordOfAFew {
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    let given = try container.decode(String.self)
+    guard let word = Self(rawValue: given) else {
+      throw DecodingError.dataCorruptedError(
+        in: container,
+        debugDescription:
+          "\(given) is given, and one of \(Self.allCases.map(\.rawValue).joined(separator: ", ")) is wanted"
+      )
+    }
+    self = word
+  }
+}
+
+/// The signals that the library takes.
+public enum SignalToEnd: String, WordOfAFew {
+  case int = "INT"
+  case term = "TERM"
+  case hup = "HUP"
+  case pipe = "PIPE"
+
+  public var number: Int32 {
+    switch self {
+    case .int: SIGINT
+    case .term: SIGTERM
+    case .hup: SIGHUP
+    case .pipe: SIGPIPE
+    }
+  }
+}
+
+/// The one that the library takes, and one that it does not.
+public enum SignalWhoseDefaultLeavesNoCore: String, WordOfAFew {
+  case pipe = "PIPE"
+  case usr1 = "USR1"
+}
+
+/// The calls that give what a program printed.
+public enum CallThatGivesText: String, WordOfAFew {
+  case attempt, attemptInOneLog, answer
+
+  public func texts(
+    of words: [String], outputUpTo bytes: Int = programOutputBound,
+    stoppingAfter bound: Duration = timeThatOnlyAFaultTakes
+  ) throws -> [String] {
+    switch self {
+    case .attempt:
+      let (_, output, errors) = try ProcessRunner.attempt(
+        words, outputUpTo: bytes, stoppingAfter: bound)
+      return [output, errors]
+    case .attemptInOneLog:
+      return [
+        try ProcessRunner.attemptInOneLog(words, outputUpTo: bytes, stoppingAfter: bound).log
+      ]
+    case .answer:
+      return [try ProcessRunner.answer(words, outputUpTo: bytes, stoppingAfter: bound)]
+    }
+  }
+}
+
+/// Of `endWhatItStartedThenItself`: the signal comes before the call, or as it has looked once.
+public enum LookOfAnEnd: String, WordOfAFew { case beforeTheFirstLook, inTheFirstLook }
+
+public enum LookAtTheCleanups: String, WordOfAFew { case wait, howItEnded }
+
+public enum EndOfTheCleanups: String, WordOfAFew {
+  case letGo, killThenEndWhatItStarted, askToEnd, askToEndBeforeTheSignal, end
+}
+
+public enum CallThatThrowsForNoSignal: String, WordOfAFew {
+  case killThenEndWhatItStarted, processes, waitForOneOfTheCleanup
+}
+
+public enum CallThatEndsPastABoundOrAtOnce: String, WordOfAFew {
+  case killThenEndWhatItStarted, wait, run, attempt, attemptInOneLog, answer
+}
+
+/// No file is left to open from then on.
+public enum FirstLookWithNoFile: String, WordOfAFew { case fromTheFirstLook, afterASignal }
+
+public enum CallThatEndsOneThatHadEnded: String, WordOfAFew {
+  case end, endWhatItStartedThenItself, killThenEndWhatItStarted
+}
+
+/// How the program had ended by the time of the call, for which no file is left to open. That is so already as it is asked, but
+/// for the last.
+public enum HowItHadEnded: String, WordOfAFew {
+  case byItself, byItselfAndWasAskedThen, onceItWasAsked, onceItWasAskedWithFilesLeftToOpenThen
+}
+
+/// Which process of the program that is, and when it is ended: as the program is past its bound, but for the last two.
+public enum ProcessThatCannotBeEnded: String, WordOfAFew {
+  case ownGroup, anotherGroup, anotherGroupOfAnotherUser, ofOneThatHadEnded, afterASignal
+}
+
+public enum EndOfOneHeldBack: String, WordOfAFew { case letGo, endWithNoFileLeftToOpen }
+
+/// What the path is of. With / put before it, `bin` and `bin/sh` would name what is there.
+public enum PathReadInItsFolder: String, WordOfAFew {
+  case program, programOfBin, programOfAPATHThatHoldsNone, emptyPATH, programOnPath,
+    programOfThePATH,
+    programOfAnEmptyEntry
+  case programOnPathThatIsThere, programThatIsALink, emptyInput, input, output
+  case outputByALinkToNothing, outputThatIsAFolder, outputInAClosedFolder, closedFolder, folder
+  case programOfNoInterpreter, programThatIsATextInAFolder, inItsOwnPath, noProgramInAFolder
+  case programInAFolder, errorsOfARefusedEnd
+}
+
+/// What the program has the first pipe as.
+public enum FirstPipe: String, WordOfAFew { case input, output }
+
+/// The file that a call that gives a text has a program print into, by its name.
+public enum FileOfAText: String, WordOfAFew { case output, errors }
+
+/// What the library's descriptor of that file is once the program has printed.
+public enum DescriptorThatIsNotRead: String, WordOfAFew { case forWriting, closed }
+
+/// What becomes of the program whose start raises the score.
+public enum ProgramOfAScore: String, WordOfAFew { case starts, isRefused }
+
+public enum ChangeOfItsVariables: String, WordOfAFew {
+  case none, addsTWICE, leavesTWICEOut, leavesLATINOut
+}

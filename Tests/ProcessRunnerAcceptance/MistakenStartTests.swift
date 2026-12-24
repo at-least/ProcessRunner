@@ -540,11 +540,11 @@ func aVariableWhoseNameHoldsAnEqualsSignIsRefusedWithAMendThatLosesNoPartOfItsVa
 
 /// What a place of the test program prints, in a process that was started with these entries as its variables: no start of
 /// the library's gives one that is no UTF-8, that stands there twice or that has no "=". Whoever starts a process may.
-private func printed(by place: String, startedWith entries: [[UInt8]]) throws -> [UInt8] {
+private func printed(by place: Place, startedWith entries: [[UInt8]]) throws -> [UInt8] {
   try inFolder { folder in
-    let program = try besideTheTests("signalled-program")
+    let itsWords = try testProgram(in: place)
     let output = "\(folder)/output"
-    let words = unsafe [strdup(program), strdup(place), nil]
+    let words = unsafe itsWords.map { unsafe strdup($0) } + [nil]
     let variables =
       unsafe entries.map { unsafe strdup($0.map { CChar(bitPattern: $0) } + [0]) } + [nil]
     defer { for unsafe text in unsafe words + variables { unsafe free(text) } }
@@ -557,7 +557,7 @@ private func printed(by place: String, startedWith entries: [[UInt8]]) throws ->
     defer { unsafe posix_spawn_file_actions_destroy(&actions) }
     unsafe posix_spawn_file_actions_addopen(&actions, 1, output, O_WRONLY | O_CREAT, 0o600)
     var pid = pid_t()
-    try #require(unsafe posix_spawn(&pid, program, &actions, nil, words, variables) == 0)
+    try #require(unsafe posix_spawn(&pid, itsWords[0], &actions, nil, words, variables) == 0)
     try #require(waitpid(pid, nil, 0) == pid)
     return Array(try Data(contentsOf: URL(fileURLWithPath: output)))
   }
@@ -567,7 +567,7 @@ private func printed(by place: String, startedWith entries: [[UInt8]]) throws ->
 /// has written it. A program has it as this process does, also where it is handed on by `.only`.
 @Test func aProcessThatWasGivenAVariableOfNoNameStartsItsProgramsWithIt() throws {
   let printed = try printed(
-    by: "starts-env-with-its-own-variables",
+    by: .startsEnvWithItsOwnVariables,
     startedWith: ["=odd=1", "no equals sign", "PATH=/usr/bin:/bin"].map { Array($0.utf8) })
   #expect(
     String(decoding: printed, as: UTF8.self)
@@ -585,19 +585,18 @@ private let entriesThatNoStringHolds: [[UInt8]] = [
 /// sorts them: one of no name first, and one with no "=" by its own bytes. A program is looked for on the first PATH, as the
 /// place does for the one that cleans up.
 @Test(arguments: [
-  (change: "none", given: [String](), leftOut: [Int]()),
-  (change: "adds-TWICE", given: ["TWICE=given"], leftOut: [1, 2]),
-  (change: "leaves-TWICE-out", given: [], leftOut: [1, 2]),
-  (change: "leaves-LATIN-out", given: [], leftOut: []),
+  (change: ChangeOfItsVariables.none, given: [String](), leftOut: [Int]()),
+  (change: .addsTWICE, given: ["TWICE=given"], leftOut: [1, 2]),
+  (change: .leavesTWICEOut, given: [], leftOut: [1, 2]),
+  (change: .leavesLATINOut, given: [], leftOut: []),
 ])
 func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
-  change: String, given: [String], leftOut: [Int]
+  change: ChangeOfItsVariables, given: [String], leftOut: [Int]
 ) throws {
   let printed = try printed(
-    by: "starts-env-with-its-own-variables-after-a-change",
+    by: .startsEnvWithItsOwnVariablesAfterAChange(change),
     startedWith: entriesThatNoStringHolds + [
       Array("PATH=/usr/bin:/bin".utf8), Array("PATH=/no-such-folder-of-the-tests".utf8),
-      Array("CHANGE=\(change)".utf8),
     ])
   let kept = entriesThatNoStringHolds.indices.filter { !leftOut.contains($0) }
     .map { entriesThatNoStringHolds[$0] }
@@ -635,7 +634,7 @@ func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
 /// system, and the same to Swift, which took the given variable for the one there.
 @Test func aNameThatIsAnothersLetterInOtherBytesIsAVariableOfItsOwn() throws {
   let printed = try answer(
-    [try besideTheTests("signalled-program"), "changes-a-variable-named-by-one-letter"],
+    testProgram(in: .changesAVariableNamedByOneLetter),
     environment: .ofThisProcess(adding: ["\u{e9}": "its own"]))
   let wanted =
     "added: e\u{301}=given \u{e9}=its own\nleft out by the other: \u{e9}=its own\nleft out: \n"

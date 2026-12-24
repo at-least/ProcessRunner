@@ -115,6 +115,11 @@ func wasRunningAndIsKilled(_ pid: pid_t) throws -> Bool {
   return wasRunning
 }
 
+/// The words that start the test program in that place.
+func testProgram(in place: Place) throws -> [String] {
+  [try besideTheTests("signalled-program")] + (try place.words)
+}
+
 func besideTheTests(_ program: String) throws -> String {
   var folder = Bundle(for: Marker.self).bundleURL
   while folder.path != "/" {

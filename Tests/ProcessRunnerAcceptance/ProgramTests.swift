@@ -112,10 +112,10 @@ private let refusalOfAnEmptyFolder =
 {
   try inFolder { folder in
     let removed = "\(folder)/removed"
-    let text = try textInOneLog(of: [
-      "sh", "-c", #"mkdir "$1" && cd "$1" && rmdir "$1" && exec "$2" "$3""#, "sh", removed,
-      try besideTheTests("signalled-program"), "starts-one-in-the-folder-it-runs-in-by-its-path",
-    ])
+    let text = try textInOneLog(
+      of: [
+        "sh", "-c", #"mkdir "$1" && cd "$1" && rmdir "$1" && shift && exec "$@""#, "sh", removed,
+      ] + (try testProgram(in: .startsOneInTheFolderItRunsInByItsPath)))
     #expect(text == "refused: \(refusalOfAnEmptyFolder)\ncleaned up")
   }
 }
@@ -152,22 +152,22 @@ private func notOpened(_ path: String, as use: String) -> String {
     + " in \(use):"
 }
 
-private let refusalsInARemovedFolder: [(use: String, refusal: String)] = [
+private let refusalsInARemovedFolder: [(use: PathReadInItsFolder, refusal: String)] = [
   (
-    "program",
+    .program,
     "cannot start ./tool: \(isNoFileThatRuns("./tool"))"
   ),
   (
-    "program-of-bin",
+    .programOfBin,
     "cannot start bin/sh -c exit 0: \(isNoFileThatRuns("bin/sh"))"
   ),
-  ("PATH", "\(endingAtOnce): \(notOnThePath("bin"))"),
-  ("empty-PATH", "\(endingAtOnce): \(notOnThePath(""))"),
-  ("programOnPath", notOnThePath("bin")),
-  ("input", notOpened("input", as: "input")),
-  ("output", notOpened("output", as: "output")),
+  (.programOfAPATHThatHoldsNone, "\(endingAtOnce): \(notOnThePath("bin"))"),
+  (.emptyPATH, "\(endingAtOnce): \(notOnThePath(""))"),
+  (.programOnPath, notOnThePath("bin")),
+  (.input, notOpened("input", as: "input")),
+  (.output, notOpened("output", as: "output")),
   (
-    "folder",
+    .folder,
     "\(endingAtOnce): the folder folder it is to start in is not there or is no folder: its path "
       + isReadInAFolderWithNoPath(whereThatIsThere: "folder has to name a folder") + " in in:"
   ),
@@ -176,19 +176,19 @@ private let refusalsInARemovedFolder: [(use: String, refusal: String)] = [
 /// Were / put before each, /bin/sh would be started for "bin", and named for bin/sh.
 @Test(arguments: refusalsInARemovedFolder)
 func aPathNotFromTheRootIsRefusedInARemovedFolderWithThatCauseAndNothingIsStartedFromTheRoot(
-  use: String, refusal: String
+  use: PathReadInItsFolder, refusal: String
 ) throws {
   try inFolder { folder in
-    let text = try textInOneLog(of: [
-      "sh", "-c", #"mkdir "$1" && cd "$1" && rmdir "$1" && shift && exec "$@""#, "sh",
-      "\(folder)/removed", try besideTheTests("signalled-program"),
-      "names-a-path-that-is-read-in-the-folder-it-runs-in", use,
-    ])
+    let text = try textInOneLog(
+      of: [
+        "sh", "-c", #"mkdir "$1" && cd "$1" && rmdir "$1" && shift && exec "$@""#, "sh",
+        "\(folder)/removed",
+      ] + (try testProgram(in: .namesAPathThatIsReadInTheFolderItRunsIn(of: use))))
     #expect(text == "refused: \(refusal)\ncleaned up")
   }
 }
 
-/// Run by sh in a folder, with the place of `signalled-program` and its words: it makes the programs that the place starts,
+/// Run by sh in a folder, with the words of `testProgram(in:)`: it makes the programs that the place starts,
 /// each of which says which one it is.
 private let withProgramsOfItsOwn = """
   mkdir folder && : > input && printf '#!/bin/sh\\necho the one here\\n' > true && chmod +x true && ln -s true link && \
@@ -197,12 +197,12 @@ private let withProgramsOfItsOwn = """
   echo text > folder/text && chmod +x folder/text && exec "$@"
   """
 
-private let startedByAPathNotFromTheRoot: [(use: String, said: String)] = [
-  ("program", ""), ("program-in-a-folder", ""),
-  ("program-that-is-a-link", "it says the one here\n"),
-  ("program-of-the-PATH", "it says the one in folder\n"),
-  ("program-of-an-empty-entry", "it says the one here\nand in folder the one in folder\n"),
-  ("input", "it ended with exit status 0\n"), ("output", ""), ("folder", ""),
+private let startedByAPathNotFromTheRoot: [(use: PathReadInItsFolder, said: String)] = [
+  (.program, ""), (.programInAFolder, ""),
+  (.programThatIsALink, "it says the one here\n"),
+  (.programOfThePATH, "it says the one in folder\n"),
+  (.programOfAnEmptyEntry, "it says the one here\nand in folder the one in folder\n"),
+  (.input, "it ended with exit status 0\n"), (.output, ""), (.folder, ""),
 ]
 
 /// The path from the root names nothing that this process finds where a folder above may not be entered, though each file is
@@ -210,48 +210,48 @@ private let startedByAPathNotFromTheRoot: [(use: String, said: String)] = [
 @Test(
   .enabled(if: isNotRoot, "root may enter every folder"), arguments: startedByAPathNotFromTheRoot)
 func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeEntered(
-  use: String, said: String
+  use: PathReadInItsFolder, said: String
 ) throws {
   try inFolder { folder in
     let above = "\(folder)/above"
     defer { unsafe chmod(above, 0o700) }
-    let text = try textInOneLog(of: [
-      "sh", "-c",
-      #"mkdir -p "$1/own" && cd "$1/own" && chmod 0 "$1" && shift && "# + withProgramsOfItsOwn,
-      "sh", above, try besideTheTests("signalled-program"),
-      "names-a-path-that-is-read-in-the-folder-it-runs-in", use,
-    ])
+    let text = try textInOneLog(
+      of: [
+        "sh", "-c",
+        #"mkdir -p "$1/own" && cd "$1/own" && chmod 0 "$1" && shift && "# + withProgramsOfItsOwn,
+        "sh", above,
+      ] + (try testProgram(in: .namesAPathThatIsReadInTheFolderItRunsIn(of: use))))
     // a shell may say before it that it cannot find where it is
     #expect(text.hasSuffix("\(said)the work went on\ncleaned up"), "\(text)")
   }
 }
 
-private let saidInAFolderWithNoPath: [(use: String, said: String)] = [
+private let saidInAFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] = [
   (
-    "programOnPath-that-is-there",
+    .programOnPathThatIsThere,
     "it is folder/true\nit is ./true\nit is folder/true\nthe work went on"
   ),
   (
-    "empty-input",
+    .emptyInput,
     "refused: \(endingAtOnce) or open : No such file or directory: it is the file of its input that cannot be opened: the "
       + "path is empty: give another file in input:"
   ),
   (
-    "errors-of-a-refused-end",
+    .errorsOfARefusedEnd,
     "refused: false ended with exit status 1; its errors went to errors, which holds nothing, and its "
       + "output to /dev/null"
   ),
-  ("PATH", "refused: \(endingAtOnce): \(notOnThePath("bin"))"),
+  (.programOfAPATHThatHoldsNone, "refused: \(endingAtOnce): \(notOnThePath("bin"))"),
   (
-    "program-of-bin",
+    .programOfBin,
     "refused: cannot start bin/sh -c exit 0: \(isNoFileThatRuns("bin/sh"))"
   ),
   (
-    "no-program-in-a-folder",
+    .noProgramInAFolder,
     "refused: cannot start ./none: \(isNoFileThatRuns("folder/./none"))"
   ),
   (
-    "program-of-no-interpreter",
+    .programOfNoInterpreter,
     "refused: cannot start ./of-none: No such file or directory: the program is there, but not what the system runs it by. "
       + "Of a script that is the interpreter that its first line names, which head -n 1 ./of-none | cat -v shows (a ^M after "
       + "the name is of a line end of Windows, and makes it another name): install that one, or mend the line. Of any other "
@@ -259,7 +259,7 @@ private let saidInAFolderWithNoPath: [(use: String, said: String)] = [
       + runTheseThere
   ),
   (
-    "program-that-is-a-text-in-a-folder",
+    .programThatIsATextInAFolder,
     "refused: cannot start ./text in folder: Exec format error: the system can run neither the file nor what its first line "
       + "names, which head -n 1 folder/./text | cat -v shows. Where it is a script, #! has to be the first two bytes of that "
       + "line (M-oM-;M-? before them is a byte order mark, to be taken out), and after them the path of a program of this "
@@ -267,24 +267,24 @@ private let saidInAFolderWithNoPath: [(use: String, said: String)] = [
       + "the first word and ./text as the second. Where it is a program, it was built for another system or is not whole, "
       + "which file folder/./text shows: get the one for this system. The path folder/./text \(runTheseThere)"
   ),
-  ("in-its-own-path", "refused: \(refusalOfAnEmptyFolder)"),
-  ("output-by-a-link-to-nothing", "refused: \(notOpened("dangling", as: "output"))"),
+  (.inItsOwnPath, "refused: \(refusalOfAnEmptyFolder)"),
+  (.outputByALinkToNothing, "refused: \(notOpened("dangling", as: "output"))"),
   (
-    "output-that-is-a-folder",
+    .outputThatIsAFolder,
     "refused: \(endingAtOnce) or open folder: Is a directory: it is the file of its output that cannot be opened: that "
       + "path is one of a folder, not of a file: give another file in output:"
   ),
 ]
 
-private let saidOfAClosedFolder: [(use: String, said: String)] = [
+private let saidOfAClosedFolder: [(use: PathReadInItsFolder, said: String)] = [
   (
-    "output-in-a-closed-folder",
+    .outputInAClosedFolder,
     "refused: \(endingAtOnce) or open closed/output: Permission denied: it is the file of its output that cannot be "
       + "opened: this process may not write it, or make it in its folder: give it the right to (ls -ld closed closed/output "
       + "shows who has it), or give another file in output:. The path closed/output \(runTheseThere)"
   ),
   (
-    "closed-folder",
+    .closedFolder,
     "refused: \(endingAtOnce) in closed: Permission denied: it is the folder it is to start in that this process cannot "
       + "enter: give it the right to (ls -ld closed shows who has it), or name another in in:. The path closed \(runTheseThere)"
   ),
@@ -304,14 +304,14 @@ private let deepName = String(repeating: "a", count: 200)
   arguments: startedByAPathNotFromTheRoot.map { ($0.use, "\($0.said)the work went on") }
     + saidInAFolderWithNoPath)
 func aPathNotFromTheRootIsReadInAFolderThatIsThereAndWhosePathIsNotToBeHad(
-  use: String, said: String
+  use: PathReadInItsFolder, said: String
 ) throws {
   #expect(try saidByThePlace(of: use) == "\(said)\ncleaned up")
 }
 
 @Test(.enabled(if: isNotRoot, "root may enter every folder"), arguments: saidOfAClosedFolder)
 func aClosedFolderNamedInOneWhosePathIsNotToBeHadIsRefusedWithWhereItsCommandIsRun(
-  use: String, said: String
+  use: PathReadInItsFolder, said: String
 ) throws {
   #expect(try saidByThePlace(of: use) == "\(said)\ncleaned up")
 }
@@ -319,7 +319,7 @@ func aClosedFolderNamedInOneWhosePathIsNotToBeHadIsRefusedWithWhereItsCommandIsR
 /// In a folder that is there and that Foundation gives no path of. On Linux it is one whose path is too long, as Linux gives
 /// the path of one under a folder that may not be entered. On macOS it is one under such a folder, as macOS takes no path
 /// that is too long from anyone.
-private func saidByThePlace(of use: String) throws -> String {
+private func saidByThePlace(of use: PathReadInItsFolder) throws -> String {
   #if os(Linux)
     let andIntoIt =
       #"for i in 1 2 3 4 5 6; do mkdir "$2" && cd "$2" || exit 5; done"#
@@ -334,14 +334,14 @@ private func saidByThePlace(of use: String) throws -> String {
         "sh", "-c", #"chmod -R 700 "$1"; rm -rf "$1""#, "sh", "\(folder)/\(deepName)",
       ])
     }
-    return try textInOneLog(of: [
-      "sh", "-c",
-      #"cd "$1" && "# + andIntoIt
-        + #" && mkdir -m 0 closed && printf '#!/no-such-folder-of-the-tests/sh\n' > of-none && chmod +x of-none && "#
-        + "shift 2 && " + withProgramsOfItsOwn,
-      "sh", folder, deepName, try besideTheTests("signalled-program"),
-      "names-a-path-that-is-read-in-the-folder-it-runs-in", use,
-    ])
+    return try textInOneLog(
+      of: [
+        "sh", "-c",
+        #"cd "$1" && "# + andIntoIt
+          + #" && mkdir -m 0 closed && printf '#!/no-such-folder-of-the-tests/sh\n' > of-none && chmod +x of-none && "#
+          + "shift 2 && " + withProgramsOfItsOwn,
+        "sh", folder, deepName,
+      ] + (try testProgram(in: .namesAPathThatIsReadInTheFolderItRunsIn(of: use))))
   }
 }
 
@@ -375,7 +375,7 @@ private func saidByThePlace(of use: String) throws -> String {
   try inFolder { folder in
     let (output, errors) = ("\(folder)/output", "\(folder)/errors")
     let end = try Running(
-      [try besideTheTests("signalled-program"), "writes-into-the-outputs-of-this-process"],
+      testProgram(in: .writesIntoTheOutputsOfThisProcess),
       output: .file(output), errors: .file(errors)
     ).wait(stoppingAfter: programTimeBound)
     #expect(end == .exited(0))
@@ -391,10 +391,8 @@ private func saidByThePlace(of use: String) throws -> String {
 @Test func runGivenFilesWritesThereAloneAndRefusesAnotherEndThanExitStatusZero() throws {
   try inFolder { folder in
     let file = "\(folder)/file"
-    let text = try textInOneLog(of: [
-      try besideTheTests("signalled-program"),
-      "writes-into-files-and-ends-with-another-status-than-0", file,
-    ])
+    let text = try textInOneLog(
+      of: try testProgram(in: .writesIntoFilesAndEndsWithAnotherStatusThan0(file: file)))
     #expect(text.hasPrefix("refused: sh -c "), "\(text)")
     #expect(
       text.hasSuffix(" ended with exit status 3; its errors went to \(file).errors\ncleaned up"),
@@ -411,11 +409,9 @@ private func saidByThePlace(of use: String) throws -> String {
 @Test(arguments: [(umask: "000", rights: 0o644), (umask: "027", rights: 0o640)])
 func aFileThatAStartMakesHasTheRights0644LessTheUmask(umask: String, rights: Int) throws {
   try inFolder { folder in
-    _ = try attempt([
-      "sh", "-c", #"umask "$1"; shift; exec "$@""#, "sh", umask,
-      try besideTheTests("signalled-program"),
-      "writes-into-files-and-ends-with-another-status-than-0", "\(folder)/file",
-    ])
+    _ = try attempt(
+      ["sh", "-c", #"umask "$1"; shift; exec "$@""#, "sh", umask]
+        + testProgram(in: .writesIntoFilesAndEndsWithAnotherStatusThan0(file: "\(folder)/file")))
     for file in ["file.output", "file.errors"] {
       let attributes = try FileManager.default.attributesOfItem(atPath: "\(folder)/\(file)")
       #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == rights, "\(file)")
@@ -424,16 +420,12 @@ func aFileThatAStartMakesHasTheRights0644LessTheUmask(umask: String, rights: Int
 }
 
 @Test func aStartDoesNotWaitForAStreamThatAnotherThreadHolds() throws {
-  let text = try textInOneLog(of: [
-    try besideTheTests("signalled-program"), "another-thread-holds-a-stream",
-  ])
+  let text = try textInOneLog(of: try testProgram(in: .anotherThreadHoldsAStream))
   #expect(text == "the work went on\ncleaned up")
 }
 
 @Test func whatThisProcessWroteToItsErrorsStaysBeforeWhatTheProgramWritesThere() throws {
-  let text = try textInOneLog(of: [
-    try besideTheTests("signalled-program"), "its-errors-are-buffered",
-  ])
+  let text = try textInOneLog(of: try testProgram(in: .itsErrorsAreBuffered))
   #expect(
     text == "this process's error\nthe program's error\nthe work went on\ncleaned up")
 }
@@ -671,13 +663,15 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeE
   try inFolder { folder in
     let above = "\(folder)/above"
     defer { unsafe chmod(above, 0o700) }
-    let text = try textInOneLog(of: [
-      "sh", "-c",
-      #"mkdir -p "$1/own" && cd "$1/own" && pwd -P && ln -s second dangling && ln -s none/deeper/output second && "#
-        + #"chmod 0 "$1" && shift && exec "$@""#,
-      "sh", above, try besideTheTests("signalled-program"),
-      "names-a-path-that-is-read-in-the-folder-it-runs-in", "output-by-a-link-to-nothing",
-    ])
+    let text = try textInOneLog(
+      of: [
+        "sh", "-c",
+        #"mkdir -p "$1/own" && cd "$1/own" && pwd -P && ln -s second dangling && ln -s none/deeper/output second && "#
+          + #"chmod 0 "$1" && shift && exec "$@""#,
+        "sh", above,
+      ]
+        + (try testProgram(
+          in: .namesAPathThatIsReadInTheFolderItRunsIn(of: .outputByALinkToNothing))))
     let its = String(text.prefix { $0 != "\n" })
     #if os(Linux)
       #expect(text.contains(", as by mkdir -p \(its)/none/deeper, or give another"), "\(text)")
@@ -691,11 +685,10 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeE
 /// By an entry of the PATH, by an empty one and by its own path.
 @Test func aProgramOfThisProcesssFolderIsNamedByItsPathFromTheRoot() throws {
   try inFolder { folder in
-    let text = try textInOneLog(of: [
-      "sh", "-c", #"cd "$1" && pwd -P && shift && "# + withProgramsOfItsOwn, "sh", folder,
-      try besideTheTests("signalled-program"),
-      "names-a-path-that-is-read-in-the-folder-it-runs-in", "programOnPath-that-is-there",
-    ])
+    let text = try textInOneLog(
+      of: ["sh", "-c", #"cd "$1" && pwd -P && shift && "# + withProgramsOfItsOwn, "sh", folder]
+        + (try testProgram(
+          in: .namesAPathThatIsReadInTheFolderItRunsIn(of: .programOnPathThatIsThere))))
     let its = String(text.prefix { $0 != "\n" })
     #expect(
       text
@@ -875,10 +868,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   try inFolder { folder in
     try Data("given\n".utf8).write(to: URL(fileURLWithPath: "\(folder)/input"))
     let text = try textInOneLog(
-      of: [
-        try besideTheTests("signalled-program"),
-        "names-files-in-its-own-folder-for-a-program-in-another",
-      ], in: folder)
+      of: try testProgram(in: .namesFilesInItsOwnFolderForAProgramInAnother), in: folder)
     #expect(text == "the program ended with exit status 0\nthe work went on\ncleaned up")
     #expect(try String(contentsOfFile: "\(folder)/output", encoding: .utf8) == "given\n")
     #expect(try String(contentsOfFile: "\(folder)/errors", encoding: .utf8) == "error\n")
@@ -1419,27 +1409,7 @@ func anAnswersRefusalHoldsTheEndOfALineWithNoEndFromAWholeCharacterOn(
 private let theCallOfRun = "call run with output: .file(…) and errors: .file(…)"
 
 /// The three calls that give what a program prints, as a text for each file it prints into.
-enum CallThatGivesText: CaseIterable {
-  case attempt, attemptInOneLog, answer
-
-  func texts(
-    of words: [String], outputUpTo bytes: Int = programOutputBound,
-    stoppingAfter bound: Duration = timeThatOnlyAFaultTakes
-  ) throws -> [String] {
-    switch self {
-    case .attempt:
-      let (_, output, errors) = try ProcessRunner.attempt(
-        words, outputUpTo: bytes, stoppingAfter: bound)
-      return [output, errors]
-    case .attemptInOneLog:
-      return [
-        try ProcessRunner.attemptInOneLog(words, outputUpTo: bytes, stoppingAfter: bound).log
-      ]
-    case .answer:
-      return [try ProcessRunner.answer(words, outputUpTo: bytes, stoppingAfter: bound)]
-    }
-  }
-
+extension CallThatGivesText {
   /// What a refusal for more than `bound` says behind the end.
   func saidOfMore(_ stream: String, held: Int, than bound: Int) -> String {
     let (its, files) =
@@ -1588,18 +1558,20 @@ func aProgramThatRemovesItsOutputIsHeldToItsBound(call: CallThatGivesText) throw
   #expect(stop.outputBoundPassed == 65_536)
 }
 
-private func saidWithFewFilesLeft(_ left: Int, to call: String, file: String) throws -> String {
-  try textInOneLog(of: [
-    try besideTheTests("signalled-program"), "prints-with-few-files-left-to-open", file, call,
-    "\(left)",
-  ])
+private func saidWithFewFilesLeft(_ left: Int, to call: CallThatGivesText, file: String) throws
+  -> String
+{
+  try textInOneLog(
+    of: try testProgram(in: .printsWithFewFilesLeftToOpen(file: file, call: call, left: left)))
 }
 
 /// So that nothing of what a program printed is lost for it. With one file left, `attempt` and `answer` have none for the errors.
 @Test(arguments: [
-  ("attempt", 0), ("attempt", 1), ("attemptInOneLog", 0), ("answer", 0), ("answer", 1),
+  (CallThatGivesText.attempt, 0), (.attempt, 1), (.attemptInOneLog, 0), (.answer, 0), (.answer, 1),
 ])
-func aCallWithNoFileLeftForWhatItsProgramPrintsIsRefusedBeforeTheStart(call: String, left: Int)
+func aCallWithNoFileLeftForWhatItsProgramPrintsIsRefusedBeforeTheStart(
+  call: CallThatGivesText, left: Int
+)
   throws
 {
   try inFolder { folder in
@@ -1618,10 +1590,8 @@ func aCallWithNoFileLeftForWhatItsProgramPrintsIsRefusedBeforeTheStart(call: Str
 /// has the program end before the first look at what it has printed.
 @Test(arguments: CallThatGivesText.allCases)
 func noRefusalOfACallThatGivesATextHasExitStatus0AsItsEnd(call: CallThatGivesText) throws {
-  let text = try textInOneLog(of: [
-    try besideTheTests("signalled-program"),
-    "gives-what-one-printed-past-its-bound-that-has-ended", "/dev/null", "\(call)", "0",
-  ])
+  let text = try textInOneLog(
+    of: try testProgram(in: .givesWhatOnePrintedPastItsBoundThatHasEnded(call: call, status: 0)))
   #expect(text.hasPrefix("the end of its refusal: none\nrefused: perl -e "), "\(text)")
   #expect(
     text.hasSuffix(
@@ -1640,10 +1610,8 @@ func noRefusalOfACallThatGivesATextHasExitStatus0AsItsEnd(call: CallThatGivesTex
 func aProgramThatFailedPastItsBoundIsTheEndOfTheRefusalOfAnAnswerAlone(call: CallThatGivesText)
   throws
 {
-  let text = try textInOneLog(of: [
-    try besideTheTests("signalled-program"),
-    "gives-what-one-printed-past-its-bound-that-has-ended", "/dev/null", "\(call)", "3",
-  ])
+  let text = try textInOneLog(
+    of: try testProgram(in: .givesWhatOnePrintedPastItsBoundThatHasEnded(call: call, status: 3)))
   let end = call == .answer ? "exit status 3" : "none"
   #expect(text.hasPrefix("the end of its refusal: \(end)\nrefused: perl -e "), "\(text)")
   #expect(
@@ -1775,12 +1743,14 @@ func aBoundOfNoBytesIsRefusedBeforeTheStart(call: CallThatGivesText, bytes: Int)
 /// The peak of a process of its own, in KiB, whose `call` is made of a program that prints so many MiB, in lines of `byte`, and
 /// ends with `status`; and what that process says before it.
 private func peakOfMemory(
-  of call: String, mebibytesOfOutput: Int, mebibytesOfErrors: Int, status: Int, byte: UInt8 = 0x78
+  of call: CallThatGivesText, mebibytesOfOutput: Int, mebibytesOfErrors: Int, status: Int,
+  byte: UInt8 = 0x78
 ) throws -> (peak: Int, said: String) {
-  let log = try textInOneLog(of: [
-    try besideTheTests("signalled-program"), "says-its-peak-of-memory", "/dev/null", call,
-    "\(mebibytesOfOutput)", "\(mebibytesOfErrors)", "\(status)", String(byte, radix: 16),
-  ])
+  let log = try textInOneLog(
+    of: try testProgram(
+      in: .saysItsPeakOfMemory(
+        call: call, mebibytesOfOutput: mebibytesOfOutput, mebibytesOfErrors: mebibytesOfErrors,
+        status: status, byte: byte)))
   let found = try #require(
     log.firstMatch(of: /(?s)^(.+)\nthe peak of its memory was ([0-9]+) KiB\n/)?.output, "\(log)")
   let peak = try #require(Int(found.2))
@@ -1789,8 +1759,8 @@ private func peakOfMemory(
 }
 
 /// It prints 400 MiB to its output and as many to its errors: a process that held the bound of one would have 64 MiB.
-@Test(arguments: ["attempt", "attemptInOneLog", "answer"])
-func theMemoryOfACallDoesNotFollowWhatTheProgramPrints(call: String) throws {
+@Test(arguments: CallThatGivesText.allCases)
+func theMemoryOfACallDoesNotFollowWhatTheProgramPrints(call: CallThatGivesText) throws {
   let (peak, said) = try peakOfMemory(
     of: call, mebibytesOfOutput: 400, mebibytesOfErrors: 400, status: 0)
   #expect(said.contains("more than the 67108864 of outputUpTo:"), "\(said.suffix(600))")
@@ -1800,7 +1770,7 @@ func theMemoryOfACallDoesNotFollowWhatTheProgramPrints(call: String) throws {
 /// It is of 60 MiB: a process that held it twice would have more than 120.
 @Test func aTextWithinTheBoundIsHeldInMemoryOnce() throws {
   let (peak, said) = try peakOfMemory(
-    of: "answer", mebibytesOfOutput: 60, mebibytesOfErrors: 0, status: 0)
+    of: .answer, mebibytesOfOutput: 60, mebibytesOfErrors: 0, status: 0)
   #expect(said == "it gave [62914559] bytes")
   #expect(peak < 110 * 1024)
 }
@@ -1827,18 +1797,18 @@ func theMemoryOfACallDoesNotFollowWhatTheProgramPrints(call: String) throws {
 
 /// Each byte that is no UTF-8 is given as the three of U+FFFD, and nothing is held beside those: a process that held the text
 /// twice as it grows would have more than 200 MiB of these 40.
-@Test(arguments: ["attempt", "attemptInOneLog"])
-func aTextOfWhatIsNoUTF8TakesThreeTimesItsBytesInMemoryAndNoMore(call: String) throws {
+@Test(arguments: [CallThatGivesText.attempt, .attemptInOneLog])
+func aTextOfWhatIsNoUTF8TakesThreeTimesItsBytesInMemoryAndNoMore(call: CallThatGivesText) throws {
   let (peak, said) = try peakOfMemory(
     of: call, mebibytesOfOutput: 0, mebibytesOfErrors: 40, status: 0, byte: 0xFF)
   let bytes = 40 * 1024 * (3 * 1023 + 1) - 1
-  #expect(said == "it gave [\(call == "attempt" ? "0, " : "")\(bytes)] bytes")
+  #expect(said == "it gave [\(call == .attempt ? "0, " : "")\(bytes)] bytes")
   #expect(peak < 150 * 1024)
 }
 
 /// It is refused for its first byte: a process that read on would have its 60 MiB, or three times that.
-@Test(arguments: ["attempt", "answer"])
-func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: String) throws {
+@Test(arguments: [CallThatGivesText.attempt, .answer])
+func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) throws {
   let (peak, said) = try peakOfMemory(
     of: call, mebibytesOfOutput: 60, mebibytesOfErrors: 0, status: 0, byte: 0xFF)
   #expect(
@@ -1851,7 +1821,7 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: String) throws {
 /// Its errors are 60 MiB. A process that held them once would have more than those.
 @Test func theMemoryOfARefusedAnswerDoesNotFollowWhatTheProgramPrinted() throws {
   let (peak, said) = try peakOfMemory(
-    of: "answer", mebibytesOfOutput: 0, mebibytesOfErrors: 60, status: 3)
+    of: .answer, mebibytesOfOutput: 0, mebibytesOfErrors: 60, status: 3)
   #expect(
     said.hasPrefix(
       "refused: (the first 62898175 of the 62914560 bytes of its errors are left out, whose lines were not counted)\n\nx"
@@ -1864,9 +1834,7 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: String) throws {
 /// order, which takes the square of their number where marks above the letter and below it take turns: 128 kB took half a
 /// second, and this would take half an hour. In a process of its own, which is ended where it takes so long.
 @Test func aLetterWithAnyNumberOfMarksBehindItIsPrintedAndGivenInNoTimeToSpeakOf() throws {
-  let text = try textInOneLog(of: [
-    try besideTheTests("signalled-program"), "answers-with-a-letter-of-many-marks",
-  ])
+  let text = try textInOneLog(of: try testProgram(in: .answersWithALetterOfManyMarks))
   #expect(
     text
       == "the letter and its 4000000 marks are in the errors: true\nits last marks are in the refusal: true\nthe work went on\ncleaned up"
@@ -1875,9 +1843,7 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: String) throws {
 
 /// The system refuses the path for its length, and the library looks at it before that and quotes it after.
 @Test func aPathOfALetterWithAnyNumberOfMarksIsRefusedInNoTimeToSpeakOf() throws {
-  let text = try textInOneLog(of: [
-    try besideTheTests("signalled-program"), "reads-a-path-of-a-letter-of-many-marks",
-  ])
+  let text = try textInOneLog(of: try testProgram(in: .readsAPathOfALetterOfManyMarks))
   #expect(
     text
       == "the path and its 4000000 marks are in the refusal: true\nthe work went on\ncleaned up")
@@ -1914,10 +1880,10 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: String) throws {
     }
   }
 
-  private func startedWithAScoreOf500(in place: String, _ words: String...) throws -> [String] {
+  private func startedWithAScoreOf500(in place: (_ file: String) -> Place) throws -> [String] {
     try inFolder { folder in
       try textInOneLog(
-        of: [try besideTheTests("signalled-program"), place, "\(folder)/file"] + words
+        of: try testProgram(in: place("\(folder)/file"))
       ).replacing(folder, with: "FOLDER").split(separator: "\n").map(String.init)
     }
   }
@@ -1926,7 +1892,7 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: String) throws {
   /// is made. A process left at 900 is among the first that the kernel kills, and takes that for its own score at its next start.
   @Test func aProcessKeepsItsOwnScoreWhereAnotherThreadTakesTheLastFilesDuringTheStart() throws {
     #expect(
-      try startedWithAScoreOf500(in: "starts-one-as-another-thread-takes-the-last-files") == [
+      try startedWithAScoreOf500(in: Place.startsOneAsAnotherThreadTakesTheLastFiles) == [
         "the program ended with exit status 0", "the score is 500", "the work went on",
         "cleaned up",
       ])
@@ -1934,16 +1900,17 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: String) throws {
 
   /// No system at hand refuses it: the place puts another file in the place of the one it is written by, which is open for
   /// reading alone.
-  @Test(arguments: ["starts", "is-refused"])
-  func aScoreThatCannotBeWrittenBackIsToldOnceTheProgramHasEnded(program: String) throws {
-    let lines = try startedWithAScoreOf500(
-      in: "starts-one-whose-score-cannot-be-written-back", program)
+  @Test(arguments: ProgramOfAScore.allCases)
+  func aScoreThatCannotBeWrittenBackIsToldOnceTheProgramHasEnded(program: ProgramOfAScore) throws {
+    let lines = try startedWithAScoreOf500 {
+      .startsOneWhoseScoreCannotBeWrittenBack(file: $0, program: program)
+    }
     try #require(lines.count == 5, "\(lines)")
     let pid = lines[1].split(separator: " ").last ?? ""
     #expect(
       [lines[0], lines[2]] == ["no child is left: true", "the score is 900"], "\(lines)")
     let start =
-      program == "starts"
+      program == .starts
       ? "refused: cannot start sleep \(secondsThatAProgramRuns): "
       : "refused: cannot start FOLDER/file: No such file or directory: the program is there, but not what the system runs it by. "
         + "Of a script that is the interpreter that its first line names, which head -n 1 FOLDER/file | cat -v shows (a ^M after "
@@ -1953,7 +1920,7 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: String) throws {
       lines[3] == start
         + "the score by which the kernel chooses what it kills out of memory was raised to 900 for this start, for this process "
         + "too, and could not be set back to 500: Bad file descriptor. "
-        + (program == "starts" ? "The program had started, and was ended. " : "")
+        + (program == .starts ? "The program had started, and was ended. " : "")
         + "This process is now among the first that the kernel kills, and what it starts by another way too: write it back by echo "
         + "500 > /proc/\(pid)/oom_score_adj run as root, or start this process again")
     #expect(lines[4] == "cleaned up")
@@ -2620,18 +2587,19 @@ private let runningInAGroupOfItsOwn =
 #if os(Linux)
   /// The processes are files there. With none left to open what the program started in a group of its own is not found, so
   /// it runs on, and the program itself is ended all the same. After a signal the refusal is the signal's.
-  @Test(arguments: ["from-the-first-look", "after-a-signal"])
-  func anEndAfterWhatAProgramStartedSaysWhereThatCouldNotBeLookedFor(when: String) throws {
+  @Test(arguments: FirstLookWithNoFile.allCases)
+  func anEndAfterWhatAProgramStartedSaysWhereThatCouldNotBeLookedFor(when: FirstLookWithNoFile)
+    throws
+  {
     try inFolder { folder in
       let pids = "\(folder)/pids"
       // the program has as many seconds to end by itself as the place has in all, so that the place is stopped where the
       // library waits for that after a look that failed
       let text = try textInOneLog(
-        of: [
-          try besideTheTests("signalled-program"),
-          "ends-one-after-what-it-started-with-no-file-left-to-open", pids, when,
-        ], stoppingAfter: timeThatOnlyAFaultTakes,
-        endingWith: .exited(when == "after-a-signal" ? 128 + SIGINT : 0))
+        of: try testProgram(
+          in: .endsOneAfterWhatItStartedWithNoFileLeftToOpen(file: pids, when: when)),
+        stoppingAfter: timeThatOnlyAFaultTakes,
+        endingWith: .exited(when == .afterASignal ? 128 + SIGINT : 0))
       let numbers = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
         .compactMap { Int32($0) }
       try #require(numbers.count == 2)
@@ -2639,7 +2607,7 @@ private let runningInAGroupOfItsOwn =
       #expect(try wasRunningAndIsKilled(numbers[1]))
       // a refusal after a signal is of nothing that is to be mended
       let said =
-        when == "after-a-signal"
+        when == .afterASignal
         ? "refused: ended by signal 2. " + whatItStartedIsNotKnown(of: "\(numbers[0])")
         : "it ended with \(stoppedByItsCaller). \(whatItStartedIsNotKnown(of: "\(numbers[0])"))\(limitOfOpenFiles)\nthe work went on"
       #expect(text.hasSuffix("\n\(causeGiven)\n\(said)\ncleaned up"), "\(text)")
@@ -2650,32 +2618,26 @@ private let runningInAGroupOfItsOwn =
   /// Nor where it was asked to end once it had ended, nor where the look that is made as it is asked found that it had started
   /// nothing.
   @Test(
-    arguments: ["end", "endWhatItStartedThenItself", "killThenEndWhatItStarted"],
-    [
-      "by-itself", "by-itself-and-was-asked-then",
-      "once-it-was-asked-with-files-left-to-open-then",
-    ])
+    arguments: CallThatEndsOneThatHadEnded.allCases,
+    [HowItHadEnded.byItself, .byItselfAndWasAskedThen, .onceItWasAskedWithFilesLeftToOpenThen])
   func theEndOfOneThatHadEndedAndLeftNothingThatIsKnownIsGivenAlsoWhereNoProcessCanBeRead(
-    call: String, how: String
+    call: CallThatEndsOneThatHadEnded, how: HowItHadEnded
   ) throws {
-    let text = try textInOneLog(of: [
-      try besideTheTests("signalled-program"),
-      "ends-one-that-had-ended-with-no-file-left-to-open", "/dev/null", call, how,
-    ])
-    let itsEnd = how.hasPrefix("by-itself") ? "exit status 0" : "signal 15"
+    let text = try textInOneLog(
+      of: try testProgram(in: .endsOneThatHadEndedWithNoFileLeftToOpen(call: call, how: how)))
+    let itsEnd = how == .onceItWasAskedWithFilesLeftToOpenThen ? "signal 15" : "exit status 0"
     #expect(text == "it ended with \(itsEnd)\nthe work went on\ncleaned up")
   }
 
   /// What the program had started then was not found, and may run still. Its own end has no place for that, so it is a refusal, which gives
   /// both.
-  @Test(arguments: ["end", "endWhatItStartedThenItself", "killThenEndWhatItStarted"])
-  func anEndOfOneThatHadEndedOnceItWasAskedSaysWhereWhatItStartedCouldNotBeLookedFor(call: String)
-    throws
-  {
-    let text = try textInOneLog(of: [
-      try besideTheTests("signalled-program"),
-      "ends-one-that-had-ended-with-no-file-left-to-open", "/dev/null", call, "once-it-was-asked",
-    ])
+  @Test(arguments: CallThatEndsOneThatHadEnded.allCases)
+  func anEndOfOneThatHadEndedOnceItWasAskedSaysWhereWhatItStartedCouldNotBeLookedFor(
+    call: CallThatEndsOneThatHadEnded
+  ) throws {
+    let text = try textInOneLog(
+      of: try testProgram(
+        in: .endsOneThatHadEndedWithNoFileLeftToOpen(call: call, how: .onceItWasAsked)))
     let pid = try #require(
       text.firstMatch(of: /What the program ([0-9]+) had/)?.output.1, "\(text)")
     #expect(
@@ -2692,9 +2654,7 @@ private let runningInAGroupOfItsOwn =
 
   /// A program is asked by its number, and named by it, with no look at the others. Those it runs as cannot be told.
   @Test func aProgramIsNamedAndAskedToEndWhereTheProcessesCannotBeRead() throws {
-    let text = try textInOneLog(of: [
-      try besideTheTests("signalled-program"), "asks-one-to-end-with-no-file-left-to-open",
-    ])
+    let text = try textInOneLog(of: try testProgram(in: .asksOneToEndWithNoFileLeftToOpen))
     let pid = try #require(text.firstMatch(of: /^its number is ([0-9]+)\n/)?.output.1)
     #expect(
       text
@@ -2704,20 +2664,21 @@ private let runningInAGroupOfItsOwn =
   }
 
   /// The program is ended as ever, and what it started in a group of its own runs on, which each says by its end.
-  @Test(arguments: ["killThenEndWhatItStarted", "wait"])
-  func aCallThatEndsAProgramSaysWhereWhatThatStartedCouldNotBeLookedFor(call: String) throws {
+  @Test(arguments: [CallThatEndsPastABoundOrAtOnce.killThenEndWhatItStarted, .wait])
+  func aCallThatEndsAProgramSaysWhereWhatThatStartedCouldNotBeLookedFor(
+    call: CallThatEndsPastABoundOrAtOnce
+  ) throws {
     try inFolder { folder in
       let pids = "\(folder)/pids"
-      let text = try textInOneLog(of: [
-        try besideTheTests("signalled-program"), "ends-one-with-no-file-left-to-open", pids, call,
-      ])
+      let text = try textInOneLog(
+        of: try testProgram(in: .endsOneWithNoFileLeftToOpen(file: pids, call: call)))
       let numbers = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
         .compactMap { Int32($0) }
       try #require(numbers.count == 2)
       // not killed by its number, which was given back, so that another process may have it
       #expect(try !isRunning(numbers[0]))
       #expect(try wasRunningAndIsKilled(numbers[1]))
-      let end = call == "wait" ? stoppedAfter1Second : "its stop by its caller: \(isKilled)"
+      let end = call == .wait ? stoppedAfter1Second : "its stop by its caller: \(isKilled)"
       // the program's shell may say before it that what it started was ended
       #expect(
         text.hasSuffix(
@@ -2727,22 +2688,20 @@ private let runningInAGroupOfItsOwn =
   }
 
   /// The calls that give what a program printed have opened its files before the start, and give it all the same.
-  @Test(arguments: ["run", "attempt", "attemptInOneLog", "answer"])
-  func eachWayOfRunningAProgramSaysWhereWhatItStartedCouldNotBeLookedForPastTheBound(call: String)
-    throws
-  {
-    let given = try textInOneLog(of: [
-      try besideTheTests("signalled-program"), "ends-one-with-no-file-left-to-open", "/dev/null",
-      call,
-    ])
+  @Test(arguments: [CallThatEndsPastABoundOrAtOnce.run, .attempt, .attemptInOneLog, .answer])
+  func eachWayOfRunningAProgramSaysWhereWhatItStartedCouldNotBeLookedForPastTheBound(
+    call: CallThatEndsPastABoundOrAtOnce
+  ) throws {
+    let given = try textInOneLog(
+      of: try testProgram(in: .endsOneWithNoFileLeftToOpen(file: "/dev/null", call: call)))
     let text = asWhereItWasNotKilled(given)
     let pid = try #require(
       text.firstMatch(of: /What the program ([0-9]+) had/)?.output.1, "\(text)")
     let end = "\(stoppedAfter1Second). \(whatItStartedIsNotKnown(of: pid))\(limitOfOpenFiles)"
-    let printedNothing = call == "answer" ? ". It printed no text" : ""
+    let printedNothing = call == .answer ? ". It printed no text" : ""
     #expect(
       text
-        == (call.hasPrefix("attempt")
+        == (call == .attempt || call == .attemptInOneLog
           ? "\(causeGiven)\nit ended with \(end)\nthe work went on\ncleaned up"
           : "its end is given: \(end)\n\(causeGiven)\nrefused: sleep \(secondsThatAProgramRuns) ended with \(end)\(printedNothing)\ncleaned up")
     )
@@ -2751,10 +2710,8 @@ private let runningInAGroupOfItsOwn =
   /// Each prints into a folder of its own, whose name is made with no file to open, and has its own files open.
   @Test func twoAttemptsBegunWithFewFilesLeftToOpenGiveEachItsOwn() throws {
     try inFolder { folder in
-      let text = try textInOneLog(of: [
-        try besideTheTests("signalled-program"),
-        "attempts-two-at-once-with-few-files-left-to-open", "\(folder)/file",
-      ])
+      let text = try textInOneLog(
+        of: try testProgram(in: .attemptsTwoAtOnceWithFewFilesLeftToOpen(file: "\(folder)/file")))
       #expect(
         text.split(separator: "\n").sorted()
           == ["cleaned up", "one printed one", "the work went on", "two printed two"], "\(text)")
@@ -2763,25 +2720,23 @@ private let runningInAGroupOfItsOwn =
 
   /// `attempt` and `answer` hold two files open while their program runs, and `attemptInOneLog` one: nothing more is needed. Not
   /// on macOS, where a start may open the program's files beside those that this process holds.
-  @Test(arguments: [("attempt", 2), ("attemptInOneLog", 1), ("answer", 2)])
-  func aCallHasEnoughWithTheFilesThatItReads(call: String, left: Int) throws {
+  @Test(arguments: [(CallThatGivesText.attempt, 2), (.attemptInOneLog, 1), (.answer, 2)])
+  func aCallHasEnoughWithTheFilesThatItReads(call: CallThatGivesText, left: Int) throws {
     try inFolder { folder in
       let text = try saidWithFewFilesLeft(left, to: call, file: "\(folder)/file")
-      let given = call == "attempt" ? #"["printed", ""]"# : #"["printed"]"#
+      let given = call == .attempt ? #"["printed", ""]"# : #"["printed"]"#
       #expect(text == "it gave \(given)\nthe work went on\ncleaned up")
     }
   }
 
   /// Something that the program left running makes the file shorter in the midst of the read, as the place says. On a machine
   /// that is held it may come too late, once all was read: the file says which it was.
-  @Test(arguments: ["attempt", "attemptInOneLog", "answer"])
-  func aTextThatIsMadeShorterAsTheCallReadsItIsRefused(call: String) throws {
+  @Test(arguments: CallThatGivesText.allCases)
+  func aTextThatIsMadeShorterAsTheCallReadsItIsRefused(call: CallThatGivesText) throws {
     try inFolder { folder in
       let file = "\(folder)/file"
-      let text = try textInOneLog(of: [
-        try besideTheTests("signalled-program"),
-        "gives-a-text-that-is-made-shorter-as-it-is-read", file, call,
-      ])
+      let text = try textInOneLog(
+        of: try testProgram(in: .givesATextThatIsMadeShorterAsItIsRead(file: file, call: call)))
       try waitForFile(file)
       guard try String(contentsOfFile: file, encoding: .utf8) == "in time" else {
         print(
@@ -2790,7 +2745,7 @@ private let runningInAGroupOfItsOwn =
         return
       }
       let held =
-        call == "attemptInOneLog"
+        call == .attemptInOneLog
         ? "but its output and its errors together held 62914560 bytes as it ended, and hold "
         : "but its output held 62914560 bytes as it ended, and holds "
       #expect(text.hasPrefix("refused: perl -e "), "\(text.prefix(300))")
@@ -2812,10 +2767,9 @@ private let runningInAGroupOfItsOwn =
   /// had ended by then links nothing to the program any more.
   @Test func theEndOfAProgramSaysThatWhatItStartedCouldNotBeLookedForAsItWasAsked() throws {
     try inFolder { folder in
-      let text = try textInOneLog(of: [
-        try besideTheTests("signalled-program"),
-        "asks-one-with-no-file-left-to-open-and-ends-it-once-there-is", "\(folder)/file",
-      ])
+      let text = try textInOneLog(
+        of: try testProgram(
+          in: .asksOneWithNoFileLeftToOpenAndEndsItOnceThereIs(file: "\(folder)/file")))
       let pid = try #require(text.firstMatch(of: /its number is ([0-9]+)\n/)?.output.1, "\(text)")
       let when = " as the program was asked to end"
       #expect(
@@ -2831,9 +2785,8 @@ private let runningInAGroupOfItsOwn =
   @Test func aSecondAskLooksForWhatTheProgramStartedWhereTheFirstCouldNot() throws {
     try inFolder { folder in
       let file = "\(folder)/file"
-      let text = try textInOneLog(of: [
-        try besideTheTests("signalled-program"), "asks-one-again-once-files-can-be-opened", file,
-      ])
+      let text = try textInOneLog(
+        of: try testProgram(in: .asksOneAgainOnceFilesCanBeOpened(file: file)))
       #expect(try hasEndedOrIsKilled(try processNamed(in: file)))
       #expect(
         text.contains(" had ended with exit status 4 before this call sent it anything"), "\(text)")
@@ -2843,22 +2796,20 @@ private let runningInAGroupOfItsOwn =
 
   /// The process is held at its end as the SIGKILL reaches it, or its group is refused each signal, as another user's is. The library
   /// waits 10 seconds for it and goes on. Side by side, as each takes that long.
-  @Test(arguments: [
-    "own-group", "another-group", "another-group-of-another-user", "of-one-that-had-ended",
-    "after-a-signal",
-  ])
-  func aGroupThatIsStillThereAfterTheSIGKILLIsToldByItsNumber(which: String) throws {
+  @Test(arguments: ProcessThatCannotBeEnded.allCases)
+  func aGroupThatIsStillThereAfterTheSIGKILLIsToldByItsNumber(which: ProcessThatCannotBeEnded)
+    throws
+  {
     try inFolder { folder in
       let text = try textInOneLog(
-        of: [
-          try besideTheTests("signalled-program"), "ends-one-of-which-a-process-cannot-be-ended",
-          "\(folder)/file", which,
-        ], endingWith: .exited(which == "after-a-signal" ? 128 + SIGINT : 0))
+        of: try testProgram(
+          in: .endsOneOfWhichAProcessCannotBeEnded(file: "\(folder)/file", which: which)),
+        endingWith: .exited(which == .afterASignal ? 128 + SIGINT : 0))
       let numbers = try #require(
         text.firstMatch(of: /the program is ([0-9]+) and the process ([0-9]+)\n/)?.output, "\(text)"
       )
-      let group = which.hasPrefix("another-group") ? numbers.2 : numbers.1
-      let isAnotherUsers = which == "another-group-of-another-user"
+      let isAnotherUsers = which == .anotherGroupOfAnotherUser
+      let group = which == .anotherGroup || isAnotherUsers ? numbers.2 : numbers.1
       let mayStillRun =
         isAnotherUsers
         ? "The process group \(group) runs as another user, so that this process may not end it: run kill -s TERM -- -\(group) as that "
@@ -2869,14 +2820,14 @@ private let runningInAGroupOfItsOwn =
       let past = "its stop past its bound of 0.1 s: "
       let said =
         switch which {
-        case "own-group":
+        case .ownGroup:
           "it ended with \(past)\(isKilled)\(saidOfItsBound). \(mayStillRun)\nthe work went on"
-        case "of-one-that-had-ended":
+        case .ofOneThatHadEnded:
           "its end is given: exit status 4\nrefused: PROGRAM had ended with exit status 4 before this call sent it anything, and what it had "
             + "left was to be ended too. \(saidOfTheKill(of: "It")). \(mayStillRun)"
-        case "after-a-signal":
+        case .afterASignal:
           "its end is given: nil\nrefused: ended by signal 2. PROGRAM, \(saidOfTheKill(of: "").dropFirst(2)). \(mayStillRun)"
-        default:
+        case .anotherGroup, .anotherGroupOfAnotherUser:
           "it ended with \(past)\(isAskedAlone)\(saidOfItsBound). \(mayStillRun)\nthe work went on"
         }
       let given =
@@ -2885,7 +2836,7 @@ private let runningInAGroupOfItsOwn =
       #expect(
         text.replacing(/sh -c .+?(?= had ended with|, or a process)/, with: "PROGRAM")
           .hasSuffix("\(given)\(said)\ncleaned up"), "\(text)")
-      if which == "after-a-signal" {
+      if which == .afterASignal {
         #expect(text.contains(", killed true, may still run: \(mayStillRun)\n"), "\(text)")
       }
     }
@@ -2894,10 +2845,9 @@ private let runningInAGroupOfItsOwn =
   /// The first look is made and ends what the program started, which then ends by itself or is still there at the next.
   @Test func aLookAfterTheFirstThatCouldNotBeMadeIsSaidToo() throws {
     try inFolder { folder in
-      let text = try textInOneLog(of: [
-        try besideTheTests("signalled-program"),
-        "ends-one-after-what-it-started-until-no-file-is-left-to-open", "\(folder)/file",
-      ])
+      let text = try textInOneLog(
+        of: try testProgram(
+          in: .endsOneAfterWhatItStartedUntilNoFileIsLeftToOpen(file: "\(folder)/file")))
       // the program's shell may say before it that what it started was ended
       #expect(text.contains("\(causeGiven)\n"), "\(text)")
       #expect(
@@ -2993,10 +2943,8 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
 @Test func aChildThatHasEndedAndThatItsProgramDoesNotWaitForIsNotWaitedFor() throws {
   try inFolder { folder in
     let text = try textInOneLog(
-      of: [
-        try besideTheTests("signalled-program"),
-        "ends-one-after-a-child-that-it-does-not-wait-for", "\(folder)/file",
-      ], stoppingAfter: timeThatOnlyAFaultTakes)
+      of: try testProgram(in: .endsOneAfterAChildThatItDoesNotWaitFor(file: "\(folder)/file")),
+      stoppingAfter: timeThatOnlyAFaultTakes)
     #expect(text == "the work went on\ncleaned up")
   }
 }
@@ -3009,10 +2957,9 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
   func whatAProgramLeftAndNobodyWaitsForIsNotWaitedForOnceItHasEnded(group: String) throws {
     try inFolder { folder in
       let text = try textInOneLog(
-        of: [
-          try besideTheTests("signalled-program"),
-          "lets-go-of-one-that-leaves-what-nobody-waits-for", "\(folder)/file", group,
-        ], stoppingAfter: timeThatOnlyAFaultTakes)
+        of: try testProgram(
+          in: .letsGoOfOneThatLeavesWhatNobodyWaitsFor(file: "\(folder)/file", first: group)),
+        stoppingAfter: timeThatOnlyAFaultTakes)
       #expect(text == "the work went on\ncleaned up")
     }
   }
@@ -3025,9 +2972,9 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
       let pidFile = "\(folder)/pid"
       let running = try Running(
         [
-          "sh", "-c", #"perl -e "$1" "$2" runs-on-as-its-main-thread-has-ended "$3" & wait"#, "sh",
-          group + "exec(@ARGV)", try besideTheTests("signalled-program"), pidFile,
-        ], output: nowhere, errors: nowhere, endingWithin: .seconds(1))
+          "sh", "-c", #"perl -e "$@" & wait"#, "sh", group + "exec(@ARGV)",
+        ] + testProgram(in: .runsOnAsItsMainThreadHasEnded(file: pidFile)), output: nowhere,
+        errors: nowhere, endingWithin: .seconds(1))
       try waitForFile(pidFile)
       let process = try processNamed(in: pidFile)
       try #require(try isRunning(process))
@@ -3042,15 +2989,16 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
   /// is killed. Its end is held back until the library has gone on without it, and the process makes no further call then: a
   /// program that nobody waits for is a zombie until this process ends.
   /// Its own number says that it is still there, also where no process can be read.
-  @Test(arguments: ["let-go", "end-with-no-file-left-to-open"])
-  func aKilledProgramThatIsNotOverInTimeIsWaitedForOnceItIsWithNoFurtherCall(call: String) throws {
+  @Test(arguments: EndOfOneHeldBack.allCases)
+  func aKilledProgramThatIsNotOverInTimeIsWaitedForOnceItIsWithNoFurtherCall(call: EndOfOneHeldBack)
+    throws
+  {
     try inFolder { folder in
-      let text = try textInOneLog(of: [
-        try besideTheTests("signalled-program"),
-        "holds-back-the-end-of-the-program-of-another-place", "\(folder)/file", call,
-      ])
+      let text = try textInOneLog(
+        of: try testProgram(
+          in: .holdsBackTheEndOfTheProgramOfAnotherPlace(file: "\(folder)/file", call: call)))
       var end = ""
-      if call != "let-go" {
+      if call == .endWithNoFileLeftToOpen {
         let pid = try #require(text.firstMatch(of: /^the program ([0-9]+)/)?.output.1, "\(text)")
         let isThere =
           "The process group \(pid) was still there 10 s after the SIGKILL: look at it with ps -eo pgid,pid,ppid,stat,user,args | awk "

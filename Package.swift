@@ -33,7 +33,8 @@ let package = Package(
     .executableTarget(
       name: "example", dependencies: ["ProcessRunner"], path: "Tests/Example",
       swiftSettings: strict),
-    // what the test program below and both kinds of tests share: the times that hang together, and whether a process runs
+    // what the test program below and both kinds of tests share: the times that hang together, whether a
+    // process runs, and what the program does, by the one word that it is started with
     .target(
       name: "SharedByTheTests", dependencies: ["ProcessRunner"], path: "Tests/SharedByTheTests",
       swiftSettings: strict),

@@ -1,5 +1,6 @@
 import Foundation
 import ProcessRunner
+import SharedByTheTests
 import Testing
 
 private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -30,9 +31,7 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   try inFolder { folder in
     let own = "\(folder)/own"
     let text = try textInOneLog(
-      of: [
-        try besideTheTests("signalled-program"), "readmes-cleanup", own,
-      ], endingWith: .exited(128 + SIGTERM))
+      of: try testProgram(in: .readmesCleanup(folder: own)), endingWith: .exited(128 + SIGTERM))
     #expect(text.contains("refused: ended by signal 15: touch "), "\(text)")
     #expect(!FileManager.default.fileExists(atPath: own), "\(text)")
   }
