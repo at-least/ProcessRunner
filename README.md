@@ -9,7 +9,7 @@ import ProcessRunner
 
 do {
   // ended past a minute, with every process it started
-  let (end, text) = try attempt(["git", "status", "--short"], stoppingAfter: 60)
+  let (end, text) = try attempt(["git", "status", "--short"], stoppingAfter: .seconds(60))
   print(end == .exited(0) ? text : "git ended with \(end): \(text)")
 
   let version = try answer(["git", "--version"])
@@ -37,7 +37,7 @@ started: asked first, and killed 10 seconds later. `run`, `answer`, `attempt` an
 program started, a server that a script put in the background too, where they give its end. A program that has ended and
 is let go of with no such wait takes with it what it left in its group. A program that cleans up when it is asked to
 end, as one that deletes what it made, or ends what it started and waits for that, is killed in the midst of it where
-that takes longer: give it its seconds at its start, by `Running`'s `endingWithin: 60`.
+that takes longer: give it its time at its start, by `Running`'s `endingWithin: .seconds(60)`.
 
 - `run` runs a program to its end, and throws unless that is exit status 0. Its call says where the program writes: with
   `output: .ofThisProcess, errors: .ofThisProcess` the program itself writes into your process's own output and errors,
@@ -105,7 +105,7 @@ func doThenRemove(_ folder: String, _ work: () throws -> Void) throws {
     do {
       try run(
         ["rm", "-rf", folder], output: .ofThisProcess, errors: .ofThisProcess,
-        stoppingAfter: 60, atASignal: .runsAsCleanup)
+        stoppingAfter: .seconds(60), atASignal: .runsAsCleanup)
     } catch {
       print("\(folder) is left: \(error)")
     }
@@ -138,7 +138,7 @@ something of a signal as it comes, give `setSignalReport` a `SignalReport` befor
 
 A shell that runs a script starts what the script runs by `&` with SIGINT ignored. At a SIGINT nothing asks such a
 process of the group of a program of the work's to end, unless it takes that signal by itself, and it is killed once the
-program's seconds are over. The library still sends no SIGTERM after the SIGINT: that would be a second signal to a
+program's time to end is over. The library still sends no SIGTERM after the SIGINT: that would be a second signal to a
 program that handles them as this library does, and end it at once with its cleanup undone.
 
 A SIGINT or a SIGTERM that comes after the first signal, whichever that was, forces the end: your process ends at once,

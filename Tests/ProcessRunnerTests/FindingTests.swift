@@ -148,7 +148,21 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
 /// A turn that is over does not end the wait.
 @Test func aWaitWithNoBoundOutlastsATurnOfItsOwn() throws {
   let program = try Running(
-    ["sh", "-c", "sleep \(1.5 * Running.secondsOfATurn); exit 4"], output: .ofThisProcess,
+    ["sh", "-c", "sleep \(1.5 * (Running.timeOfATurn / .seconds(1))); exit 4"],
+    output: .ofThisProcess,
     errors: .ofThisProcess)
   #expect(try program.waitWithNoBound() == .exited(4))
+}
+
+/// A time that was measured is said to the thousandth of a second; one shorter than that is said whole, and not as none.
+@Test func aTimeIsWrittenAsAPersonWritesIt() {
+  let said: [(Duration, String)] = [
+    (.seconds(3600), "3600 s"), (.milliseconds(500), "0.5 s"), (.seconds(1.5), "1.5 s"),
+    (.zero, "0 s"),
+    (.milliseconds(50), "0.05 s"), (.milliseconds(1), "0.001 s"),
+    (.nanoseconds(12_345_678_901), "12.346 s"),
+    (.nanoseconds(1_999_999_999), "2 s"), (.microseconds(200), "0.0002 s"), (.seconds(-1), "-1 s"),
+    (.milliseconds(-1500), "-1.5 s"), (.seconds(Int64.max), "9223372036854775807 s"),
+  ]
+  #expect(said.map { $0.0.inWords } == said.map(\.1))
 }

@@ -30,7 +30,7 @@ private func compilersErrors(
     }
     let file = "\(folder)/call.swift"
     try Data(lines.joined().utf8).write(to: URL(fileURLWithPath: file))
-    let text = try attempt(words + [file], stoppingAfter: secondsThatOnlyAFaultTakes).text
+    let text = try attempt(words + [file], stoppingAfter: timeThatOnlyAFaultTakes).text
     let errors = calls.indices.map { index in
       text.split(separator: "\n").filter { $0.contains("call.swift:\(index + 1):") }
         .compactMap { $0.firstMatch(of: /: error: (.+)/).map { String($0.output.1) } }
@@ -43,7 +43,7 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
 
 @Test func aDictionaryGivenAsTheEnvironmentIsRefusedByTheCompilerWithTheWordsToWrite() throws {
   let dictionary = "environment: [\"A\": \"1\"]"
-  let marked = "stoppingAfter: 60, atASignal: .runsAsCleanup"
+  let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
   let calls = [
     "try run([\"true\"], \(dictionary), \(toFiles))",
     "try run([\"true\"], \(dictionary), \(toFiles), \(marked))",
@@ -95,7 +95,7 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     // one that takes `atASignal:` has no default, as the compiler's refusal above holds
     for match in text.matches(of: /public (?:consuming )?func (\w+)\(([^{]*)/)
     where match.output.2.contains("stoppingAfter ") && !match.output.2.contains("atASignal:") {
-      let bound = match.output.2.firstMatch(of: /stoppingAfter seconds: Int( = \w+)?/)
+      let bound = match.output.2.firstMatch(of: /stoppingAfter bound: Duration( = \w+)?/)
       bounds[String(match.output.1)] = bound.map { String($0.output.1 ?? " has none") }
     }
   }

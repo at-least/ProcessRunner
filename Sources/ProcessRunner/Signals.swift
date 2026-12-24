@@ -39,7 +39,7 @@ func theWorksProgramsWereAskedToEndAtASignal() -> Bool {
 /// with its cleanup undone. SIGINT asks to end, and is kept, as a program may clean up at that one alone: Python's
 /// default does, and ends at once at a SIGTERM. A shell without job control, as one that runs a script, starts what it
 /// runs by & with SIGINT ignored, so at a SIGINT nothing asks such a process of the group of one of them to end, unless
-/// it takes that signal by itself, and it is killed once the program's seconds are over. The library still sends no
+/// it takes that signal by itself, and it is killed once the program's time to end is over. The library still sends no
 /// SIGTERM after the SIGINT: that would be a second signal to a program that handles them as this library does, and end
 /// it at once with its cleanup undone.
 ///
@@ -138,12 +138,15 @@ public struct EndedProgram: Sendable {
   /// As `Running.firstWords(of:)` gives them.
   public let words: String
   public let pid: Int32
-  /// As it, or a process of its group, still ran `seconds` after it was let go of or its wait met the signal.
+  /// As it, or a process of its group, still ran `timeToEnd` after it was let go of or its wait met the signal.
   public let isKilled: Bool
-  /// A process of its group was not over 10 seconds after it was killed, however many `seconds` it had to end.
+  /// A process of its group was not over 10 seconds after it was killed, however long it had to end.
   public let stillRuns: Bool
-  /// Those that its start gave it to end by itself, by `endingWithin:` or as `Running.secondsToEnd`.
-  public let seconds: Int
+  /// The time that its start gave it to end by itself, by `endingWithin:` or as `Running.timeToEnd`.
+  public let timeToEnd: Duration
+
+  @available(*, unavailable, renamed: "timeToEnd")
+  public var seconds: Int { fatalError("no call of it compiles") }
 }
 
 /// What a process says of a signal. The first two are called in the signal handler, which may have interrupted any
@@ -226,7 +229,7 @@ func tell(of program: EndedProgram) {
 /// Where this process began with SIGTERM ignored, its programs ignore it too, so there they are asked by the signal that
 /// came, whichever of the other three it was, and one that cleans up at SIGTERM alone ends at once with its cleanup undone.
 /// Letting go of a program, a wait past its time and `Running.askToEnd()` send SIGTERM there too: one that does not take
-/// it by itself is not asked by it, and is killed once its seconds are over.
+/// it by itself is not asked by it, and is killed once its time to end is over.
 ///
 /// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs, the cleanup's too, and ends this
 /// process at once, with its cleanup undone. A folder of `attempt` or `answer` stays then, with what the program printed:

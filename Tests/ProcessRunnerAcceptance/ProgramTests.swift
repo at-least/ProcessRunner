@@ -34,11 +34,12 @@ private func end(of waited: consuming Waited) -> End? {
 @Test func aProgramStillRunningAfterItsTimeHasNoEnd() throws {
   #expect(
     end(
-      of: try Running(["sleep", "300"], output: nowhere, errors: nowhere).wait(upTo: 0.1)) == nil)
+      of: try Running(["sleep", "300"], output: nowhere, errors: nowhere).wait(
+        upTo: .milliseconds(100))) == nil)
   #expect(
     end(
       of: try Running(["sh", "-c", "exit 4"], output: .ofThisProcess, errors: .ofThisProcess).wait(
-        upTo: Double(secondsThatOnlyAFaultTakes))) == .exited(4))
+        upTo: timeThatOnlyAFaultTakes)) == .exited(4))
 }
 
 @Test func aProgramGivenNoWordsIsRefused() {
@@ -105,7 +106,7 @@ private let refusalOfAnEmptyFolder =
       [
         "sh", "-c", #"mkdir "$1" && cd "$1" && rmdir "$1" && exec "$2" "$3""#, "sh", removed,
         try besideTheTests("signalled-program"), "starts-one-in-the-folder-it-runs-in-by-its-path",
-      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
     #expect(end == .exited(0))
     #expect(text == "refused: \(refusalOfAnEmptyFolder)\ncleaned up")
   }
@@ -175,7 +176,7 @@ func aPathNotFromTheRootIsRefusedInARemovedFolderWithThatCauseAndNothingIsStarte
         "sh", "-c", #"mkdir "$1" && cd "$1" && rmdir "$1" && shift && exec "$@""#, "sh",
         "\(folder)/removed", try besideTheTests("signalled-program"),
         "names-a-path-that-is-read-in-the-folder-it-runs-in", use,
-      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
     #expect(text == "refused: \(refusal)\ncleaned up")
   }
 }
@@ -213,7 +214,7 @@ func aPathNotFromTheRootIsReadInAFolderThatIsThereThoughOneAboveItMayNotBeEntere
         #"mkdir -p "$1/own" && cd "$1/own" && chmod 0 "$1" && shift && "# + withProgramsOfItsOwn,
         "sh", above, try besideTheTests("signalled-program"),
         "names-a-path-that-is-read-in-the-folder-it-runs-in", use,
-      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
     // a shell may say before it that it cannot find where it is
     #expect(text.hasSuffix("\(said)the work went on\ncleaned up"), "\(text)")
   }
@@ -335,7 +336,7 @@ private func saidByThePlace(of use: String) throws -> String {
           + "shift 2 && " + withProgramsOfItsOwn,
         "sh", folder, deepName, try besideTheTests("signalled-program"),
         "names-a-path-that-is-read-in-the-folder-it-runs-in", use,
-      ], stoppingAfter: secondsThatOnlyAFaultTakes
+      ], stoppingAfter: timeThatOnlyAFaultTakes
     ).text
   }
 }
@@ -422,7 +423,7 @@ func aFileThatAStartMakesHasTheRights0644LessTheUmask(umask: String, rights: Int
 @Test func aStartDoesNotWaitForAStreamThatAnotherThreadHolds() throws {
   let (end, text) = try attempt(
     [try besideTheTests("signalled-program"), "another-thread-holds-a-stream"],
-    stoppingAfter: secondsThatOnlyAFaultTakes)
+    stoppingAfter: timeThatOnlyAFaultTakes)
   #expect(end == .exited(0))
   #expect(text == "the work went on\ncleaned up")
 }
@@ -442,13 +443,13 @@ func aFileThatAStartMakesHasTheRights0644LessTheUmask(umask: String, rights: Int
     let mayEnd = "\(folder)/may-end"
     switch try Running(
       runningUntilThere(mayEnd, then: "exit 4"), output: nowhere, errors: nowhere
-    ).wait(upTo: 0.1) {
+    ).wait(upTo: .milliseconds(100)) {
     case .ended(let end):
       Issue.record("the program ended, before the file it waits for was written: \(end)")
     case .running(let program):
       try Data().write(to: URL(fileURLWithPath: mayEnd))
       #expect(
-        end(of: try program.wait(upTo: Double(secondsThatOnlyAFaultTakes))) == .exited(4))
+        end(of: try program.wait(upTo: timeThatOnlyAFaultTakes)) == .exited(4))
     }
   }
 }
@@ -464,7 +465,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
 @Test func aWaitOfNoTimeGivesBackAProgramThatStillRuns() throws {
   #expect(
     end(
-      of: try Running(["sleep", "300"], output: nowhere, errors: nowhere).wait(upTo: 0)) == nil)
+      of: try Running(["sleep", "300"], output: nowhere, errors: nowhere).wait(upTo: .zero)) == nil)
 }
 
 @Test func aProgramGivenUpUnwaitedFreesItsPlace() throws {
@@ -473,12 +474,12 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
     let ended = end(
       of: try Running(
         ["sleep", "300"], output: nowhere, errors: nowhere,
-        endingWithin: secondsThatOnlyAFaultTakes
-      ).wait(upTo: 0))
+        endingWithin: timeThatOnlyAFaultTakes
+      ).wait(upTo: .zero))
     // one that had ended would give its place back by the wait
     try #require(ended == nil)
     // one that is not asked to end takes those seconds, and the test ends at the first
-    try #require(ContinuousClock.now - began < .seconds(secondsThatOnlyAFaultTakes))
+    try #require(ContinuousClock.now - began < timeThatOnlyAFaultTakes)
   }
   try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
 }
@@ -491,7 +492,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
         [
           "sh", "-c", #"sleep 300 & echo "$$ $!" > "$1.part"; mv "$1.part" "$1"; wait"#, "sh", pids,
         ], output: nowhere, errors: nowhere,
-        endingWithin: secondsThatOnlyAFaultTakes)
+        endingWithin: timeThatOnlyAFaultTakes)
       try waitForFile(pids)
       _ = consume running
     }
@@ -516,7 +517,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
       let running = try Running(
         ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
         output: nowhere, errors: nowhere,
-        endingWithin: secondsThatOnlyAFaultTakes)
+        endingWithin: timeThatOnlyAFaultTakes)
       try waitForFile(pidFile)
       _ = consume running
     }
@@ -543,7 +544,7 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
         """#
       let running = try Running(
         ["perl", "-e", program, leaderFile, leftFile], output: nowhere,
-        errors: nowhere, endingWithin: secondsThatOnlyAFaultTakes)
+        errors: nowhere, endingWithin: timeThatOnlyAFaultTakes)
       try waitForFile(leaderFile)
       try #require(try hasEndedOnceThere(processNamed(in: leaderFile)))
       _ = consume running
@@ -674,7 +675,7 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeE
           + #"chmod 0 "$1" && shift && exec "$@""#,
         "sh", above, try besideTheTests("signalled-program"),
         "names-a-path-that-is-read-in-the-folder-it-runs-in", "output-by-a-link-to-nothing",
-      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
     let its = String(text.prefix { $0 != "\n" })
     #if os(Linux)
       #expect(text.contains(", as by mkdir -p \(its)/none/deeper, or give another"), "\(text)")
@@ -693,7 +694,7 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeE
         "sh", "-c", #"cd "$1" && pwd -P && shift && "# + withProgramsOfItsOwn, "sh", folder,
         try besideTheTests("signalled-program"),
         "names-a-path-that-is-read-in-the-folder-it-runs-in", "programOnPath-that-is-there",
-      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
     let its = String(text.prefix { $0 != "\n" })
     #expect(
       text
@@ -751,7 +752,7 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeE
     // bounded: a program that read this process's input instead could wait on it
     let ended = end(
       of: try Running(["cat"], input: input, output: .file(output), errors: .ofThisProcess).wait(
-        upTo: Double(secondsThatOnlyAFaultTakes)))
+        upTo: timeThatOnlyAFaultTakes))
     #expect(ended == .exited(0))
     #expect(try String(contentsOfFile: output, encoding: .utf8) == "given\n")
   }
@@ -798,10 +799,10 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 @Test func aProgramGivenUpIsEndedAtOnce() throws {
   let began = ContinuousClock.now
   _ = try Running(
-    ["sleep", "300"], output: nowhere, errors: nowhere, endingWithin: secondsThatOnlyAFaultTakes
-  ).wait(upTo: 0.1)
+    ["sleep", "300"], output: nowhere, errors: nowhere, endingWithin: timeThatOnlyAFaultTakes
+  ).wait(upTo: .milliseconds(100))
   // one that is not asked to end is killed after those seconds, or runs to its own end, and both take longer
-  #expect(ContinuousClock.now - began < .seconds(secondsThatOnlyAFaultTakes))
+  #expect(ContinuousClock.now - began < timeThatOnlyAFaultTakes)
 }
 
 @Test func aProgramGivenUpThatIgnoresTheSignalIsKilledWithItsGroup() throws {
@@ -829,7 +830,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   let ended = try Running(["sh", "-c", "exit 4"], output: .ofThisProcess, errors: .ofThisProcess)
   // looked at until it has ended, which leaves its end to the wait
   try #require(try endOnceThere(of: ended) == .exited(4))
-  #expect(end(of: try ended.wait(upTo: 0)) == .exited(4))
+  #expect(end(of: try ended.wait(upTo: .zero)) == .exited(4))
 }
 
 /// What an earlier run left in a log of a fixed name was read as the later one's.
@@ -942,7 +943,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
         refused?.description
           == "cannot start \(tool): Text file busy: \(causesOfABusyFile(at: quoted(tool)))")
       try Data().write(to: URL(fileURLWithPath: "\(folder)/file.may-end"))
-      #expect(try writing.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == .exited(0))
+      #expect(try writing.wait(stoppingAfter: timeThatOnlyAFaultTakes) == .exited(0))
       try run([tool], output: .ofThisProcess, errors: .ofThisProcess)
     }
   }
@@ -1045,11 +1046,11 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 /// time longer.
 @Test func theBoundOfAWaitCountsFromThatCallAlsoWhereTheProgramWasWaitedForBefore() throws {
   let program = try Running(["sleep", "300"], output: nowhere, errors: nowhere)
-  switch try program.wait(upTo: 1) {
+  switch try program.wait(upTo: .seconds(1)) {
   case .ended(let end): Issue.record("sleep 300 is to run on, and ended with \(end)")
   case .running(let still):
     let began = ContinuousClock.now
-    #expect(try still.wait(stoppingAfter: 1) == .stopped(after: 1))
+    #expect(try still.wait(stoppingAfter: .seconds(1)) == .stopped(after: .seconds(1)))
     #expect(ContinuousClock.now - began >= .seconds(1))
   }
 }
@@ -1057,18 +1058,18 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 /// Who gives 0 seconds is done with the program: nothing hung, and longer is not what mends anything.
 @Test func theStopOfAWaitOf0SecondsSaysThatItWasAtOnceAndNoMend() {
   let atOnce = "its stop at once, with its group, as it was given 0 s"
-  #expect("\(End.stopped(after: 0))" == atOnce)
+  #expect("\(End.stopped(after: .zero))" == atOnce)
   #expect(
-    "\(End.stopped(after: 1))"
+    "\(End.stopped(after: .seconds(1)))"
       == "its stop past its bound of 1 s, with its group: end what it waited for (a test that hangs, a lock another "
       + "process holds), or give it longer")
   let run = #expect(throws: Refused.self) {
-    try run(["sleep", "300"], output: nowhere, errors: nowhere, stoppingAfter: 0)
+    try run(["sleep", "300"], output: nowhere, errors: nowhere, stoppingAfter: .zero)
   }
   #expect(run?.description == "sleep 300 ended with \(atOnce)")
-  #expect(run?.end == .stopped(after: 0))
+  #expect(run?.end == .stopped(after: .zero))
   let answer = #expect(throws: Refused.self) {
-    _ = try answer(["sleep", "300"], stoppingAfter: 0)
+    _ = try answer(["sleep", "300"], stoppingAfter: .zero)
   }
   #expect(answer?.description == "sleep 300 ended with \(atOnce); it printed no text")
 }
@@ -1077,7 +1078,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 @Test func aWaitOf0SecondsGivesTheOwnEndOfAProgramThatHadEnded() throws {
   let program = try Running(["sh", "-c", "exit 4"], output: nowhere, errors: nowhere)
   #expect(try endOnceThere(of: program) == .exited(4))
-  #expect(try program.wait(stoppingAfter: 0) == .exited(4))
+  #expect(try program.wait(stoppingAfter: .zero) == .exited(4))
 }
 
 @Test func aProgramPastItsBoundIsStoppedWithItsGroupAndWhatItPrintedIsKept() throws {
@@ -1087,14 +1088,14 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
       #"sleep 300 & echo before; echo "$$ $!" > "$1.part"; mv "$1.part" "$1"; wait"#
     let running = try Running(
       ["sh", "-c", script, "sh", pids], output: .file(output), errors: .file(output),
-      endingWithin: secondsThatOnlyAFaultTakes)
+      endingWithin: timeThatOnlyAFaultTakes)
     // the bound is that of the wait, which begins once the program has printed
     try waitForFile(pids)
     let began = ContinuousClock.now
-    #expect(try running.wait(stoppingAfter: 1) == .stopped(after: 1))
+    #expect(try running.wait(stoppingAfter: .seconds(1)) == .stopped(after: .seconds(1)))
     let taken = ContinuousClock.now - began
     #expect(taken >= .seconds(1))
-    #expect(taken < .seconds(secondsThatOnlyAFaultTakes))
+    #expect(taken < timeThatOnlyAFaultTakes)
     #expect(try String(contentsOfFile: output, encoding: .utf8) == "before\n")
     for pid in try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ") {
       let number = try #require(pid_t(pid.trimmingCharacters(in: .whitespacesAndNewlines)))
@@ -1113,9 +1114,10 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
     let printed = "\(folder)/printed"
     let began = ContinuousClock.now
     let (end, text) = try attempt(
-      ["sh", "-c", #"echo before; : > "$1"; exec sleep 300"#, "sh", printed], stoppingAfter: 1)
+      ["sh", "-c", #"echo before; : > "$1"; exec sleep 300"#, "sh", printed],
+      stoppingAfter: .seconds(1))
     #expect(ContinuousClock.now - began >= .seconds(1))
-    #expect(end == .stopped(after: 1))
+    #expect(end == .stopped(after: .seconds(1)))
     if FileManager.default.fileExists(atPath: printed) {
       #expect(text == "before")
     } else {
@@ -1128,7 +1130,7 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 
 @Test func aRefusalOfAProgramStoppedPastItsBoundSaysTheBoundAndWhatToDo() {
   let refused = #expect(throws: Refused.self) {
-    try run(["sleep", "300"], output: nowhere, errors: nowhere, stoppingAfter: 1)
+    try run(["sleep", "300"], output: nowhere, errors: nowhere, stoppingAfter: .seconds(1))
   }
   #expect(
     refused?.description
@@ -1155,18 +1157,19 @@ private enum CallThatIsGivenABound: CaseIterable {
 /// another they would outlast what one-gate.json gives all these tests. `attempt` has a test of its own above.
 @Test(arguments: CallThatIsGivenABound.allCases)
 private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGivenABound) throws {
-  let (words, stopped) = (["sleep", "300"], End.stopped(after: 1))
+  let (words, stopped) = (["sleep", "300"], End.stopped(after: .seconds(1)))
   switch call {
   case .wait:
     #expect(
-      try Running(words, output: nowhere, errors: nowhere).wait(stoppingAfter: 1) == stopped)
+      try Running(words, output: nowhere, errors: nowhere).wait(stoppingAfter: .seconds(1))
+        == stopped)
   case .run:
     let refused = #expect(throws: Refused.self) {
-      try run(words, output: nowhere, errors: nowhere, stoppingAfter: 1)
+      try run(words, output: nowhere, errors: nowhere, stoppingAfter: .seconds(1))
     }
     #expect(refused?.end == stopped)
   case .answer:
-    let refused = #expect(throws: Refused.self) { try answer(words, stoppingAfter: 1) }
+    let refused = #expect(throws: Refused.self) { try answer(words, stoppingAfter: .seconds(1)) }
     #expect(refused?.end == stopped)
   }
 }
@@ -1207,7 +1210,7 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
 @Test func aLetterWithAnyNumberOfMarksBehindItIsPrintedAndGivenInNoTimeToSpeakOf() throws {
   let (end, text) = try attempt(
     [try besideTheTests("signalled-program"), "answers-with-a-letter-of-many-marks"],
-    stoppingAfter: secondsThatOnlyAFaultTakes)
+    stoppingAfter: timeThatOnlyAFaultTakes)
   #expect(end == .exited(0))
   #expect(
     text
@@ -1218,7 +1221,7 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
 @Test func aPathOfALetterWithAnyNumberOfMarksIsRefusedInNoTimeToSpeakOf() throws {
   let (end, text) = try attempt(
     [try besideTheTests("signalled-program"), "reads-a-path-of-a-letter-of-many-marks"],
-    stoppingAfter: secondsThatOnlyAFaultTakes)
+    stoppingAfter: timeThatOnlyAFaultTakes)
   #expect(end == .exited(0))
   #expect(
     text
@@ -1260,7 +1263,7 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
     try inFolder { folder in
       try attempt(
         [try besideTheTests("signalled-program"), place, "\(folder)/file"] + words,
-        stoppingAfter: 2 * secondsThatOnlyAFaultTakes
+        stoppingAfter: timeThatOnlyAFaultTakes * 2
       ).text.replacing(folder, with: "FOLDER").split(separator: "\n").map(String.init)
     }
   }
@@ -1314,7 +1317,7 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
         + #"rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "300")"#
       let running = try Running(
         ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
-        output: nowhere, errors: nowhere, endingWithin: 1)
+        output: nowhere, errors: nowhere, endingWithin: .seconds(1))
       try waitForFile(pidFile)
       _ = consume running
     }
@@ -1337,7 +1340,7 @@ func aProgramGivenUpIsEndedWithAProcessThatIgnoresTheSignal(group: String) throw
         let running = try Running(
           ["sh", "-c", #"perl -e "$1" "$2" & wait"#, "sh", child, pidFile],
           output: nowhere, errors: nowhere,
-          endingWithin: secondsThatOnlyAFaultTakes)
+          endingWithin: timeThatOnlyAFaultTakes)
         try waitForFile(pidFile)
         _ = consume running
       }
@@ -1448,7 +1451,7 @@ func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) th
       output: nowhere, errors: nowhere)
     try waitForFile(ready)
     running.askToEnd()
-    #expect(try running.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == wanted)
+    #expect(try running.wait(stoppingAfter: timeThatOnlyAFaultTakes) == wanted)
   }
 }
 
@@ -1460,16 +1463,16 @@ func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) th
       [
         "sh", "-c",
         #"trap 'echo asked >> "$1"' TERM; : > "$1.ready"; "# + runningFor300Seconds, "sh", file,
-      ], output: nowhere, errors: nowhere, endingWithin: 1)
+      ], output: nowhere, errors: nowhere, endingWithin: .seconds(1))
     try waitForFile("\(file).ready")
     running.askToEnd()
     // a second sent before the first is taken would be one with it. Bounded, as one never sent writes nothing
-    let limit = ContinuousClock.now + .seconds(secondsThatOnlyAFaultTakes)
+    let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
     func written() -> String { (try? String(contentsOfFile: file, encoding: .utf8)) ?? "" }
     while written().isEmpty, ContinuousClock.now < limit { usleep(10_000) }
     try #require(written() == "asked\n")
     running.askToEnd()
-    #expect(try running.wait(stoppingAfter: 1) == .stopped(after: 1))
+    #expect(try running.wait(stoppingAfter: .seconds(1)) == .stopped(after: .seconds(1)))
     #expect(written() == "asked\n")
   }
 }
@@ -1479,7 +1482,7 @@ func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) th
     ["sh", "-c", "exit 4"], output: .ofThisProcess, errors: .ofThisProcess)
   try #require(try endOnceThere(of: running) == .exited(4))
   running.askToEnd()
-  #expect(try running.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == .exited(4))
+  #expect(try running.wait(stoppingAfter: timeThatOnlyAFaultTakes) == .exited(4))
 }
 
 /// The third gives its parent a status of more than 8 bits, of which a wait keeps the last 8.
@@ -1497,7 +1500,7 @@ func howAProgramEndedIsAskedAgainAndAgainAndLeftToTheWait(script: String, wanted
     try Data().write(to: URL(fileURLWithPath: file))
     #expect(try endOnceThere(of: program) == wanted)
     #expect(try program.howItEnded() == wanted)
-    #expect(try program.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == wanted)
+    #expect(try program.wait(stoppingAfter: timeThatOnlyAFaultTakes) == wanted)
   }
 }
 
@@ -1518,7 +1521,7 @@ func refusalOfTheEndTakenElsewhere(_ pid: Int32) -> String {
     refusals.append("none: \(String(describing: end))")
   } catch { refusals.append("\(error)") }
   do {
-    let end = end(of: try program.wait(upTo: 0))
+    let end = end(of: try program.wait(upTo: .zero))
     refusals.append("none: \(String(describing: end))")
   } catch { refusals.append("\(error)") }
   #expect(refusals == [refusalOfTheEndTakenElsewhere(pid), refusalOfTheEndTakenElsewhere(pid)])
@@ -1530,7 +1533,7 @@ func refusalOfTheEndTakenElsewhere(_ pid: Int32) -> String {
     let server = try Running(["sleep", "300"], output: nowhere, errors: nowhere)
     let second = try Running(
       runningUntilThere(file, then: "exit 4"), output: nowhere, errors: nowhere)
-    let limit = ContinuousClock.now + .seconds(secondsThatOnlyAFaultTakes)
+    let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
     var ends: (server: End?, second: End?) = (nil, nil)
     var looks = 0
     while true {
@@ -1565,7 +1568,7 @@ func aProgramThatHasEndedAndIsLetGoOfTakesWhatItLeftInItsGroupWithIt(group: Stri
         "sh", child, pidFile,
       ],
       output: nowhere, errors: nowhere,
-      endingWithin: secondsThatOnlyAFaultTakes)
+      endingWithin: timeThatOnlyAFaultTakes)
     try #require(try endOnceThere(of: program) == .exited(0))
     let left = try processNamed(in: pidFile)
     // one that is gone here is not looked for again: its number may be another process's by then
@@ -1590,7 +1593,7 @@ func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(whyItStays: String)
     try waitForFile(pidFile)
     let left = try processNamed(in: pidFile)
     running.askToEnd()
-    #expect(try running.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == .signaled(SIGTERM))
+    #expect(try running.wait(stoppingAfter: timeThatOnlyAFaultTakes) == .signaled(SIGTERM))
     #expect(try wasRunningAndIsKilled(left))
   }
 }
@@ -1615,19 +1618,19 @@ private func aCallThatGivesTheEndOfAProgramLeavesRunningWhatThatStarted(
       #"perl -e "$1" "$2" > /dev/null 2>&1 & i=0; "#
       + #"while [ ! -e "$2" ]; do [ $i -lt 6000 ] || exit 5; sleep 0.05; i=$((i + 1)); done"#
     let words = ["sh", "-c", script, "sh", child, pidFile]
-    let seconds = secondsThatOnlyAFaultTakes
+    let bound = timeThatOnlyAFaultTakes
     func started() throws -> Running { try Running(words, output: nowhere, errors: nowhere) }
     switch call {
-    case .wait: #expect(try started().wait(stoppingAfter: seconds) == .exited(0))
-    case .waitUpTo: #expect(end(of: try started().wait(upTo: Double(seconds))) == .exited(0))
+    case .wait: #expect(try started().wait(stoppingAfter: bound) == .exited(0))
+    case .waitUpTo: #expect(end(of: try started().wait(upTo: bound)) == .exited(0))
     case .waitWithNoBound: #expect(try started().waitWithNoBound() == .exited(0))
     case .howItEndedAndThenAWaitOfNoTime:
       let program = try started()
       try #require(try endOnceThere(of: program) == .exited(0))
-      #expect(end(of: try program.wait(upTo: 0)) == .exited(0))
-    case .run: try run(words, output: nowhere, errors: nowhere, stoppingAfter: seconds)
-    case .attempt: #expect(try attempt(words, stoppingAfter: seconds).end == .exited(0))
-    case .answer: #expect(try answer(words, stoppingAfter: seconds).isEmpty)
+      #expect(end(of: try program.wait(upTo: .zero)) == .exited(0))
+    case .run: try run(words, output: nowhere, errors: nowhere, stoppingAfter: bound)
+    case .attempt: #expect(try attempt(words, stoppingAfter: bound).end == .exited(0))
+    case .answer: #expect(try answer(words, stoppingAfter: bound).isEmpty)
     }
     #expect(try wasRunningAndIsKilled(processNamed(in: pidFile)))
   }
@@ -1643,7 +1646,7 @@ private func aCallThatGivesTheEndOfAProgramLeavesRunningWhatThatStarted(
     try waitForFile(pidFile)
     let child = try processNamed(in: pidFile)
     running.askToEnd()
-    #expect(try running.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == .signaled(SIGTERM))
+    #expect(try running.wait(stoppingAfter: timeThatOnlyAFaultTakes) == .signaled(SIGTERM))
     #expect(try hasEndedOrIsKilled(child))
   }
 }
@@ -1673,14 +1676,14 @@ func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesO
     let pidFile = "\(folder)/pid"
     var running = try Running(
       startingOneInAnotherGroup(goesOn: goesOn, writingItsNumberTo: pidFile),
-      output: nowhere, errors: nowhere, endingWithin: 1)
+      output: nowhere, errors: nowhere, endingWithin: .seconds(1))
     try waitForFile(pidFile)
     let started = try processNamed(in: pidFile)
     running.askToEnd()
     if goesOn {
       let between = try processNamed(in: "\(pidFile).between")
       #expect(try hasEndedOnceThere(between))
-      #expect(try running.wait(stoppingAfter: 0) == .stopped(after: 0))
+      #expect(try running.wait(stoppingAfter: .zero) == .stopped(after: .zero))
     } else {
       #expect(try endOnceThere(of: running) == .signaled(SIGTERM))
       // one that is gone here is not looked for again: its number may be another process's by then
@@ -1697,7 +1700,7 @@ func aProgramAskedToEndAndLetGoOfTakesWhatItHadStartedInAnotherGroupWithIt(goesO
     let pidFile = "\(folder)/pid"
     var running = try Running(
       startingOneInAnotherGroup(goesOn: true, writingItsNumberTo: pidFile),
-      output: nowhere, errors: nowhere, endingWithin: 1)
+      output: nowhere, errors: nowhere, endingWithin: .seconds(1))
     try waitForFile(pidFile)
     let started = try processNamed(in: pidFile)
     running.askToEnd()
@@ -1747,10 +1750,10 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
     // one that ignores the signal is killed once these seconds are over, so more would make the test as much longer. The
     // program has as many then to write what it holds: a machine that is held for so long just there fails this with the
     // library right
-    let seconds = ofTheSignal == "IGNORE" ? 2 : secondsThatOnlyAFaultTakes
+    let grace: Duration = ofTheSignal == "IGNORE" ? .seconds(2) : timeThatOnlyAFaultTakes
     let running = try Running(
       ["sh", "-c", #"x=$(perl -e "$1" "$2" "$3"); echo "$x""#, "sh", child, pids, ofTheSignal],
-      output: .file(output), errors: nowhere, endingWithin: seconds)
+      output: .file(output), errors: nowhere, endingWithin: grace)
     try waitForFile(pids)
     let started = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
       .compactMap { Int32($0) }
@@ -1773,7 +1776,7 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
       [
         "sh", "-c", #"perl -e "$1" sh -c "$2" sh "$1" "$3"; echo last"#, "sh", ownGroup, holder,
         "\(folder)/pid",
-      ], output: .file(output), errors: nowhere, endingWithin: secondsThatOnlyAFaultTakes)
+      ], output: .file(output), errors: nowhere, endingWithin: timeThatOnlyAFaultTakes)
     try waitForFile("\(folder)/pid")
     let innermost = try processNamed(in: "\(folder)/pid")
     try running.endAfterWhatItStarted { $0 == innermost }
@@ -1792,7 +1795,7 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
       [
         "sh", "-c", #"for n in 1 2 3; do x="$x$(perl -e "$1" "$2")"; done; echo "$x""#, "sh", child,
         "\(folder)/first",
-      ], output: .file(output), errors: nowhere, endingWithin: secondsThatOnlyAFaultTakes)
+      ], output: .file(output), errors: nowhere, endingWithin: timeThatOnlyAFaultTakes)
     try waitForFile("\(folder)/first")
     try running.endAfterWhatItStarted()
     let written = try String(contentsOfFile: output, encoding: .utf8)
@@ -1804,11 +1807,11 @@ func aProgramEndedAfterWhatItStartedWritesWhatItHolds(ofTheSignal: String) throw
 @Test func aProgramThatGoesOnAfterWhatItStartedHasEndedIsEndedToo() throws {
   let began = ContinuousClock.now
   let running = try Running(
-    ["sleep", "300"], output: nowhere, errors: nowhere, endingWithin: 1)
+    ["sleep", "300"], output: nowhere, errors: nowhere, endingWithin: .seconds(1))
   let pid = running.pid
   try running.endAfterWhatItStarted()
   // one that is waited for until it ends by itself takes longer
-  #expect(ContinuousClock.now - began < .seconds(secondsThatOnlyAFaultTakes))
+  #expect(ContinuousClock.now - began < timeThatOnlyAFaultTakes)
   #expect(try hasEndedOnceThere(pid))
 }
 
@@ -1827,7 +1830,7 @@ private let runningInAGroupOfItsOwn =
         "sh", "-c",
         #"sleep 300 & echo $! > "$3"; x=$(echo held; exec perl -e "$1" "$2"); echo "$x""#, "sh",
         runningInAGroupOfItsOwn, child, left,
-      ], output: .file(output), errors: nowhere, endingWithin: secondsThatOnlyAFaultTakes)
+      ], output: .file(output), errors: nowhere, endingWithin: timeThatOnlyAFaultTakes)
     try waitForFile(child)
     try running.endAfterWhatItStarted()
     #expect(try !wasRunningAndIsKilled(processNamed(in: left)))
@@ -1843,7 +1846,7 @@ private let runningInAGroupOfItsOwn =
       [
         "sh", "-c", #"perl -e "$1" "$3" & perl -e "$1" "$2" & wait $!"#, "sh",
         runningInAGroupOfItsOwn, first, leftOut,
-      ], output: nowhere, errors: nowhere, endingWithin: secondsThatOnlyAFaultTakes)
+      ], output: nowhere, errors: nowhere, endingWithin: timeThatOnlyAFaultTakes)
     try waitForFile(first)
     try waitForFile(leftOut)
     let endedFirst = try processNamed(in: first)
@@ -1873,7 +1876,7 @@ private let runningInAGroupOfItsOwn =
       """#
     let running = try Running(
       ["perl", "-e", script, runningInAGroupOfItsOwn, file], output: nowhere, errors: nowhere,
-      endingWithin: secondsThatOnlyAFaultTakes)
+      endingWithin: timeThatOnlyAFaultTakes)
     try waitForFile(file)
     let found = try running.processes()
     try #require(found.count == 3, "\(found)")
@@ -1907,7 +1910,7 @@ private let runningInAGroupOfItsOwn =
     let pidFile = "\(folder)/pid"
     var running = try Running(
       startingOneInAnotherGroup(goesOn: true, writingItsNumberTo: pidFile), output: nowhere,
-      errors: nowhere, endingWithin: 1)
+      errors: nowhere, endingWithin: .seconds(1))
     try waitForFile(pidFile)
     let started = try processNamed(in: pidFile)
     running.askToEnd()
@@ -1943,7 +1946,7 @@ private let runningInAGroupOfItsOwn =
         [
           try besideTheTests("signalled-program"),
           "ends-one-after-what-it-started-with-no-file-left-to-open", pids, when,
-        ], stoppingAfter: secondsThatOnlyAFaultTakes)
+        ], stoppingAfter: timeThatOnlyAFaultTakes)
       #expect(end == .exited(when == "after-a-signal" ? 128 + SIGINT : 0), "\(text)")
       let numbers = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
         .compactMap { Int32($0) }
@@ -1969,7 +1972,7 @@ private let runningInAGroupOfItsOwn =
       [
         try besideTheTests("signalled-program"),
         "ends-one-that-had-ended-by-itself-with-no-file-left-to-open",
-      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
     #expect(
       text
         == "\(causeGiven)\nrefused: true had ended by itself, but what it had started in groups of its own may still run, as the "
@@ -1987,7 +1990,7 @@ private let runningInAGroupOfItsOwn =
   @Test func aProgramIsNamedAndAskedToEndWhereTheProcessesCannotBeRead() throws {
     let (end, text) = try attempt(
       [try besideTheTests("signalled-program"), "asks-one-to-end-with-no-file-left-to-open"],
-      stoppingAfter: 2 * secondsThatOnlyAFaultTakes)
+      stoppingAfter: timeThatOnlyAFaultTakes * 2)
     #expect(end == .exited(0))
     let pid = try #require(text.firstMatch(of: /^its number is ([0-9]+)\n/)?.output.1)
     #expect(
@@ -2013,7 +2016,7 @@ private let runningInAGroupOfItsOwn =
         [
           try besideTheTests("signalled-program"), "ends-one-with-no-file-left-to-open", pids, call,
         ],
-        stoppingAfter: secondsThatOnlyAFaultTakes)
+        stoppingAfter: timeThatOnlyAFaultTakes)
       let numbers = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
         .compactMap { Int32($0) }
       try #require(numbers.count == 2)
@@ -2039,7 +2042,7 @@ private let runningInAGroupOfItsOwn =
       [
         try besideTheTests("signalled-program"), "ends-one-with-no-file-left-to-open", "/dev/null",
         call,
-      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
     let refusal =
       "its end is given as its stop: true\n\(causeGiven)\nrefused: sleep 300 ended with \(stoppedAfter1Second). What it had started in "
       + "groups of its own may still run\(notLookedFor)"
@@ -2063,7 +2066,7 @@ private let runningInAGroupOfItsOwn =
         [
           try besideTheTests("signalled-program"), "attempts-two-at-once-with-no-file-left-to-open",
           "\(folder)/file",
-        ], stoppingAfter: secondsThatOnlyAFaultTakes)
+        ], stoppingAfter: timeThatOnlyAFaultTakes)
       #expect(
         text.split(separator: "\n").sorted()
           == ["cleaned up", "one printed one", "the work went on", "two printed two"], "\(text)")
@@ -2077,7 +2080,7 @@ private let runningInAGroupOfItsOwn =
         [
           try besideTheTests("signalled-program"),
           "ends-one-after-what-it-started-until-no-file-is-left-to-open", "\(folder)/file",
-        ], stoppingAfter: secondsThatOnlyAFaultTakes)
+        ], stoppingAfter: timeThatOnlyAFaultTakes)
       #expect(end == .exited(0))
       // the program's shell may say before it that what it started was ended
       #expect(text.contains("\(causeGiven)\nrefused: "), "\(text)")
@@ -2125,7 +2128,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
       [
         try besideTheTests("signalled-program"),
         "ends-one-after-a-child-that-it-does-not-wait-for", "\(folder)/file",
-      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
     #expect(end == .exited(0), "\(text)")
     #expect(text == "the work went on\ncleaned up")
   }
@@ -2142,7 +2145,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
         [
           try besideTheTests("signalled-program"),
           "lets-go-of-one-that-leaves-what-nobody-waits-for", "\(folder)/file", group,
-        ], stoppingAfter: secondsThatOnlyAFaultTakes)
+        ], stoppingAfter: timeThatOnlyAFaultTakes)
       #expect(end == .exited(0), "\(text)")
       #expect(text == "the work went on\ncleaned up")
     }
@@ -2158,7 +2161,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
         [
           "sh", "-c", #"perl -e "$1" "$2" runs-on-as-its-main-thread-has-ended "$3" & wait"#, "sh",
           group + "exec(@ARGV)", try besideTheTests("signalled-program"), pidFile,
-        ], output: nowhere, errors: nowhere, endingWithin: 1)
+        ], output: nowhere, errors: nowhere, endingWithin: .seconds(1))
       try waitForFile(pidFile)
       let process = try processNamed(in: pidFile)
       try #require(try isRunning(process))
@@ -2178,7 +2181,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
         [
           try besideTheTests("signalled-program"),
           "holds-back-the-end-of-the-program-of-another-place", "\(folder)/file",
-        ], stoppingAfter: 2 * secondsThatOnlyAFaultTakes)
+        ], stoppingAfter: timeThatOnlyAFaultTakes * 2)
       #expect(
         text
           == "it was given 10 seconds to be over: true\nit was waited for with no further call\nthe work went on\ncleaned up\n"
@@ -2215,7 +2218,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
       """#
     let running = try Running(
       ["perl", "-e", startingOneAfterAnother, ready], output: .file(output), errors: nowhere,
-      endingWithin: 1)
+      endingWithin: .seconds(1))
     try waitForFile(ready)
     let began = ContinuousClock.now
     try running.endAfterWhatItStarted()
@@ -2237,7 +2240,7 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
       + #": > "$1.ready"; "# + runningFor300Seconds
     let running = try Running(
       ["sh", "-c", script, "sh", file], output: nowhere, errors: nowhere,
-      endingWithin: secondsThatOnlyAFaultTakes)
+      endingWithin: timeThatOnlyAFaultTakes)
     try waitForFile("\(file).ready")
     try running.killAlone()
     #expect(try String(contentsOfFile: file, encoding: .utf8) == "rest\n")
@@ -2251,7 +2254,7 @@ func aProgramKilledAloneTakesWhatItStartedInAnotherGroupWithIt(isLinkedByAnAskAl
     let pidFile = "\(folder)/pid"
     var running = try Running(
       startingOneInAnotherGroup(goesOn: true, writingItsNumberTo: pidFile),
-      output: nowhere, errors: nowhere, endingWithin: 1)
+      output: nowhere, errors: nowhere, endingWithin: .seconds(1))
     try waitForFile(pidFile)
     let started = try processNamed(in: pidFile)
     if isLinkedByAnAskAlone {

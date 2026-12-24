@@ -2,7 +2,7 @@ import Foundation
 
 /// Runs a program to its end, as `Running` starts it and `wait` waits for it, with what it prints written where
 /// `output` and `errors` say; another end than exit status 0 is refused. What the program started runs on after that
-/// end; where the program runs past `seconds`, it is ended together with what it started, and refused with what may
+/// end; where the program runs past `bound`, it is ended together with what it started, and refused with what may
 /// still run where that could not be looked for, as `Running.wait(stoppingAfter:)` says. The first call takes four
 /// signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not started, and
 /// one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
@@ -13,11 +13,11 @@ import Foundation
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   output: OutputDestination, errors: OutputDestination,
-  stoppingAfter seconds: Int = programBound
+  stoppingAfter bound: Duration = programBound
 ) throws {
   try run(
     words, in: folder, environment: environment, output: output, errors: errors,
-    stoppingAfter: seconds, atASignal: .endsAsWork)
+    stoppingAfter: bound, atASignal: .endsAsWork)
 }
 
 /// As `run(_:in:environment:output:errors:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells
@@ -25,12 +25,12 @@ public func run(
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   output: OutputDestination, errors: OutputDestination,
-  stoppingAfter seconds: Int, atASignal: AtASignal
+  stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws {
   let end = try Running(
     words, in: folder, environment: environment, output: output, errors: errors,
     atASignal: atASignal
-  ).wait(stoppingAfter: seconds)
+  ).wait(stoppingAfter: bound)
   guard end == .exited(0) else {
     throw Refused(
       "\(Running.firstWords(of: words)) ended with \(end.saidToTheCaller)"
@@ -62,7 +62,7 @@ private func whereItsWordsAre(
 }
 
 /// How a program ended, and all it printed, its errors among its output, with no line end after the last. What the
-/// program started runs on after that end; where the program runs past `seconds`, it is ended together with what it
+/// program started runs on after that end; where the program runs past `bound`, it is ended together with what it
 /// started, and refused, with nothing of what it printed, where that could not be looked for, as
 /// `Running.wait(stoppingAfter:)` says. Refused too where what it printed cannot be read back: the folder it printed into
 /// is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
@@ -71,32 +71,32 @@ private func whereItsWordsAre(
 /// one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter seconds: Int = programBound
+  stoppingAfter bound: Duration = programBound
 ) throws -> (end: End, text: String) {
   try attempt(
-    words, in: folder, environment: environment, stoppingAfter: seconds, atASignal: .endsAsWork)
+    words, in: folder, environment: environment, stoppingAfter: bound, atASignal: .endsAsWork)
 }
 
 /// As `attempt(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what that
 /// does, and why the bound is named too.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter seconds: Int, atASignal: AtASignal
+  stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, text: String) {
   try inScratch { scratch in
     let output = "\(scratch)/output"
     let end = try Running(
       words, in: folder, environment: environment, output: .file(output),
       errors: .file(output), atASignal: atASignal, scratch: scratch
-    ).wait(stoppingAfter: seconds)
+    ).wait(stoppingAfter: bound)
     return (end, try trimmedText(ofFile: output, printedBy: words, whichEndedWith: end))
   }
 }
 
 /// What a program printed up to its end, its errors apart. What the program started runs on after that end; where the
-/// program runs past `seconds`, it is ended together with what it started. Refused where it ended otherwise than with
+/// program runs past `bound`, it is ended together with what it started. Refused where it ended otherwise than with
 /// exit status 0, with the last of its errors, or of its output where it wrote no error; but without them where what it
-/// started could not be looked for past `seconds`, as `Running.wait(stoppingAfter:)` says. Refused too, with nothing of
+/// started could not be looked for past `bound`, as `Running.wait(stoppingAfter:)` says. Refused too, with nothing of
 /// what it printed, where that cannot be read back: the folder it printed into is left then, for that to be read there,
 /// and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder cannot be
 /// removed, which may hold what was printed still. The first call takes four signals for this process: see
@@ -104,24 +104,24 @@ public func attempt(
 /// The form that takes `atASignal:` starts one of the cleanup's.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter seconds: Int = programBound
+  stoppingAfter bound: Duration = programBound
 ) throws -> String {
   try answer(
-    words, in: folder, environment: environment, stoppingAfter: seconds, atASignal: .endsAsWork)
+    words, in: folder, environment: environment, stoppingAfter: bound, atASignal: .endsAsWork)
 }
 
 /// As `answer(_:in:environment:stoppingAfter:)`, for a program whose start says whose it is. `AtASignal` tells what that
 /// does, and why the bound is named too.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter seconds: Int, atASignal: AtASignal
+  stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> String {
   try inScratch { scratch in
     let (output, errors) = ("\(scratch)/output", "\(scratch)/errors")
     let end = try Running(
       words, in: folder, environment: environment, output: .file(output),
       errors: .file(errors), atASignal: atASignal, scratch: scratch
-    ).wait(stoppingAfter: seconds)
+    ).wait(stoppingAfter: bound)
     guard end == .exited(0) else {
       func read(_ file: String) throws(NotReadBack) -> String {
         try trimmedText(ofFile: file, printedBy: words, whichEndedWith: end, refusedFor: end)

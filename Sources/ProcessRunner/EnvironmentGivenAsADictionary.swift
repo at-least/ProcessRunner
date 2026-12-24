@@ -11,7 +11,7 @@
 public func run(
   _ words: [String], in folder: String? = nil, environment: [String: String],
   output: OutputDestination, errors: OutputDestination,
-  stoppingAfter seconds: Int = programBound
+  stoppingAfter bound: Duration = programBound
 ) throws { fatalError("unavailable") }
 
 @available(
@@ -24,7 +24,7 @@ public func run(
 public func run(
   _ words: [String], in folder: String? = nil, environment: [String: String],
   output: OutputDestination, errors: OutputDestination,
-  stoppingAfter seconds: Int, atASignal: AtASignal
+  stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws { fatalError("unavailable") }
 
 @available(
@@ -36,7 +36,7 @@ public func run(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter seconds: Int = programBound
+  stoppingAfter bound: Duration = programBound
 ) throws -> (end: End, text: String) { fatalError("unavailable") }
 
 @available(
@@ -48,7 +48,7 @@ public func attempt(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter seconds: Int, atASignal: AtASignal
+  stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, text: String) { fatalError("unavailable") }
 
 @available(
@@ -60,7 +60,7 @@ public func attempt(
 )
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter seconds: Int = programBound
+  stoppingAfter bound: Duration = programBound
 ) throws -> String { fatalError("unavailable") }
 
 @available(
@@ -72,7 +72,7 @@ public func answer(
 )
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter seconds: Int, atASignal: AtASignal
+  stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> String { fatalError("unavailable") }
 
 @available(
@@ -98,7 +98,7 @@ extension Running {
     _ words: [String], in folder: String? = nil, environment: [String: String],
     input: String = "/dev/null",
     output: OutputDestination, errors: OutputDestination,
-    endingWithin grace: Int = Self.secondsToEnd,
+    endingWithin grace: Duration = Self.timeToEnd,
     atASignal: AtASignal = .endsAsWork
   ) throws { fatalError("unavailable") }
 }

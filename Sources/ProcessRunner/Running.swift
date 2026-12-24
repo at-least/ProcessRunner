@@ -3,10 +3,10 @@ import ProcessTable
 import SignalsAtTheStart
 import Synchronization
 
-/// The seconds a wait gives a program, counted from that wait, before it is taken as hung, unless its caller gives its own
+/// The time a wait gives a program, counted from that wait, before it is taken as hung, unless its caller gives its own
 /// bound or, by `Running.waitWithNoBound()`, none: one that waits for a lock another process holds (SwiftPM's build
 /// folder), or for a thread blocked for good, would hold its caller without end.
-public let programBound = 3600
+public let programBound: Duration = .seconds(3600)
 
 /// What a wait of a time found.
 public enum Waited: ~Copyable, Sendable {
@@ -30,8 +30,8 @@ public enum OutputDestination: Equatable, Sendable {
 /// or `.signaled` ends nothing: what the program started runs on, in its group and in groups of their own. One let go
 /// of is ended first, with every process it started, and the thread waits for that: its group is asked to end by
 /// SIGTERM, unless `askToEnd()` or, where it is the work's, a signal to this process had asked it before, and is killed
-/// once its seconds are over. Then each group of what it started is asked and killed the same way. Where each ignores
-/// SIGTERM that takes some two times those seconds. What was killed is waited for until it is over, but no longer than 10
+/// once its time to end is over. Then each group of what it started is asked and killed the same way. Where each ignores
+/// SIGTERM that takes some two times that. What was killed is waited for until it is over, but no longer than 10
 /// seconds, however few or many the program had to end: at the most, where each is still there then, that is 20 seconds
 /// more. A program that is not over by then, as one that holds much memory may be, is waited for by a thread of its own, for
 /// which nothing else holds.
@@ -51,8 +51,8 @@ public struct Running: ~Copyable, Sendable {
   public let pid: Int32
   /// Such a one is not asked to end for the first signal, whenever that comes, and the signal ends no wait for it.
   private let isOfTheCleanup: Bool
-  /// The seconds its group has to end by itself once it is let go of, asked to end then or by `askToEnd()` before.
-  private let grace: Int
+  /// The time its group has to end by itself once it is let go of, asked to end then or by `askToEnd()` before.
+  private let grace: Duration
   /// Its first words, as it is named where it was ended.
   private let words: String
   /// What the program had started as `askToEnd()` first asked it, and what each look of `endAfterWhatItStarted()` found that
@@ -62,11 +62,14 @@ public struct Running: ~Copyable, Sendable {
   /// then. A value that holds an array cannot be discarded, which would leave the `deinit` out.
   private var isGivenUp = false
 
-  /// The seconds a program has to end by itself once it is let go of, its wait is past its time or a signal ends its
+  /// The time a program has to end by itself once it is let go of, its wait is past its time or a signal ends its
   /// wait, unless its start gives its own by `endingWithin:`, as it must for one whose cleanup takes longer. `askToEnd()`
-  /// alone begins none. They are not the time that what was killed has to be over, which is 10 seconds for its group and
+  /// alone begins none. It is not the time that what was killed has to be over, which is 10 seconds for its group and
   /// 10 for those that it started in groups of their own, all together.
-  public static var secondsToEnd: Int { 10 }
+  public static var timeToEnd: Duration { .seconds(10) }
+
+  @available(*, unavailable, renamed: "timeToEnd")
+  public static var secondsToEnd: Int { fatalError("no call of it compiles") }
 
   /// No refusal shows a word after these, which may be a secret.
   static let shownWords = 12
@@ -133,10 +136,10 @@ public struct Running: ~Copyable, Sendable {
   /// is, and not in the one `in:` names. It leads a process group of its own, with no signal blocked, none ignored but
   /// those ignored when this process began, as `handleSignals()` says, and no other file of this process open. Once it
   /// is let go of, its wait is past its time or a signal ends its wait, it is asked to end, unless it was before, and
-  /// is killed `grace` seconds later with its cleanup undone where that is not over: one that needs longer to delete
-  /// what it made, or to end what it started, is given its seconds here, as in `endingWithin: 60`. The call that ends
-  /// it, or the end of the scope that lets go of it, may hold its thread for two times these seconds and 20 more, as
-  /// the words on this type say, and `endAfterWhatItStarted()` for five times these and 40 more: with `endingWithin: 0`
+  /// is killed `grace` later with its cleanup undone where that is not over: one that needs longer to delete
+  /// what it made, or to end what it started, is given its time here, as in `endingWithin: .seconds(60)`. The call that ends
+  /// it, or the end of the scope that lets go of it, may hold its thread for two times that and 20 seconds more, as
+  /// the words on this type say, and `endAfterWhatItStarted()` for five times that and 40 seconds more: with `endingWithin: .zero`
   /// too, which kills the program as soon as it was asked to end.
   ///
   /// What this process wrote to its standard output and errors is flushed first, so it stays before what the program
@@ -209,7 +212,7 @@ public struct Running: ~Copyable, Sendable {
     _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
     input: String = "/dev/null",
     output: OutputDestination, errors: OutputDestination,
-    endingWithin grace: Int = Self.secondsToEnd,
+    endingWithin grace: Duration = Self.timeToEnd,
     atASignal: AtASignal = .endsAsWork
   ) throws {
     try self.init(
@@ -223,7 +226,7 @@ public struct Running: ~Copyable, Sendable {
     _ words: [String], in folder: String?, environment: ProgramEnvironment,
     input: String = "/dev/null",
     output: OutputDestination, errors: OutputDestination,
-    endingWithin grace: Int = Self.secondsToEnd,
+    endingWithin grace: Duration = Self.timeToEnd,
     atASignal: AtASignal, scratch: String?
   ) throws {
     guard let first = words.first else {
@@ -368,42 +371,42 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Of a program that is in the list that the handler reads.
-  private init(started pid: pid_t, of words: [String], grace: Int, isOfTheCleanup: Bool) {
+  private init(started pid: pid_t, of words: [String], grace: Duration, isOfTheCleanup: Bool) {
     self.pid = pid
     self.words = Self.firstWords(of: words)
     self.grace = grace
     self.isOfTheCleanup = isOfTheCleanup
   }
 
-  /// Waits for its end. What the program started runs on after that end; where the program runs past `seconds`, it is
+  /// Waits for its end. What the program started runs on after that end; where the program runs past `bound`, it is
   /// ended together with what it started, as one let go of is, and `.stopped` is its end.
   ///
-  /// `seconds` count from this call, and not from the program's start: one that `wait(upTo: 30)` was called for just
-  /// before, and this with 570, has had 600, and its end is `.stopped(after: 570)`. No end and no refusal gives the sum: a
-  /// caller that waits in turns adds up its waits itself.
+  /// `bound` counts from this call, and not from the program's start: one that `wait(upTo: .seconds(30))` was called for just
+  /// before, and this with 570 seconds, has had 600, and its end is `.stopped(after: .seconds(570))`. No end and no refusal
+  /// gives the sum: a caller that waits in turns adds up its waits itself.
   ///
-  /// With 0 the program is asked to end at once, for a caller that is done with it, as with a server. It is killed once its
-  /// seconds to end are over, and what it started in groups of its own is ended the same way after it: this call holds until
-  /// all of that has ended or is killed. Its end is `.stopped(after: 0)`, and its own where it had ended before the call.
+  /// With `.zero` the program is asked to end at once, for a caller that is done with it, as with a server. It is killed once its
+  /// time to end is over, and what it started in groups of its own is ended the same way after it: this call holds until
+  /// all of that has ended or is killed. Its end is `.stopped(after: .zero)`, and its own where it had ended before the call.
   ///
   /// A signal that asks this process to end ends no wait for a program of the cleanup's, as `AtASignal.runsAsCleanup`
   /// says. For one of the work's this throws once such a signal has come, but only after the program and what it
   /// started have ended or are killed. The program is asked to, as `handleSignals()` says, unless `askToEnd()` asked it
-  /// before, and is killed once its seconds are over. Then each group of what it started is ended the same way. Those
+  /// before, and is killed once its time to end is over. Then each group of what it started is ended the same way. Those
   /// are read before the program is asked, as it may end at once. Two are not found: a process whose parent had ended
   /// before that look, unless both it and that parent ran as `askToEnd()` asked the program, and one started after the
   /// look whose parent has ended by the time the program is let go of. It throws also where the program had ended by
   /// itself before the wait saw the signal, and its end is then not given.
   ///
-  /// Where the processes cannot be read as the program is past `seconds`, as on Linux with no file left for this process to
+  /// Where the processes cannot be read as the program is past `bound`, as on Linux with no file left for this process to
   /// open, it is ended all the same, and this throws a `Refused` whose `end` is `.stopped`, which says what may still run.
-  public consuming func wait(stoppingAfter seconds: Int = programBound) throws -> End {
-    let waited = try wait(upTo: Double(seconds))
+  public consuming func wait(stoppingAfter bound: Duration = programBound) throws -> End {
+    let waited = try wait(upTo: bound)
     switch consume waited {
     case .ended(let end): return end
     case .running(let still):
       let ended = try still.letGoThrowingForASignal()
-      let end = End.stopped(after: seconds)
+      let end = End.stopped(after: bound)
       if let notRead = ended.notRead {
         throw notRead.refusal(
           "\(ended.words) ended with \(end.saidToTheCaller). What it had started in groups of its own may still run",
@@ -415,7 +418,7 @@ public struct Running: ~Copyable, Sendable {
 
   /// How long `waitWithNoBound()` waits before it begins its wait again: it means nothing to the caller, as the next
   /// turn begins where one is over.
-  static let secondsOfATurn = 1.0
+  static let timeOfATurn: Duration = .seconds(1)
 
   /// Waits for its end however long it runs: for a server of the work's that is to run until a signal ends this
   /// process, and for a program whose words this process was given, where a bound is for the one who gave them to set.
@@ -425,22 +428,22 @@ public struct Running: ~Copyable, Sendable {
   public consuming func waitWithNoBound() throws -> End {
     var program = self
     while true {
-      switch try program.wait(upTo: Self.secondsOfATurn) {
+      switch try program.wait(upTo: Self.timeOfATurn) {
       case .ended(let end): return end
       case .running(let still): program = still
       }
     }
   }
 
-  /// Its end, or the program itself where it still runs after `seconds`, to wait for again. What the program started
-  /// runs on after that end; where the program runs past `seconds`, nothing is ended. Whether it has ended by now, and
+  /// Its end, or the program itself where it still runs after `time`, to wait for again. What the program started
+  /// runs on after that end; where the program runs past `time`, nothing is ended. Whether it has ended by now, and
   /// how, is asked of `howItEnded()`, which leaves the program to the caller. Throws as `wait(stoppingAfter:)` does,
-  /// with 0 seconds too. It throws for a signal only once the program and what it started have ended or are killed,
+  /// with `.zero` too. It throws for a signal only once the program and what it started have ended or are killed,
   /// which may take as long as letting go of the program does: a caller whose thread may not be held so long makes this
   /// call on another.
-  public consuming func wait(upTo seconds: Double) throws -> Waited {
+  public consuming func wait(upTo time: Duration) throws -> Waited {
     let pid = self.pid
-    let end = Result { try endWithin(seconds) }
+    let end = Result { try endWithin(time) }
     // not by `letGoThrowingForASignal`: that may return, and the program is needed below where no signal came
     if aSignalAskedItToEnd() { throw refusalOfTheSignal(notRead: letGo().notRead) }
     switch end {
@@ -459,11 +462,11 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
-  /// Its end, or nil where it still runs after `seconds`, or as a signal that asked it to end came: that is looked for by
+  /// Its end, or nil where it still runs after `time`, or as a signal that asked it to end came: that is looked for by
   /// the caller, after this, so that the end is the signal's also where the program was waited for elsewhere. Its number
   /// stays its own.
-  private borrowing func endWithin(_ seconds: Double) throws -> End? {
-    let limit = ContinuousClock.now + .seconds(seconds)
+  private borrowing func endWithin(_ time: Duration) throws -> End? {
+    let limit = ContinuousClock.now + time
     // short at first, as most programs (git, a version) end in a few milliseconds
     var pause: useconds_t = 1_000
     while true {
@@ -496,7 +499,7 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// Once a signal has asked this process to end it throws for a program of the work's as the waits do, also where the
   /// program has ended by itself, but it ends nothing, and holds no longer than until the programs were asked to end.
-  /// The program is still the caller's to let go of, which holds for the seconds that takes. For a program of the
+  /// The program is still the caller's to let go of, which holds for as long as that takes. For a program of the
   /// cleanup's it neither throws nor holds for the signal.
   ///
   /// It throws also where this process waited for the program by another way: its end is gone then, and its number may
@@ -505,7 +508,7 @@ public struct Running: ~Copyable, Sendable {
   /// another way where it is to end, as by the numbers that `processes()` gave while the program ran.
   ///
   /// Where a program that has ended is let go of, what it left in its group is asked to end, unless it was asked
-  /// before, and killed once the program's seconds are over. What it started in groups of their own is left all the
+  /// before, and killed once the program's time to end is over. What it started in groups of their own is left all the
   /// same, as nothing names it as the program's by then: only where the program still ran as `askToEnd()` asked it, or,
   /// one of the work's, as a signal to this process came, is what it had started then ended too. `wait(upTo: 0)` leaves
   /// all of it, unless the program is the work's and such a signal has come by then.
@@ -533,7 +536,7 @@ public struct Running: ~Copyable, Sendable {
   /// Asks the program to end, as letting go of it does first, by SIGTERM to its group, and returns at once: a wait then
   /// gives how it ended, `.exited` or `.signaled(SIGTERM)`, where it does within the time of that wait, and
   /// `howItEnded()` gives it with no wait. It is asked once: a second call sends it nothing, nor does letting go of it or
-  /// a wait past its time, which gives it its seconds from then on and kills it.
+  /// a wait past its time, which gives it its time to end from then on and kills it.
   ///
   /// A program that ends at this is as one that ended by itself: a wait that gives its end leaves running what it
   /// started, in groups of their own, which are not asked, and in its group what does not end at the SIGTERM. Who wants
@@ -558,8 +561,8 @@ public struct Running: ~Copyable, Sendable {
     signalOnce(SIGTERM, to: pid)
   }
 
-  /// Ends what the program started in groups of their own, asked first and killed once its seconds are over, and gives
-  /// the program the same seconds to end by itself, in which each it starts next is ended too. One that passes on what
+  /// Ends what the program started in groups of their own, asked first and killed once its time to end is over, and gives
+  /// the program the same time to end by itself, in which each it starts next is ended too. One that passes on what
   /// another prints then writes what it still holds of it, as `swift test` does with its tests' output, which is lost
   /// where the program itself is asked to end first; it runs the tests of one target after another's. Then the program is
   /// ended as one let go of is, whether it has ended by itself or not: with what it left in its group, and with each
@@ -567,8 +570,8 @@ public struct Running: ~Copyable, Sendable {
   /// own are not found and run on: a process whose parent had ended before a look could find it, and one started after
   /// the last look, just before the program ends by itself or is ended.
   ///
-  /// Where each ignores SIGTERM and the program starts another at the end of its seconds, this takes some five times
-  /// those seconds, and at the most, where each is still there 10 seconds after it was killed, 40 seconds more.
+  /// Where each ignores SIGTERM and the program starts another at the end of its time, this takes some five times
+  /// that time, and at the most, where each is still there 10 seconds after it was killed, 40 seconds more.
   ///
   /// Throws as `wait` does, and has ended all of that by then too. A signal that comes ends the looks: what the program
   /// started is left to it to ask, and is asked by this only once the program has ended, but what this had asked before
@@ -591,7 +594,7 @@ public struct Running: ~Copyable, Sendable {
     do {
       while true {
         // asked before the first look too: where this process waited for it by another way, its number may be another's
-        hasEndedByItself = try endWithin(limit == nil ? 0 : 0.01) != nil
+        hasEndedByItself = try endWithin(limit == nil ? .zero : .milliseconds(10)) != nil
         if hasEndedByItself || aSignalAskedItToEnd() { break }
         if let limit, ContinuousClock.now > limit { break }
         let now: [ProcessRow]
@@ -612,7 +615,7 @@ public struct Running: ~Copyable, Sendable {
         // signal, and a SIGTERM beside that would be a second one, which cuts the cleanup of such a one short
         if aSignalAskedItToEnd() { break }
         end(groups, within: grace)
-        limit = limit ?? ContinuousClock.now + .seconds(grace)
+        limit = limit ?? ContinuousClock.now + grace
       }
     } catch {
       // after a signal it is ended as in `wait(upTo:)`
@@ -630,7 +633,7 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
-  /// Kills the program at once, and gives the rest of its group the seconds it has to end by itself before that is
+  /// Kills the program at once, and gives the rest of its group the time it has to end by itself before that is
   /// killed too: a filter it writes to meets the end of its input and writes what it holds. A process it started in a
   /// group of its own is asked to end then. It does not throw for a signal, but where the processes cannot be read, as on
   /// Linux with no file left for this process to open, or could not be as a signal came, though they can be now: the program
@@ -716,7 +719,7 @@ public struct Running: ~Copyable, Sendable {
   /// its end is left to `waitOnAThreadOfItsOwn(for:)`.
   private borrowing func endGroup() {
     var isWaitedFor = false
-    var limit = ContinuousClock.now + .seconds(grace)
+    var limit = ContinuousClock.now + grace
     var isKilled = false
     var stillRuns = false
     var looks: LooksForGroupsEnded?
@@ -743,7 +746,7 @@ public struct Running: ~Copyable, Sendable {
         kill(-pid, SIGKILL)
         isKilled = true
         // a cleanup would meet it still writing
-        limit = ContinuousClock.now + .seconds(secondsToBeOverOnceKilled)
+        limit = ContinuousClock.now + timeToBeOverOnceKilled
       }
       usleep(2_000)
     }
@@ -757,7 +760,7 @@ public struct Running: ~Copyable, Sendable {
     guard isInterrupted, !isOfTheCleanup else { return }
     tell(
       of: EndedProgram(
-        words: words, pid: pid, isKilled: isKilled, stillRuns: stillRuns, seconds: grace))
+        words: words, pid: pid, isKilled: isKilled, stillRuns: stillRuns, timeToEnd: grace))
   }
 }
 
@@ -771,8 +774,8 @@ private func endIsTaken(of pid: pid_t) -> Bool {
 }
 
 /// How long what was killed is waited for: a busy machine takes a while to end it, and so does the system to take back the
-/// memory of one that holds much. Not the seconds that its caller gives a program to clean up in, which may be none.
-private let secondsToBeOverOnceKilled = 10
+/// memory of one that holds much. Not the time that its caller gives a program to clean up in, which may be none.
+private let timeToBeOverOnceKilled: Duration = .seconds(10)
 
 /// For a program that was not over by then: it stays a child of this process, a zombie once it is over, until it is waited for.
 /// The thread lasts for as long as the program does, and there is one for each such program, so no more than the processes that
@@ -787,13 +790,13 @@ private func waitOnAThreadOfItsOwn(for pid: pid_t) {
 /// Ends the groups a program started beside its own. Where its own is to be ended too, that is done first, but for those
 /// that `endAfterWhatItStarted` ends first: one that handles signals as this library does ends what it started itself, and
 /// a second signal would cut its cleanup short.
-private func end(_ groups: Set<pid_t>, within seconds: Int) {
+private func end(_ groups: Set<pid_t>, within grace: Duration) {
   var looks = LooksForGroupsEnded()
   // one that is gone is not asked for again: its number may be given to another group before the second signal
   var left = groups.filter { kill(-$0, 0) == 0 }
-  for (signal, seconds) in [(SIGTERM, seconds), (SIGKILL, secondsToBeOverOnceKilled)] {
+  for (signal, time) in [(SIGTERM, grace), (SIGKILL, timeToBeOverOnceKilled)] {
     for group in left { kill(-group, signal) }
-    let limit = ContinuousClock.now + .seconds(seconds)
+    let limit = ContinuousClock.now + time
     while !left.isEmpty, ContinuousClock.now < limit {
       usleep(2_000)
       left = looks.groupsNotFoundEnded(among: left.filter { kill(-$0, 0) == 0 })
@@ -857,9 +860,9 @@ private struct ProgramSlot: ~Copyable {
     }
   }
 
-  /// Sends it the signal where it holds the slot and its end was not taken, unless it was sent one this way before: the handler, a start under way on
-  /// another thread as the signal came, `askToEnd()` and the end of one let go of may each ask it to end, and one that
-  /// handles signals as this library does would end at once at a second, its cleanup undone.
+  /// Sends it the signal where it holds the slot and its end was not taken, unless it was sent one this way before: the
+  /// handler, a start under way on another thread as the signal came, `askToEnd()` and the end of one let go of may each ask
+  /// it to end, and one that handles signals as this library does would end at once at a second, its cleanup undone.
   func signalOnce(_ signal: Int32, to pid: pid_t) {
     let (isMarked, _) = number.compareExchange(
       expected: pid, desired: -pid, ordering: .sequentiallyConsistent)

@@ -5,7 +5,7 @@ import Foundation
 /// nothing wrong, as this process was asked to end: it says what was not done, and no mend. Nor does one of a program
 /// that ended by itself otherwise than with exit status 0, as the library cannot know what mends that: it gives the
 /// program's own words, or names the files they went to, and says nothing of them where they went to this process's own
-/// errors, as they stand above it there. Nor does one of a program that was stopped as it was given 0 seconds, as its
+/// errors, as they stand above it there. Nor does one of a program that was stopped as it was given no time, as its
 /// caller was done with it, but for what kept the library from reading the processes. Where the library cannot know what
 /// mends another thing, the refusal says that it is not known here, and what to look at.
 public struct Refused: Error, CustomStringConvertible, Sendable {
@@ -66,16 +66,16 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
   case signaled(Int32)
   /// Run past the bound of a wait, counted from that call, and ended with every process it started, as far as the words on
   /// `Running` say.
-  case stopped(after: Int)
+  case stopped(after: Duration)
 
   public var description: String {
     switch self {
     case .exited(let status): "exit status \(status)"
     case .signaled(let signal): "signal \(signal)"
     // who gives no time is done with the program: nothing hung, and there is nothing to mend
-    case .stopped(after: 0): "its stop at once, with its group, as it was given 0 s"
-    case .stopped(let seconds):
-      "its stop past its bound of \(seconds) s, with its group: end what it waited for (a test that hangs, a lock "
+    case .stopped(after: .zero): "its stop at once, with its group, as it was given 0 s"
+    case .stopped(let bound):
+      "its stop past its bound of \(bound.inWords), with its group: end what it waited for (a test that hangs, a lock "
         + "another process holds), or give it longer"
     }
   }
@@ -83,7 +83,7 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
   /// For one whose bound is the argument of a call: it names that argument where the mend is to give it longer.
   var saidToTheCaller: String {
     switch self {
-    case .exited, .signaled, .stopped(after: 0): "\(self)"
+    case .exited, .signaled, .stopped(after: .zero): "\(self)"
     case .stopped: "\(self) (stoppingAfter:)"
     }
   }

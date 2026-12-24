@@ -544,7 +544,7 @@ func aSignalIsToldAlsoWhereTheFolderOfAnAttemptCannotBeRemoved() throws {
       [
         try besideTheTests("signalled-program"), "attempts-one-that-sends-the-signal", named,
         closing,
-      ], stoppingAfter: 2 * secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes * 2)
     let left = asTheLibraryWritesIt(try String(contentsOfFile: named, encoding: .utf8))
     defer {
       unsafe chmod("\(left)/in", 0o700)
@@ -570,7 +570,7 @@ func aRefusedStartIsNotHeldByAPipeWhoseOtherEndIsGone(first: String) throws {
       [
         try besideTheTests("signalled-program"),
         "starts-a-script-of-no-interpreter-whose-first-pipe-has-no-other-end-left", file, first,
-      ], stoppingAfter: secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
     #expect(end == .exited(0))
     #expect(
       text.hasPrefix(
@@ -677,7 +677,7 @@ func aProgramGivenItsOwnFileToWriteIsRefusedAndTheFileIsKept(use: String, byAHar
     let text = "#!/bin/sh\ncat\n"
     try makeFileThatRuns(tool, holding: text)
     let program = try Running([tool], input: tool, output: .file(output), errors: .ofThisProcess)
-    #expect(try program.wait(stoppingAfter: secondsThatOnlyAFaultTakes) == .exited(0))
+    #expect(try program.wait(stoppingAfter: timeThatOnlyAFaultTakes) == .exited(0))
     #expect(try String(contentsOfFile: output, encoding: .utf8) == text)
   }
 }
@@ -795,7 +795,7 @@ func whatCannotBeReadBackWithNoFileLeftToOpenIsRefusedWithWhatFreesOneAndIsLeft(
       [
         try besideTheTests("signalled-program"), "reads-back-with-no-file-left-to-open",
         "\(folder)/file", call, status, writingThePathOfItsFolder,
-      ], stoppingAfter: 2 * secondsThatOnlyAFaultTakes)
+      ], stoppingAfter: timeThatOnlyAFaultTakes * 2)
     let left = asTheLibraryWritesIt(
       try String(contentsOfFile: "\(folder)/file.folder", encoding: .utf8))
     defer { try? FileManager.default.removeItem(atPath: left) }
@@ -859,7 +859,7 @@ private var theEndsOfProgramsAreLost: String {
     [
       "perl", "-e", #"$SIG{CHLD} = "IGNORE"; exec @ARGV or die "$!""#,
       try besideTheTests("signalled-program"), "started-with-SIGCHLD-ignored",
-    ], stoppingAfter: secondsThatOnlyAFaultTakes)
+    ], stoppingAfter: timeThatOnlyAFaultTakes)
   #if os(Linux)
     // the start of the place's cleanup is refused too
     #expect(text == "refused: cannot start sh -c exit 3: \(theEndsOfProgramsAreLost)")

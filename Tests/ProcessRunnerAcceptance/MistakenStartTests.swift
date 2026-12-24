@@ -186,7 +186,7 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
           let refused = refusal {
             let end = try Running(
               ["sh", "-c", "echo c"], input: input, output: .file("/dev/stdout"), errors: nowhere
-            ).wait(stoppingAfter: secondsThatOnlyAFaultTakes)
+            ).wait(stoppingAfter: timeThatOnlyAFaultTakes)
             #expect(end == .exited(0))
           }
           dup2(own, 1)
@@ -227,7 +227,7 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
       let refused = refusal {
         let end = try Running(
           ["sort"], input: names, output: .file(output), errors: .file("/dev/stdout")
-        ).wait(stoppingAfter: secondsThatOnlyAFaultTakes)
+        ).wait(stoppingAfter: timeThatOnlyAFaultTakes)
         #expect(end == .exited(0))
       }
       dup2(own, 1)
@@ -252,7 +252,7 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
       let refused = refusal {
         let end = try Running(
           ["true"], input: names, output: .ofThisProcess, errors: .file("/dev/stdout")
-        ).wait(stoppingAfter: secondsThatOnlyAFaultTakes)
+        ).wait(stoppingAfter: timeThatOnlyAFaultTakes)
         #expect(end == .exited(0))
       }
       dup2(own, 1)
@@ -350,7 +350,7 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
 @Test(arguments: ["/dev/null", "/dev/ptmx"])
 func aProgramReadsAndWritesTheOneFileWhereThatIsADevice(device: String) throws {
   let end = try Running(["true"], input: device, output: .file(device), errors: .file(device))
-    .wait(stoppingAfter: secondsThatOnlyAFaultTakes)
+    .wait(stoppingAfter: timeThatOnlyAFaultTakes)
   #expect(end == .exited(0))
 }
 

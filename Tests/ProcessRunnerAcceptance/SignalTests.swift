@@ -2,11 +2,11 @@ import Foundation
 import ProcessRunner
 import Testing
 
-/// The seconds that a place of the test program has. More than `secondsThatOnlyAFaultTakes`, which each look inside a place
+/// The seconds that a place of the test program has. More than `timeThatOnlyAFaultTakes`, which each look inside a place
 /// has (Tests/SignalledProgram/main.swift), so that a look which finds nothing says what it looked for before the place is
 /// stopped. Fewer than the 300 seconds that the programs of a place run for, so that one which a fault leaves alone is not
 /// waited for until it ends by itself.
-private let boundOfAPlace = 2 * secondsThatOnlyAFaultTakes
+private let boundOfAPlace: Duration = timeThatOnlyAFaultTakes * 2
 
 private func signalled(
   in place: String, by signal: String? = nil, calling call: String? = nil
@@ -79,7 +79,7 @@ func aProgramThatIgnoresTheSignalIsKilledAndToldSo(place: String) throws {
   #expect(lines.contains { $0.hasSuffix("killed true, still runs false") }, "\(lines)")
   // the seconds of its start, and not the library's own 10: how long this took would not tell the two apart on a machine
   // that is held
-  #expect(lines.contains("its seconds to end were 1"), "\(lines)")
+  #expect(lines.contains("its time to end was 1.0 seconds"), "\(lines)")
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
@@ -173,7 +173,7 @@ func aProgramAskedToEndAndASignalToThisProcessSendTheProgramOneSignal(place: Str
   #expect(lines.suffix(2) == ["refused: ended by signal 2", "cleaned up"], "\(lines)")
 }
 
-/// The other start is held by a pipe that has no other end until the program has ended, or for `secondsThatOnlyAFaultTakes`
+/// The other start is held by a pipe that has no other end until the program has ended, or for `timeThatOnlyAFaultTakes`
 /// where that is not seen.
 @Test func anAskToEndDoesNotWaitForAnotherThreadsStart() throws {
   let (end, lines, _) = try signalled(in: "asked-to-end-during-another-start")
@@ -503,7 +503,7 @@ func atASignalAProgramOfTheWorksIsAskedToEndAndOneOfTheCleanupRunsToItsEnd(
   ("askToEnd", "TERM\n", "the cleanup's program ended with exit status 4"),
   ("askToEnd-before-the-signal", "TERM\n", "the cleanup's program ended with exit status 4"),
   (
-    "wait-past-its-time", "TERM\n", "the cleanup's program ended with \(End.stopped(after: 0))"
+    "wait-past-its-time", "TERM\n", "the cleanup's program ended with \(End.stopped(after: .zero))"
   ),
 ])
 func aProgramOfTheCleanupThatRanAsTheSignalCameIsAskedToEndOnceByWhatEndsIt(

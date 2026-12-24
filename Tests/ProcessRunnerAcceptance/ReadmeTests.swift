@@ -39,12 +39,12 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
   }
 }
 
-@Test func theReadmeSaysTheSecondsToEndAndTheSystemsOfTheCode() throws {
+@Test func theReadmeSaysTheTimeToEndAndTheSystemsOfTheCode() throws {
   // a line may end between two words
   let readme = try String(contentsOf: root.appending(path: "README.md"), encoding: .utf8)
     .replacing("\n", with: " ")
-  let killed = "killed \(Running.secondsToEnd) seconds later"
-  #expect(readme.contains(killed), "README.md does not say Running.secondsToEnd: write \(killed)")
+  let killed = "killed \(Int(Running.timeToEnd / .seconds(1))) seconds later"
+  #expect(readme.contains(killed), "README.md does not say Running.timeToEnd: write \(killed)")
   let manifest = try String(contentsOf: root.appending(path: "Package.swift"), encoding: .utf8)
   let lowest = try #require(
     manifest.firstMatch(of: /platforms: \[\.macOS\(\.v([0-9]+)\)\]/)?.output.1,
