@@ -1350,7 +1350,10 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
     ])
   }
   let lines = try #require(refused).description.split(separator: "\n")
-  #expect(lines.first == "(the first 60 of the 100 lines it printed are left out)")
+  #expect(
+    lines.first
+      == "(the first 471 of the 792 bytes of its errors are left out, which are the first 60 of 100 lines)"
+  )
   #expect(lines.dropFirst().first == "line 61")
   #expect(lines.dropLast().last == "line 100")
   #expect(refused?.end == .exited(1))
@@ -1368,13 +1371,79 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
   let text = try #require(refused).description
   #expect(
     text.hasPrefix(
-      "(the first 60 of the 100 lines it printed are left out)\n\(shown)\nsh -c i=0; while"),
-    "\(text)")
+      "(the first 531 of the 892 bytes of its errors are left out, which are the first 60 of 100 lines)\n\(shown)\nsh -c i=0; while"
+    ), "\(text)")
 }
 
-/// It is of one character of 8 MB. To compare one Swift puts its marks in their order, which takes the square of their number
-/// where marks above the letter and below it take turns: 128 kB took half a second, and this would take half an hour. In a
-/// process of its own, which is ended where it takes so long.
+/// It is cut where a character begins. The "a" at its end has the last 16 KiB begin in the midst of one.
+@Test(arguments: [("é", 23_618), ("😀", 23_620)])
+func anAnswersRefusalHoldsTheEndOfALineWithNoEndFromAWholeCharacterOn(
+  character: String, leftOut: Int
+) throws {
+  let line = String(repeating: character, count: 40_000 / character.utf8.count) + "a"
+  let words = [
+    "perl", "-e", "print STDERR $ARGV[0] x (40000 / length $ARGV[0]), 'a'; exit 3", character,
+  ]
+  let shown = String(decoding: line.utf8.dropFirst(leftOut), as: UTF8.self)
+  #expect(
+    refusal { _ = try answer(words) }
+      == "(the first \(leftOut) of the 40001 bytes of its errors are left out, whose lines were not counted)\n\(shown)\n"
+      + "\(Running.firstWords(of: words)) ended with exit status 3")
+}
+
+/// Its last 40 lines are of 1000 bytes and a line end each. It printed nothing to its errors.
+@Test func anAnswersRefusalHoldsNoMoreThanTheLast16KiBOfLongLines() throws {
+  let words = ["perl", "-e", #"print "x" x 1000, "\n" for 1 .. 100; exit 3"#]
+  let line = String(repeating: "x", count: 1000)
+  let shown = ([String(line.prefix(368))] + Array(repeating: line, count: 16)).joined(
+    separator: "\n")
+  #expect(
+    refusal { _ = try answer(words) }
+      == "(the first 83715 of the 100100 bytes of its output are left out, whose lines were not counted)\n\(shown)\n"
+      + "\(Running.firstWords(of: words)) ended with exit status 3")
+}
+
+/// More than are looked at in one part. By their odd number a part begins between the two bytes of "\r\n".
+@Test func lineEndsWithoutNumberBehindTheErrorsLeaveTheLastLineInTheRefusal() throws {
+  let words = ["perl", "-e", #"print STDERR "word", "\r\n" x 50000, "\n"; exit 3"#]
+  #expect(
+    refusal { _ = try answer(words) }
+      == "word\n\(Running.firstWords(of: words)) ended with exit status 3")
+}
+
+/// The peak of a process of its own, in KiB, whose `call` is made of a program that prints so many MiB and ends with `status`;
+/// and what that process says before it.
+private func peakOfMemory(
+  of call: String, mebibytesOfOutput: Int, mebibytesOfErrors: Int, status: Int
+) throws -> (peak: Int, said: String) {
+  let (end, log) = try attemptInOneLog(
+    [
+      try besideTheTests("signalled-program"), "says-its-peak-of-memory", "/dev/null", call,
+      "\(mebibytesOfOutput)", "\(mebibytesOfErrors)", "\(status)",
+    ], stoppingAfter: timeThatOnlyAFaultTakes)
+  try #require(end == .exited(0), "\(log)")
+  let found = try #require(
+    log.firstMatch(of: /(?s)^(.+)\nthe peak of its memory was ([0-9]+) KiB\n/)?.output, "\(log)")
+  let peak = try #require(Int(found.2))
+  print("\(#function): \(call) had \(peak) KiB at its peak")
+  return (peak, String(found.1))
+}
+
+/// Its errors are 60 MiB. A process that held them once would have more than those.
+@Test func theMemoryOfARefusedAnswerDoesNotFollowWhatTheProgramPrinted() throws {
+  let (peak, said) = try peakOfMemory(
+    of: "answer", mebibytesOfOutput: 0, mebibytesOfErrors: 60, status: 3)
+  #expect(
+    said.hasPrefix(
+      "refused: (the first 62898175 of the 62914560 bytes of its errors are left out, whose lines were not counted)\n\nx"
+    ), "\(said.prefix(300))")
+  #expect(said.hasSuffix(" ended with exit status 3"), "\(said.suffix(300))")
+  #expect(peak < 48 * 1024)
+}
+
+/// It is of one character of 8 MB, of which the refusal shows the last 16 KiB. To compare one Swift puts its marks in their
+/// order, which takes the square of their number where marks above the letter and below it take turns: 128 kB took half a
+/// second, and this would take half an hour. In a process of its own, which is ended where it takes so long.
 @Test func aLetterWithAnyNumberOfMarksBehindItIsPrintedAndGivenInNoTimeToSpeakOf() throws {
   let (end, text) = try attemptInOneLog(
     [try besideTheTests("signalled-program"), "answers-with-a-letter-of-many-marks"],
@@ -1382,7 +1451,8 @@ private func eachWayOfRunningAProgramStopsItPastTheBoundGiven(call: CallThatIsGi
   #expect(end == .exited(0))
   #expect(
     text
-      == "the letter and its 4000000 marks are in the refusal: true\nthe work went on\ncleaned up")
+      == "the letter and its 4000000 marks are in the errors: true\nits last marks are in the refusal: true\nthe work went on\ncleaned up"
+  )
 }
 
 /// The system refuses the path for its length, and the library looks at it before that and quotes it after.

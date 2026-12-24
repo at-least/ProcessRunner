@@ -33,6 +33,7 @@ import Synchronization
 /// The third of `ends-one-that-had-ended-with-no-file-left-to-open` is the call that ends it, and the fourth is by-itself,
 /// by-itself-and-was-asked-then, once-it-was-asked or once-it-was-asked-with-files-left-to-open-then: how it had ended.
 /// The third of `ends-one-of-which-a-process-cannot-be-ended` is which process that is and when, as its function reads it.
+/// `says-its-peak-of-memory` takes no second word, and four after it, as `sayThePeakOfMemory` says.
 /// `names-files-in-its-own-folder-for-a-program-in-another` takes no second word, and uses the folder it runs in.
 /// `started-with-SIGCHLD-ignored`, `starts-env-with-its-own-variables`,
 /// `starts-env-with-its-own-variables-after-a-change` (its variable CHANGE names that), `changes-a-variable-named-by-one-letter`,
@@ -541,6 +542,54 @@ func withNoFileLeftToOpen(_ work: () throws -> Void) rethrows {
   // the cleanup's program opens files again
   defer { letFilesBeOpened() }
   try work()
+}
+
+/// Of this process, as the call of the third word gives or refuses what its program printed: as many MiB to its output as the
+/// fourth word says and to its errors as the fifth does, in lines and by turns, before it ends with the status of the sixth.
+func sayThePeakOfMemory() throws {
+  let more = Array(words.dropFirst(2))
+  guard more.count == 4 else {
+    throw Refused("\(place) takes a call, two numbers of MiB and a status from the third word on")
+  }
+  let itsWords =
+    [
+      "perl", "-e",
+      #"$_ = ("x" x 1023 . "\n") x 1024; "#
+        + #"for my $i (1 .. $ARGV[0] + $ARGV[1]) { print if $i <= $ARGV[0]; print STDERR if $i <= $ARGV[1] } exit $ARGV[2]"#,
+    ] + more[1...]
+  do {
+    let given: [String]
+    switch more[0] {
+    case "attempt":
+      let (_, output, errors) = try attempt(itsWords)
+      given = [output, errors]
+    case "attemptInOneLog": given = [try attemptInOneLog(itsWords).log]
+    case "answer": given = [try answer(itsWords)]
+    case let other:
+      throw Refused(
+        "the third word of \(place) is \(other): give attempt, attemptInOneLog or answer")
+    }
+    print("it gave \(given.map(\.utf8.count)) bytes")
+  } catch { print("refused: \(error)") }
+  print("the peak of its memory was \(try peakOfMemory()) KiB")
+}
+
+/// In KiB, of all this process has held in memory since it began.
+private func peakOfMemory() throws -> Int {
+  #if os(Linux)
+    // not by getrusage, which has the peak of the process that started this one too, as that is kept over an exec
+    let status = try String(contentsOfFile: "/proc/self/status", encoding: .utf8)
+    guard let peak = status.firstMatch(of: /VmHWM:\s+([0-9]+) kB/).flatMap({ Int($0.output.1) })
+    else { throw Refused("/proc/self/status has no VmHWM: \(status)") }
+    return peak
+  #else
+    var used = rusage()
+    guard unsafe getrusage(RUSAGE_SELF, &used) == 0 else {
+      throw Refused("getrusage gives nothing: \(errno)")
+    }
+    // in bytes on macOS
+    return used.ru_maxrss / 1024
+  #endif
 }
 
 /// By the call of the third word, of a program that ends with the status of the fourth. No file is left only once the program
@@ -1748,19 +1797,25 @@ func work() throws {
     try run(
       ["true"], in: FileManager.default.currentDirectoryPath, output: .ofThisProcess,
       errors: .ofThisProcess)
+  case "says-its-peak-of-memory":
+    try sayThePeakOfMemory()
   case "answers-with-a-letter-of-many-marks":
     let marks = 4_000_000
+    let itsWords = [
+      "perl", "-e", #"print STDERR "a", "\xcc\x81\xcc\x96" x $ARGV[0]; exit 3"#, "\(marks / 2)",
+    ]
+    // by its bytes, as this process is not to take that long either
+    let letter = ("a" + String(repeating: "\u{301}\u{316}", count: marks / 2)).utf8
+    let errors = try attempt(itsWords).errors
+    print(
+      "the letter and its \(marks) marks are in the errors: \(errors.utf8.elementsEqual(letter))")
     do {
-      let printed = try answer([
-        "perl", "-e", #"print STDERR "a", "\xcc\x81\xcc\x96" x $ARGV[0]; exit 3"#, "\(marks / 2)",
-      ])
+      let printed = try answer(itsWords)
       print("nothing was refused, and it printed \(printed.utf8.count) bytes")
     } catch {
-      // by its bytes, as this process is not to take that long either
-      let letter = ("a" + String(repeating: "\u{301}\u{316}", count: marks / 2)).utf8
-      print(
-        "the letter and its \(marks) marks are in the refusal: \("\(error)".utf8.starts(with: letter))"
-      )
+      let lines = "\(error)".utf8.split(separator: UInt8(ascii: "\n"))
+      let areThere = lines.count == 3 && lines[1].elementsEqual(letter.suffix(16_384))
+      print("its last marks are in the refusal: \(areThere)")
     }
   case "reads-a-path-of-a-letter-of-many-marks":
     let marks = 4_000_000

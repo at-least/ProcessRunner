@@ -171,13 +171,14 @@ public func attempt(
 
 /// What a program printed up to its end, its errors apart. What the program started runs on after that end; where the
 /// program runs past `bound`, it is ended together with what it started. Refused where it ended otherwise than with
-/// exit status 0, with the last of its errors, or of its output where it wrote no error, before the end's whole words, and with it
-/// as `end`: what may still run past `bound` is said by that, as `Running.wait(stoppingAfter:)` says. A bound of 0 or less is
-/// refused. Refused too, with nothing of what it printed, where that cannot be read back: the folder it printed into is left
-/// then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder. Refused too
-/// where that folder cannot be removed, which may hold what was printed still. The first call takes four signals for this
-/// process: see `handleSignals()`. The program is the work's: after one of them it is not started, and one that runs then is
-/// ended. The form that takes `atASignal:` starts one of the cleanup's.
+/// exit status 0, with the last 40 lines of its errors, or of its output where it wrote no error, and no more than their last
+/// 16 KiB, before the end's whole words, and with it as `end`: what may still run past `bound` is said by that, as
+/// `Running.wait(stoppingAfter:)` says. A bound of 0 or less is refused. Refused too, with nothing of what it printed, where
+/// that cannot be read back: the folder it printed into is left then, for that to be read there, and the refusal says how both
+/// are done, to read it and to remove the folder. Refused too where that folder cannot be removed, which may hold what was
+/// printed still. The first call takes four signals for this process: see `handleSignals()`. The program is the work's: after
+/// one of them it is not started, and one that runs then is ended. The form that takes `atASignal:` starts one of the
+/// cleanup's.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   stoppingAfter bound: Duration = programTimeBound
@@ -200,14 +201,15 @@ public func answer(
       errors: .file(errors), atASignal: atASignal, scratch: scratch
     ).wait(stoppingAfter: bound)
     guard end == .exited(0) else {
-      func read(_ file: String) throws(NotReadBack) -> String {
-        try trimmedText(ofFile: file, printedBy: words, whichEndedWith: end, refusedFor: end)
+      func lastOnes(_ use: FileOfAStart.Use, _ file: String) throws(NotReadBack) -> String? {
+        do { return try lastLines(of: use, inFile: file) } catch {
+          throw NotReadBack(file, error, printedBy: words, whichEndedWith: end, end: end)
+        }
       }
-      let written = try read(errors)
-      let said = lastLines(of: written.isEmpty ? try read(output) : written)
+      let said = try lastOnes(.errors, errors) ?? lastOnes(.output, output)
       throw Refused(
-        "\(said.isEmpty ? "" : "\(said)\n")\(Running.firstWords(of: words)) ended with "
-          + (said.isEmpty
+        (said.map { "\($0)\n" } ?? "") + "\(Running.firstWords(of: words)) ended with "
+          + (said == nil
             ? end.followed(by: "; it printed no text", or: "It printed no text") : "\(end)"),
         end: end)
     }
@@ -216,44 +218,39 @@ public func answer(
   }
 }
 
-/// By their bytes: a line may end by "\r\n", which is one character of Swift's and none of "\n", and to compare characters may
-/// take the square of the number of marks behind a letter, which nothing bounds in what a program prints.
-private func lastLines(of text: String) -> String {
-  let shown = 40
-  let lines = text.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
-  if lines.count <= shown { return text }
-  let last = text.utf8[lines[lines.count - shown].startIndex...]
-  return "(the first \(lines.count - shown) of the \(lines.count) lines it printed are left out)\n"
-    + String(decoding: last, as: UTF8.self)
-}
-
 /// What a program printed is there, or was, and this process cannot read it: the folder it is in is not removed then.
 private struct NotReadBack: Error {
   /// With the file, the system's words and what mends that, and nothing of the folder.
   let description: String
-  /// Where the call is refused for that in any case, and a stop always.
+  /// Where the call is refused for that in any case, and a stop always: nothing else tells the caller then that the bound was
+  /// met, nor what may still run.
   let end: End?
+
+  init(
+    _ path: String, _ notRead: FileNotRead, printedBy words: [String],
+    whichEndedWith itsEnd: End, end: End?
+  ) {
+    let mend =
+      mendOfNoFileLeftToOpen(notRead.error).map { "no file is left to open. \($0)" }
+      ?? "it is a file that this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
+    description =
+      "\(Running.firstWords(of: words)) ended with "
+      + itsEnd.followed(by: ", but what it printed", or: "What it printed")
+      + " cannot be read from \(path): \(unsafe String(cString: strerror(notRead.error))): \(mend)"
+    self.end = end
+  }
 }
 
-/// A program's output need be no UTF-8. `refused` is the end where the call is refused for that in any case. A stop is given by the
-/// refusal also where it is not: nothing else tells the caller then that the bound was met, nor what may still run.
+/// A program's output need be no UTF-8.
 private func trimmedText(
-  ofFile path: String, printedBy words: [String], whichEndedWith end: End,
-  refusedFor refused: End? = nil
+  ofFile path: String, printedBy words: [String], whichEndedWith end: End
 ) throws(NotReadBack) -> String {
-  let read: Data
-  do { read = try Data(contentsOf: URL(fileURLWithPath: path)) } catch {
-    let mend =
-      errorOfTheSystem(in: error).flatMap(mendOfNoFileLeftToOpen).map {
-        "no file is left to open. \($0)"
-      }
-      ?? "it is a file that this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
-    throw NotReadBack(
-      description:
-        "\(Running.firstWords(of: words)) ended with "
-        + end.followed(by: ", but what it printed", or: "What it printed")
-        + " cannot be read from \(path): \(systemsWords(of: error, at: path)): \(mend)",
-      end: refused ?? onlyAStop(end))
+  let read: [UInt8]
+  do {
+    let file = try FileToRead(path)
+    read = try file.bytes(0..<file.size)
+  } catch {
+    throw NotReadBack(path, error, printedBy: words, whichEndedWith: end, end: onlyAStop(end))
   }
   var text = Substring(decoding: read, as: UTF8.self)
   while text.last?.isNewline == true { text.removeLast() }
