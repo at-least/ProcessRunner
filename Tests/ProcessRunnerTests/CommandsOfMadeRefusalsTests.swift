@@ -4,6 +4,19 @@ import Testing
 
 @testable import ProcessRunner
 
+/// So that no test runs what a text gives to change or end something.
+@Test(arguments: [
+  "ls -l /tmp/it | xargs kill", "ls -l /tmp/it | sort | xargs rm", "ls -l /tmp/it > /tmp/other",
+  "fuser -v -k /tmp/it", "fuser -k /tmp/it", "sort -o /tmp/it", "ls -l /tmp/it | sort -o /tmp/it",
+  "bash -c 'kill 1'", "bash -c 'ulimit -u 5'", "sh -c 'rm /tmp/it'",
+  "ps -eo pid,args | awk 'system($1)'",
+])
+func aTextWithACommandThatMayDoMoreThanLookIsRefusedWithItsWords(command: String) {
+  let text = "look at it with ls -ld /tmp/it, and then with \(command), which shows more"
+  let refused = #expect(throws: Refused.self) { try commandsToLook(in: text) }
+  #expect(refused?.description.hasSuffix(text) == true)
+}
+
 /// Of the refusals that no start of a test can be made to give: each is made by the error that it is of.
 @Test func eachCommandThatLooksForWhatStartedTooManyProcessesShowsThem() throws {
   let program = try Running(
@@ -18,7 +31,7 @@ import Testing
     of: text, toShow: [["pgid", "\(pid)", words], [], [words], ["\(getpid())", "\(pid)", words]])
   #expect(looked.wrong + looked.notRun == [])
   // nobody knows which parents have the most: that each line is of one is what can be looked at
-  let ofTheParents = commandsToLook(in: text)[1]
+  let ofTheParents = try commandsToLook(in: text)[1]
   let lines = try answer(["sh", "-c", ofTheParents]).split(separator: "\n")
   #expect(!lines.isEmpty)
   for line in lines {

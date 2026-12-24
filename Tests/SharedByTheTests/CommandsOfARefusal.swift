@@ -1,27 +1,65 @@
 import ProcessRunner
 
-/// The programs that a refusal names to look at something. Those that change or end something (chmod, kill, mkdir, mknod, mount, rm)
-/// are none of them: `commandsToLook(in:)` gives no such command, so that no test runs one by it. A program that a refusal names
-/// for a look from now on is added here: without that no test runs its command.
-private let programsThatLook = [
-  "bash", "cat", "df", "file", "fuser", "head", "ls", "lsattr", "lsof", "man", "ps",
-  "stat",
-  "ulimit",
+// The commands to look at something that the library's texts give, each in the one form that they give it. A command that changes or
+// ends something (chmod, kill, mkdir, mknod, mount, rm) has none here, so that no test runs one, and neither has a flag by which a
+// program that looks does more than that, as the -k of fuser. A text that gives a new one has its form added here.
+
+/// A file or folder, in the quotes that a shell needs or with none, and then with no comma or stop of the sentence that follows.
+private let path =
+  #"(?:'[^']*'(?:\\''[^']*')*|/(?:[-A-Za-z0-9_/.:,@%=+]*[-A-Za-z0-9_/@%=+])?)"#
+
+private let looks = [
+  "bash -c 'ulimit -u'",
+  "cat /proc/self/stat",
+  "df -[hi] \(path)",
+  "file \(path)",
+  "fuser -v \(path)",
+  "head -n 1 \(path)",
+  "ls -(?:l|ld|lO) \(path)(?: \(path))*",
+  "lsattr \(path)",
+  "lsof \(path)",
+  "man 2 execve",
+  "ps (?:-eo|-e -o|-o) [a-z]+=?(?:,[a-z]+)*(?: -p [0-9]+)?",
+  "stat -f -c %T /proc",
+  "ulimit -n",
 ]
 
-/// The commands to look at something that a refusal's text gives, in its order, each as whoever reads it would copy it: the
-/// prose around it holds no flag, number, path, quoted word or list of columns, which is what a command goes on by.
-public func commandsToLook(in text: String) -> [String] {
-  // a path that needs no quotes, and no comma or stop of the sentence that follows it
-  let path = #"/(?:[-A-Za-z0-9_/.:,@%=+]*[-A-Za-z0-9_/@%=+])?"#
-  let quotedWord = #"'[^']*'(?:\\''[^']*')*"#
-  let columns = #"-e?o [a-z]+=?(?:,[a-z]+)*"#
-  let word = "(?: (?:\(columns)|-[A-Za-z]+|%T|[0-9]+(?: execve)?|\(quotedWord)|\(path)))"
-  let command =
-    #"\b(?:"# + programsThatLook.joined(separator: "|") + ")\(word)+(?: \\| [a-z]+\(word)*)*"
+/// What the texts have one of them give its output to.
+private let looksThroughAPipe = [
+  #"awk '\$1 == [0-9]+(?: \|\| \$1 == [0-9]+)*'"#,
+  "cat -v",
+  "sort(?: -n)?",
+  "tail",
+  "uniq -c",
+]
+
+/// The commands to look at something that a refusal's text gives, in its order, each as whoever reads it would copy it. Refuses a
+/// text that has one of these programs, or a shell, do another thing than a form above says, or that gives what one prints to
+/// another program: neither is run, nor left out with nothing said.
+public func commandsToLook(in text: String) throws -> [String] {
+  func either(_ forms: [String]) -> String { "(?:\(forms.joined(separator: "|")))" }
+  let command = #"\b\#(either(looks))(?: \| \#(either(looksThroughAPipe)))*(?![-\w])"#
+  let programs = Set((looks + looksThroughAPipe).compactMap { $0.prefix { $0.isLetter } })
+  // a pipe, what follows a command whose form ends before it, and one of the programs or a shell with a flag
+  let another = #" ?[|<>&]|^ -|\b(?:[a-z]*sh|\#(programs.sorted().joined(separator: "|"))) -"#
+  let (commands, others): (Regex<Substring>, Regex<Substring>)
   do {
-    return text.matches(of: try Regex(command, as: Substring.self)).map { String($0.output) }
-  } catch { fatalError("\(command) is no regular expression: \(error)") }
+    commands = try Regex(command, as: Substring.self)
+    others = try Regex(another, as: Substring.self)
+  } catch { fatalError("\(command) or \(another) is no regular expression: \(error)") }
+  let found = text.matches(of: commands)
+  let ends = [text.startIndex] + found.map(\.range.upperBound)
+  let starts = found.map(\.range.lowerBound) + [text.endIndex]
+  for (end, start) in zip(ends, starts) {
+    let between = String(text[end..<start])
+    if let other = between.firstMatch(of: others) {
+      throw Refused(
+        "a text gives a command that is none of the forms in Tests/SharedByTheTests/CommandsOfARefusal.swift, at "
+          + "\"\(between[other.range.lowerBound...].prefix(60))\": add its form there where it does nothing but look. "
+          + "None of its commands was run: \(text)")
+    }
+  }
+  return found.map { String($0.output) }
 }
 
 /// The first program of the command that this machine lacks, of which its shell knows nothing. The pages of the system's calls are
@@ -51,7 +89,7 @@ public struct LookByCommands {
   /// `shown` has, for each command in the order of the text, the words that what it prints is to hold. Capitals count as
   /// others: the head of a page of the manual is in them on one system and not on another.
   public init(of text: String, toShow shown: [[String]]) throws {
-    let commands = commandsToLook(in: text)
+    let commands = try commandsToLook(in: text)
     guard commands.count == shown.count else {
       wrong = ["\(shown.count) commands were to be given, and these are: \(commands), by \(text)"]
       return
