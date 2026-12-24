@@ -10,7 +10,7 @@ import Foundation
 /// it came as memory ran out. Where the library cannot know what mends another thing, the refusal says that it is
 /// not known here, and what to look at.
 public struct Refused: Error, CustomStringConvertible, Sendable {
-  public let description: String
+  public private(set) var description: String
   /// Where a program's end is the cause: what `run` and `answer` throw for each end but exit status 0 has that end here, whatever
   /// else is wrong too. No refusal has it that is of a signal which asked this process to end, or of an end that this process took
   /// by another way, as by a wait for any child.
@@ -56,6 +56,18 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// The description is to hold what `mayStillRun` says, as nothing puts it there.
   public init(_ description: String, end: End?, mayStillRun: MayStillRun? = nil) {
     self.init(description, end: end, mayStillRun: mayStillRun, notOnThePath: nil)
+  }
+
+  /// This refusal with other words in the place of its own, and with all else that it says: for a caller that knows more of the cause
+  /// than this library, as which package holds a program that is on no PATH. A `Refused` that is made anew says "not found" by its
+  /// words alone, and code further out takes it for another failure.
+  ///
+  /// The new description is to hold what `mayStillRun` says, as nothing puts it there.
+  public func replacingDescription(with description: String) -> Refused {
+    // a copy, so that a property added later is kept too
+    var refused = self
+    refused.description = description
+    return refused
   }
 
   init(

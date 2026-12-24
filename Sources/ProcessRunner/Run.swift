@@ -496,23 +496,16 @@ private func inScratch<Made>(
   } catch {
     let isLeft =
       "\(folder) cannot be removed: \(systemsWords(of: error, at: folder)): \(readingAndRemoving(folder))"
-    var said = isLeft
-    var refused: Refused?
-    var end: End?
     switch made {
     case .failure(let first):
-      said = "\(first); and \(isLeft)"
-      refused = first as? Refused
-      end = refused?.end
+      let said = "\(first); and \(isLeft)"
+      throw (first as? Refused)?.replacingDescription(with: said) ?? Refused(said)
     case .success(let (_, endToSay)):
-      if let endToSay {
-        said =
-          "\(Running.firstWords(of: words)) ended with \(endToSay.followed(by: "; and \(isLeft)", or: isLeft))"
-        end = onlyAStop(endToSay)
-      }
+      guard let endToSay else { throw Refused(isLeft) }
+      throw Refused(
+        "\(Running.firstWords(of: words)) ended with \(endToSay.followed(by: "; and \(isLeft)", or: isLeft))",
+        end: onlyAStop(endToSay))
     }
-    throw Refused(
-      said, end: end, mayStillRun: refused?.mayStillRun, notOnThePath: refused?.notOnThePath)
   }
   return try made.get().made
 }

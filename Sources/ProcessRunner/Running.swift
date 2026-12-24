@@ -354,7 +354,8 @@ public struct Running: ~Copyable, Sendable {
           + "program that is killed as soon as it was asked to end")
     }
     do { try handleSignals() } catch {
-      throw Refused("cannot start \(Self.firstWords(of: words)): \(error)")
+      throw error.replacingDescription(
+        with: "cannot start \(Self.firstWords(of: words)): \(error)")
     }
     let steps = StepOfAStart.all(
       input: input, output: output, errors: errors, folder: folder, scratch: scratch)
@@ -401,8 +402,8 @@ public struct Running: ~Copyable, Sendable {
     do {
       program = try fileThatStarts(for: first, in: folder, with: variables)
     } catch {
-      throw Refused(
-        "cannot start \(Self.firstWords(of: words)): \(error)", notOnThePath: error.notOnThePath)
+      throw error.replacingDescription(
+        with: "cannot start \(Self.firstWords(of: words)): \(error)")
     }
     let argv = unsafe words.map { unsafe strdup($0) } + [nil]
     let envp =
@@ -475,7 +476,8 @@ public struct Running: ~Copyable, Sendable {
         words: words, program: program, folder: folder, steps: steps, error: status
       ).refusal()
       guard let scoreNotSetBack else { throw refused }
-      throw Refused("\(refused); and \(scoreNotSetBack.said). \(scoreNotSetBack.whatFollows)")
+      throw refused.replacingDescription(
+        with: "\(refused); and \(scoreNotSetBack.said). \(scoreNotSetBack.whatFollows)")
     }
     if let scoreNotSetBack {
       var program = Self(

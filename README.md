@@ -104,7 +104,9 @@ Each takes its words as a list, so no shell reads them, and finds the program on
 with; where they hold none, a program named without a `/` is refused. They are your process's own, unless the call says
 otherwise: `environment: .ofThisProcess(adding: ["LANG": "C"], leavingOut: ["TOKEN"])` changes them, and
 `environment: .only(["PATH": path])` gives the program those named and no other. A program that cannot be started is
-refused by `Refused`, whose description says why and what to do.
+refused by `Refused`, whose description says why and what to do. Where your tool knows better, as which package holds a program
+that no folder of the PATH does, throw `refused.replacingDescription(with: "…")`: your words, and the `notOnThePath`, the `end` and
+the `mayStillRun` of the refusal, which code further out may read.
 
 ## Signals
 

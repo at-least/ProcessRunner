@@ -1043,3 +1043,34 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
       == "sh -c kill -TERM $$ ended with signal 15 (SIGTERM)")
   #expect("\(try attempt(["sh", "-c", silent]).end)" == "signal 9 (SIGKILL)")
 }
+
+/// Of each kind that has one of the values beside the words. The properties are read by reflection, so that one added later, which a
+/// refusal made anew would lose, is looked at too.
+@Test func aRefusalWithItsDescriptionReplacedKeepsAllElseThatItSays() throws {
+  func others(than description: String, of refused: Refused) -> [String] {
+    Mirror(reflecting: refused).children.compactMap { name, value in
+      name == description ? nil : "\(name ?? "no name"): \(value)"
+    }
+  }
+  let stop = End.stoppedByThisProcess(
+    Stop(
+      after: nil, isKilled: true, mayStillRun: MayStillRun(program: 12, isEndTakenElsewhere: true)))
+  let ofAnEnd = try #require(
+    #expect(throws: Refused.self) { try run(["false"], output: nowhere, errors: nowhere) })
+  let ofAProgramNotFound = try #require(
+    #expect(throws: Refused.self) { try programOnPath("no-such-program-of-the-tests") })
+  for (refused, given) in [
+    (ofAnEnd, "end: Optional("), (Refused("it was stopped", end: stop), "mayStillRun: Optional("),
+    (ofAProgramNotFound, "notOnThePath: Optional("),
+  ] {
+    let reworded = refused.replacingDescription(with: "install it by the package of the tests")
+    #expect("\(reworded)" == "install it by the package of the tests")
+    let kept = others(than: "description", of: reworded)
+    #expect(kept == others(than: "description", of: refused))
+    #expect(kept.contains { $0.hasPrefix(given) }, "\(kept)")
+  }
+  // as by its name, which the code further out reads
+  #expect(
+    ofAProgramNotFound.replacingDescription(with: "install it").notOnThePath?.program
+      == "no-such-program-of-the-tests")
+}
