@@ -61,7 +61,7 @@ let file = words.dropFirst().first ?? "/dev/null"
 /// done has: far more than a machine that is held takes for either, so that only a fault has the program killed or the look
 /// find nothing. They have to stay below the 300 seconds that the programs run for (`sleep 300`, `runningFor300Seconds`), so
 /// that one which a fault left alone is not taken for one that ended as it was asked, and below `boundOfAPlace` of
-/// Tests/ProcessRunnerAcceptance/SignalTests.swift, twice the 120 that the tests have by this name too, so that a look which
+/// Tests/ProcessRunnerAcceptance/Fixtures.swift, twice the 120 that the tests have by this name too, so that a look which
 /// finds nothing says so before the place is stopped.
 let timeThatOnlyAFaultTakes: Duration = .seconds(120)
 

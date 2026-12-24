@@ -2617,7 +2617,8 @@ private let runningInAGroupOfItsOwn =
         of: [
           try besideTheTests("signalled-program"),
           "ends-one-after-what-it-started-with-no-file-left-to-open", pids, when,
-        ], endingWith: .exited(when == "after-a-signal" ? 128 + SIGINT : 0))
+        ], stoppingAfter: timeThatOnlyAFaultTakes,
+        endingWith: .exited(when == "after-a-signal" ? 128 + SIGINT : 0))
       let numbers = try String(contentsOfFile: pids, encoding: .utf8).split(separator: " ")
         .compactMap { Int32($0) }
       try #require(numbers.count == 2)
@@ -2972,15 +2973,16 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
   }
 }
 
-/// The one it started has ended, and is a process of the program's until that waits for it. The place gives them more
-/// seconds to end than it has itself, so that it is stopped where the library waits for one that has ended. It lets the
-/// program end by itself at the second look.
+/// The one it started has ended, and is a process of the program's until that waits for it. The place gives them as
+/// many seconds to end as it has itself in all, so that it is stopped where the library waits for one that has ended. It lets
+/// the program end by itself at the second look.
 @Test func aChildThatHasEndedAndThatItsProgramDoesNotWaitForIsNotWaitedFor() throws {
   try inFolder { folder in
-    let text = try textInOneLog(of: [
-      try besideTheTests("signalled-program"),
-      "ends-one-after-a-child-that-it-does-not-wait-for", "\(folder)/file",
-    ])
+    let text = try textInOneLog(
+      of: [
+        try besideTheTests("signalled-program"),
+        "ends-one-after-a-child-that-it-does-not-wait-for", "\(folder)/file",
+      ], stoppingAfter: timeThatOnlyAFaultTakes)
     #expect(text == "the work went on\ncleaned up")
   }
 }
@@ -2988,14 +2990,15 @@ func aProgramThatThisProcessWaitedForByAnotherWayIsRefusedAndNothingIsSentToItsN
 #if os(Linux)
   /// As in a container whose first process waits for no child: what the program left is that one's once the program has
   /// ended, and stays a process of its group as it has ended too. In the program's own group and in another. The place has
-  /// fewer seconds than it gives the program, as above.
+  /// as many seconds in all as it gives the program, as above.
   @Test(arguments: ["", "setpgrp(0, 0)"])
   func whatAProgramLeftAndNobodyWaitsForIsNotWaitedForOnceItHasEnded(group: String) throws {
     try inFolder { folder in
-      let text = try textInOneLog(of: [
-        try besideTheTests("signalled-program"),
-        "lets-go-of-one-that-leaves-what-nobody-waits-for", "\(folder)/file", group,
-      ])
+      let text = try textInOneLog(
+        of: [
+          try besideTheTests("signalled-program"),
+          "lets-go-of-one-that-leaves-what-nobody-waits-for", "\(folder)/file", group,
+        ], stoppingAfter: timeThatOnlyAFaultTakes)
       #expect(text == "the work went on\ncleaned up")
     }
   }

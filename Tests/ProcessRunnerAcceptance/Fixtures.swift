@@ -9,7 +9,7 @@ import Testing
 /// `runningFor300Seconds`), so that one which a fault left alone is not taken for one that was ended.
 let timeThatOnlyAFaultTakes: Duration = .seconds(120)
 
-/// The seconds that a program of the tests' own has. More than `timeThatOnlyAFaultTakes`, which each look inside it has
+/// The seconds that a program of the tests' own has, but where its test gives it fewer (`textInOneLog`). More than `timeThatOnlyAFaultTakes`, which each look inside it has
 /// (Tests/SignalledProgram/main.swift), so that a look which finds nothing says what it looked for before the program is stopped.
 /// Fewer than the 300 seconds that the programs it starts run for, so that one which a fault leaves alone is not waited for until it
 /// ends by itself.
@@ -18,11 +18,14 @@ let boundOfAPlace: Duration = timeThatOnlyAFaultTakes * 2
 /// What a program of the tests' own (`besideTheTests`) printed. Each of them is run by this, whose test is not to read a text and
 /// drop the end: an end that is not the wanted one fails the test at its line, with the whole text, and the test goes on to what it
 /// has to remove. So of a text that is not what is wanted the end was the wanted one, where no such failure stands beside it.
+///
+/// Another bound is given by a test of a wait that the library is not to make: `timeThatOnlyAFaultTakes`, as many seconds as the
+/// place gives its program to end in, so that a library which waits those out has the place stopped, and the test fails.
 func textInOneLog(
-  of words: [String], in folder: String? = nil, endingWith wanted: End = .exited(0),
-  sourceLocation: SourceLocation = #_sourceLocation
+  of words: [String], in folder: String? = nil, stoppingAfter bound: Duration = boundOfAPlace,
+  endingWith wanted: End = .exited(0), sourceLocation: SourceLocation = #_sourceLocation
 ) throws -> String {
-  let (end, text) = try attemptInOneLog(words, in: folder, stoppingAfter: boundOfAPlace)
+  let (end, text) = try attemptInOneLog(words, in: folder, stoppingAfter: bound)
   if end != wanted {
     Issue.record(
       "it ended with \(end), and is to end with \(wanted). It printed: \(text)",
