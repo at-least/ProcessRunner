@@ -49,29 +49,29 @@ that takes longer: give it its time at its start, by `Running`'s `endingWithin: 
 - `attempt` gives how a program ended and all it printed, whatever the end.
 - `Running` is a program under way. Its start takes `output:` and `errors:` as `run` does, and `input:`, the path of a
   file the program reads; without it the program reads nothing. `wait` gives its end, also after `askToEnd()` asked it
-  to end, or gives it back when it still runs after a time. `wait(stoppingAfter: programBound)` gives it the hour that
+  to end, or gives it back when it still runs after a time. `wait(stoppingAfter: programTimeBound)` gives it the hour that
   `run`, `answer` and `attempt` give a program unless they are told another bound. `end()` ends it now and gives its end:
   for a server that your process is done with. `howItEnded()` gives its end, or nil while it runs, and
   waits for nothing, for a caller that looks at several programs. `waitWithNoBound()` gives its end however long it
   runs: for a server of the work's that is to run until a signal ends your process, and for a program whose words your
   own caller gave, where a bound is that caller's to set. `pid` is its number, and `processes()` gives those of all the
-  processes it runs as, to look at one that hangs before it is ended. `endAfterWhatItStarted()` ends one that passes on
+  processes it runs as, to look at one that hangs before it is ended. `endWhatItStartedThenItself()` ends one that passes on
   another's output so that it writes all of it, and with it what it started, also where it ends by itself once that other
   one has ended. `killThenEndWhatItStarted()` kills the program at once, and lets the filters it writes to end by
   themselves.
 
-A program's end is an `End`: `.exited` with its status, `.signaled` with the signal, or `.stopped` where it was ended before
-it was done. The `Stop` of the last says which bound it ran past, if one did, whether it was killed with its cleanup undone,
-and what of it may still run. That is `mayStillRun`, nil where nothing is: the numbers of the process groups that were still
-there 10 seconds after they were killed, as one that waits for a disk is, or that run as another user; or that it is not
-known, as the system's processes could not be read, on Linux where no file is left for your process to open, or where more
-run than this library has room for. Print the end, as by `"\(end)"`, and all of that is said, with how to look for what is
-left. A `case .stopped:` that prints words of its own leaves it out, unless it reads `mayStillRun`.
+A program's end is an `End`: `.exited` with its status, `.signaled` with the signal, or `.stoppedByThisProcess` where it was
+ended before it was done. The `Stop` of the last says which bound it ran past, if one did, whether it was killed with its
+cleanup undone, and what of it may still run. That is `mayStillRun`, nil where nothing is: the numbers of the process groups
+that were still there 10 seconds after they were killed, as one that waits for a disk is, or that run as another user; or that
+it is not known, as the system's processes could not be read, on Linux where no file is left for your process to open, or where
+more run than this library has room for. Print the end, as by `"\(end)"`, and all of that is said, with how to look for what is
+left. A `case .stoppedByThisProcess:` that prints words of its own leaves it out, unless it reads `mayStillRun`.
 
 `run` and `answer` throw a `Refused` for each end but exit status 0, with the same words and the `end`. A wait throws where a
 signal ended it (see [Signals](#signals)) and where your process took the program's end by another way, as by a wait for any
 child: the program's number may be another's then, so nothing more is sent to what it left, which runs on, and what is thrown
-says so, that of a signal too. `end()`, `endAfterWhatItStarted()` and `killThenEndWhatItStarted()` throw too where the program
+says so, that of a signal too. `end()`, `endWhatItStartedThenItself()` and `killThenEndWhatItStarted()` throw too where the program
 had ended by itself and something of what it left may still run. Where nothing had asked it to end and the processes cannot be
 read, they give its end, and what it had started in groups of its own runs on with no word of it, as no look would name that
 once the program has ended. The `mayStillRun` of a `Refused` is that value beside its words. Letting go of a program and

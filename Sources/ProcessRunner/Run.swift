@@ -13,7 +13,7 @@ import Foundation
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   output: OutputDestination, errors: OutputDestination,
-  stoppingAfter bound: Duration = programBound
+  stoppingAfter bound: Duration = programTimeBound
 ) throws {
   try run(
     words, in: folder, environment: environment, output: output, errors: errors,
@@ -53,7 +53,7 @@ private func refuseNoTime(_ bound: Duration, for words: [String]) throws(Refused
 private func whereItsWordsAre(
   after end: End, output: OutputDestination, errors: OutputDestination
 ) -> String {
-  if case .stopped = end { return "" }
+  if case .stoppedByThisProcess = end { return "" }
   let files = filesAsTheProgramHasThem(
     StepOfAStart.all(input: "/dev/null", output: output, errors: errors, folder: nil))
   guard let errors = files.first(where: { $0.file.use == .errors })?.path else { return "" }
@@ -72,16 +72,16 @@ private func whereItsWordsAre(
 
 /// How a program ended, and all it printed, its errors among its output, with no line end after the last. What the program
 /// started runs on after that end; where the program runs past `bound`, it is ended together with what it started, and its
-/// end is `.stopped`, which says what may still run: `text` is what it had printed by then. A bound of 0 or less is
+/// end is `.stoppedByThisProcess`, which says what may still run: `text` is what it had printed by then. A bound of 0 or less is
 /// refused. Refused too where what it printed cannot be read back: the folder it printed into is left then, for that to be
 /// read there, and the refusal says how both are done, to read it and to remove the folder. Refused too where that folder
 /// cannot be removed, which may hold what was printed still. Of a program that ran past `bound` either refusal has the
-/// `.stopped` as its `end`; an end of the program's own is in its words alone, as it is not the cause. The first call takes
-/// four signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not started,
-/// and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
+/// `.stoppedByThisProcess` as its `end`; an end of the program's own is in its words alone, as it is not the cause. The first
+/// call takes four signals for this process: see `handleSignals()`. The program is the work's: after one of them it is not
+/// started, and one that runs then is ended. The form that takes `atASignal:` starts one of the cleanup's.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter bound: Duration = programBound
+  stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, text: String) {
   try attempt(
     words, in: folder, environment: environment, stoppingAfter: bound, atASignal: .endsAsWork)
@@ -116,7 +116,7 @@ public func attempt(
 /// ended. The form that takes `atASignal:` starts one of the cleanup's.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
-  stoppingAfter bound: Duration = programBound
+  stoppingAfter bound: Duration = programTimeBound
 ) throws -> String {
   try answer(
     words, in: folder, environment: environment, stoppingAfter: bound, atASignal: .endsAsWork)
@@ -197,7 +197,7 @@ private func trimmedText(
 }
 
 private func onlyAStop(_ end: End) -> End? {
-  if case .stopped = end { end } else { nil }
+  if case .stoppedByThisProcess = end { end } else { nil }
 }
 
 /// A folder for one program's output, deleted after, unless that could not be read.

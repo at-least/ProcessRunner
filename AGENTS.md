@@ -34,7 +34,7 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
   tells it. A caller of `run`, `attempt` or `answer` that has to know starts by `Running`.
 - A line of the library's own on standard error where a start is refused after a signal: it cannot tell a cleanup's
   start that lacks its mark from a start of the work's, and what is said of a refusal is the caller's.
-- `endingWithin:` at `run`, `attempt` and `answer`, and `programBound` changed from outside a call: a start by `Running`
+- `endingWithin:` at `run`, `attempt` and `answer`, and `programTimeBound` changed from outside a call: a start by `Running`
   takes the first, and `run`, `attempt`, `answer` and `wait(stoppingAfter:)` take a bound of their own each.
 - `attempt` and `answer` that give their result where only their folder could not be removed: an error is an error, and
   the refusal names the folder.

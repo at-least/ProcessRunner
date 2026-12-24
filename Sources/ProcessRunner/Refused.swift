@@ -10,14 +10,14 @@ import Foundation
 /// not known here, and what to look at.
 public struct Refused: Error, CustomStringConvertible, Sendable {
   public let description: String
-  /// Where a program's end is the cause. Also the `.stopped` of `attempt` where what the program had printed by then could not be
-  /// read, or its folder not be removed, as nothing else gives it then.
+  /// Where a program's end is the cause. Also the `.stoppedByThisProcess` of `attempt` where what the program had printed by
+  /// then could not be read, or its folder not be removed, as nothing else gives it then.
   public let end: End?
   /// What may still run of what was to be ended, whose words the description holds too. That of `end` where that is a
-  /// `.stopped`; and beside a signal as the cause, or beside an `end` of the program's own, what was ended with it. So too
-  /// where the cause is another and a program was ended: the output or the folder of `attempt` past its bound, or a start
-  /// that left this process with a score that is not its own. And where this process took the program's end by another way: what
-  /// that left is sent nothing any more.
+  /// `.stoppedByThisProcess`; and beside a signal as the cause, or beside an `end` of the program's own, what was ended with
+  /// it. So too where the cause is another and a program was ended: the output or the folder of `attempt` past its bound, or a
+  /// start that left this process with a score that is not its own. And where this process took the program's end by another
+  /// way: what that left is sent nothing any more.
   ///
   /// For a caller that knows of the signal already and says nothing of the refusal: it says this.
   public let mayStillRun: MayStillRun?
@@ -51,7 +51,7 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   ) {
     self.description = description
     self.end = end
-    if case .stopped(let stop) = end, mayStillRun == nil {
+    if case .stoppedByThisProcess(let stop) = end, mayStillRun == nil {
       self.mayStillRun = stop.mayStillRun
     } else {
       self.mayStillRun = mayStillRun

@@ -147,9 +147,9 @@ public struct EndedProgram: Sendable {
   /// As `Running.firstWords(of:)` gives them.
   public let words: String
   public let pid: Int32
-  /// How the program itself ended, which is never `.stopped`: `isKilled` and `mayStillRun` say the rest. Nil where that is not
-  /// known, as where it was not over once it had been waited for, or where this process waited for it by another way: nothing
-  /// is sent to it from then on, and what it left runs on.
+  /// How the program itself ended, which is never `.stoppedByThisProcess`: `isKilled` and `mayStillRun` say the rest. Nil where
+  /// that is not known, as where it was not over once it had been waited for, or where this process waited for it by another
+  /// way: nothing is sent to it from then on, and what it left runs on.
   public let end: End?
   /// As it, or a process of its group, still ran `timeToEnd` after it was let go of or its wait met the signal, or as
   /// `Running.killThenEndWhatItStarted()` killed it.
@@ -193,7 +193,8 @@ public struct EndedProgram: Sendable {
   ///     killed at a second SIGINT or SIGTERM. Its `signal` is the one that came to this process, not what the programs
   ///     were sent, which is SIGTERM where the first is a SIGHUP or a SIGPIPE, unless this process began with SIGTERM
   ///     ignored: they are sent the one that came then.
-  ///   - ended: later, in no handler, for each program as `EndedProgram` says.
+  ///   - ended: later, in no handler, for each program as `EndedProgram` says, once that and each group that it had started
+  ///     is over, or was killed and has had its 10 seconds to be over.
   public init(
     came: @escaping Came, programsSignaled: @escaping ProgramsSignaled,
     ended: @escaping @Sendable (EndedProgram) -> Void

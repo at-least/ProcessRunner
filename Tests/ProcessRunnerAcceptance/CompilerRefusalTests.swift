@@ -85,27 +85,52 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
   }
 }
 
-/// The calls of a version before. Each is refused by words that name what to write: those of a declaration that says so, or the
-/// compiler's own, which another toolchain may write otherwise, so that the one word is looked for that its reader needs. A result
-/// that is not used is a warning, as `End` says there what may still run.
-@Test func eachCallThatWentIsRefusedByTheCompilerWithWhatToWriteInItsPlace() throws {
-  let calls: [(call: String, names: String)] = [
+/// What was written for a version before and would mean another thing by now, or nothing: each is refused by words that name
+/// what to write: those of a declaration that says so, or the compiler's own, which another toolchain may write otherwise, so
+/// that the one word is looked for that its reader needs. A result that is not used is a warning, as `End` says there what may
+/// still run.
+@Test func eachUseThatWentIsRefusedByTheCompilerWithWhatToWriteInItsPlace() throws {
+  let stopped = "'stopped' has been renamed to 'stoppedByThisProcess': it holds a Stop"
+  // the compiler says no message where a pattern binds what a case holds: it names a label
+  let label = "'isNowStoppedByThisProcess"
+  let uses: [(use: String, names: String)] = [
     ("_ = try program.wait()", "'stoppingAfter'"),
     ("_ = try program.wait(stoppingAfter: 60)", "'Duration'"),
     ("_ = try program.wait(upTo: 0.5)", "'Duration'"),
     ("_ = try attempt([\"true\"], stoppingAfter: 60)", "'Duration'"),
     ("_ = try Running([\"true\"], \(toFiles), endingWithin: 60)", "'Duration'"),
+    ("print(\"\\(programBound) s\")", "'programTimeBound': it is a Duration"),
+    ("_ = try program.wait(stoppingAfter: programBound)", "'programTimeBound'"),
     ("_ = Running.secondsToEnd", "'timeToEnd'"),
     ("_ = told.seconds", "'timeToEnd'"),
     ("_ = told.stillRuns", "write mayStillRun != nil"),
+    ("if case .stopped = end { print(end) }", stopped),
+    ("if case .stopped? = refused.end { print(end) }", stopped),
+    ("switch end { case .exited, .signaled: break; case .stopped: print(end) }", stopped),
+    ("if case .stopped(let seconds) = end { print(\"\\(seconds) s\") }", label),
+    ("if case let .stopped(seconds) = end { print(\"\\(seconds) s\") }", label),
+    ("if case .stopped(let seconds)? = refused.end { print(seconds) }", label),
+    ("if case .stopped(after: let seconds) = end { print(\"\\(seconds) s\") }", label),
     (
-      "_ = end == .stopped(after: 60)",
-      "read the bound by case .stopped(let stop), as stop.after; make one"
+      "switch end { case .exited, .signaled: break; case .stopped(let seconds): print(seconds) }",
+      label
     ),
-    ("if case .stopped(after: 60) = end { print(end) }", "'Stop'"),
-    ("if case .stopped(let bound) = end { let more: Duration = bound; print(more) }", "'Stop'"),
+    ("switch end { case .stopped(after: 0): break; default: print(end) }", label),
+    ("_ = end == .stopped(after: 60)", label),
+    ("_ = Refused(\"\", end: .stopped(after: 60))", label),
+    // the note at it has the pattern without what it holds, whose refusal is above
+    ("if case .stopped(after: 60) = end { print(end) }", "'stopped'"),
+    ("if case .stoppedByThisProcess(let stop) = end { let more: Duration = stop }", "'Stop'"),
     ("try program.killAlone()", "'killThenEndWhatItStarted()'"),
-    ("try program.endAfterWhatItStarted()", "'endAfterWhatItStarted(where:)' is unused"),
+    (
+      "try program.endAfterWhatItStarted()",
+      "'endWhatItStartedThenItself(where:)': it gives the program's end, which says what may still run"
+    ),
+    ("try program.endAfterWhatItStarted { $0 != 1 }", "'endWhatItStartedThenItself(where:)'"),
+    (
+      "try program.endWhatItStartedThenItself()",
+      "'endWhatItStartedThenItself(where:)' is unused"
+    ),
     ("try program.end()", "'end()' is unused"),
     ("_ = refused.whyTheProcessesWereNotRead", "read mayStillRun?.notKnown?.why"),
     ("_ = isInterrupted", "write interruptingSignal != nil"),
@@ -113,10 +138,13 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
     ("let asked = program; asked.askToEnd()", "'asked' is a 'let' constant"),
     ("handleSignals()", "'try'"),
   ]
-  let (errors, text) = try compilersErrors(ofEach: calls.map(\.call))
-  for ((call, names), itsErrors) in zip(calls, errors) {
-    #expect(itsErrors.count == 1, "\(call): \(text)")
-    #expect(itsErrors.first?.contains(names) == true, "\(call): \(itsErrors)")
+  let (errors, text) = try compilersErrors(ofEach: uses.map(\.use))
+  for ((use, names), itsErrors) in zip(uses, errors) {
+    #expect(!itsErrors.isEmpty, "\(use): \(text)")
+    // a switch with no case for a stop is refused for that too
+    #expect(
+      itsErrors.allSatisfy { $0.contains(names) || $0 == "switch must be exhaustive" },
+      "\(use): \(itsErrors)")
   }
 }
 
@@ -135,7 +163,7 @@ private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
       bounds[String(match.output.1)] = bound.map { String($0.output.1 ?? " of none") }
     }
   }
-  let hour = " = programBound"
+  let hour = " = programTimeBound"
   #expect(bounds == ["run": hour, "attempt": hour, "answer": hour, "wait": " of none"])
 }
 

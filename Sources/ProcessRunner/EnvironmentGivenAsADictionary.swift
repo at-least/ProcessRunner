@@ -11,7 +11,7 @@
 public func run(
   _ words: [String], in folder: String? = nil, environment: [String: String],
   output: OutputDestination, errors: OutputDestination,
-  stoppingAfter bound: Duration = programBound
+  stoppingAfter bound: Duration = programTimeBound
 ) throws { fatalError("unavailable") }
 
 @available(
@@ -36,7 +36,7 @@ public func run(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter bound: Duration = programBound
+  stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, text: String) { fatalError("unavailable") }
 
 @available(
@@ -60,7 +60,7 @@ public func attempt(
 )
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String],
-  stoppingAfter bound: Duration = programBound
+  stoppingAfter bound: Duration = programTimeBound
 ) throws -> String { fatalError("unavailable") }
 
 @available(

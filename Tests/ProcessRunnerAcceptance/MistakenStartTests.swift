@@ -434,7 +434,7 @@ func aPathThatHoldsANULIsRefusedAndTheOneBeforeItIsNeitherReadNorEmptied(use: St
         ["true"], in: use == "folder" ? path : nil, input: use == "input" ? path : "/dev/null",
         output: use == "output" ? .file(path) : nowhere,
         errors: use == "errors" ? .file(path) : nowhere
-      ).wait(stoppingAfter: programBound)
+      ).wait(stoppingAfter: programTimeBound)
       #expect(end == .exited(0))
     }
     let which =

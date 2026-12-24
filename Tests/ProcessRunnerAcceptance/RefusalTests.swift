@@ -562,14 +562,15 @@ func anAttemptPastItsBoundWhoseFolderCannotBeRemovedSaysThatItWasStopped() throw
       } catch { refused = try #require(error as? Refused) }
     }
     let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
-    guard case .stopped(let stop) = refused?.end else {
+    guard case .stoppedByThisProcess(let stop) = refused?.end else {
       Issue.record("the end is \(String(describing: refused?.end))")
       return
     }
     #expect(stop.after == .seconds(bound))
     let said = "\(try #require(refused))"
     #expect(
-      said.hasPrefix("\(Running.firstWords(of: words)) ended with \(End.stopped(stop)). /"),
+      said.hasPrefix(
+        "\(Running.firstWords(of: words)) ended with \(End.stoppedByThisProcess(stop)). /"),
       "\(said)")
     #expect(said.contains(" cannot be removed: Permission denied"), "\(said)")
     let (giveTheRight, remove) = commandsThatRemove(itsFolder)
@@ -961,7 +962,7 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
       _ = signal(SIGCHLD, SIG_IGN)
       try Data().write(to: URL(fileURLWithPath: file))
       var refused = "none"
-      do { refused = "none: \(try program.wait(stoppingAfter: programBound))" } catch {
+      do { refused = "none: \(try program.wait(stoppingAfter: programTimeBound))" } catch {
         refused = "\(error)"
       }
       #expect(refused == refusalOfTheEndTakenElsewhere(pid))

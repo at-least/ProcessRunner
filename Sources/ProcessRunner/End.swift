@@ -5,27 +5,43 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
   case exited(Int32)
   case signaled(Int32)
   /// It was ended before it was done, together with what it had started, as far as `Stop.mayStillRun` and the words on `Running`
-  /// say. `case .stopped:` alone leaves out what may still run: read `mayStillRun`, or print the end.
-  case stopped(Stop)
-
-  @available(
-    *, unavailable,
-    message:
-      "read the bound by case .stopped(let stop), as stop.after; make one, as in a test, by .stopped(Stop(after: .seconds(60), isKilled: false)), which equals no stop of a program that was killed, nor one of which something may still run"
-  )
-  public static func stopped(after seconds: Int) -> End { fatalError("no call of it compiles") }
+  /// say. `case .stoppedByThisProcess:` alone leaves out what may still run: read `mayStillRun`, or print the end.
+  case stoppedByThisProcess(Stop)
 
   public var description: String {
     switch self {
     case .exited(let status): "exit status \(status)"
     case .signaled(let signal): "signal \(signal)"
-    case .stopped(let stop): "\(stop)"
+    case .stoppedByThisProcess(let stop): "\(stop)"
     }
   }
 
   /// What a refusal says behind the end of a program. The words of a stop are several sentences.
   func followed(by more: String, or itsOwnSentence: String) -> String {
-    if case .stopped = self { "\(self). \(itsOwnSentence)" } else { "\(self)\(more)" }
+    if case .stoppedByThisProcess = self { "\(self). \(itsOwnSentence)" } else { "\(self)\(more)" }
+  }
+}
+
+extension End {
+  // These are here for the compiler's words alone. A pattern on a case that is itself unavailable compiles, so none of them is a
+  // case; and the compiler does not say the message where a pattern binds a value, as in case .stopped(let seconds), but names a
+  // label that such a pattern lacks: so that label says the name
+
+  @available(
+    *, unavailable, renamed: "stoppedByThisProcess",
+    message:
+      "it holds a Stop, and no number of seconds: read the bound by case .stoppedByThisProcess(let stop), as stop.after, which is nil where no bound ended the program; make one, as in a test, by .stoppedByThisProcess(Stop(after: .seconds(60), isKilled: false)), which equals no stop of a program that was killed, nor one of which something may still run"
+  )
+  public static var stopped: End { fatalError("no use of it compiles") }
+
+  @available(*, unavailable, renamed: "stoppedByThisProcess")
+  public static func stopped(isNowStoppedByThisProcess stop: Stop) -> End {
+    fatalError("no call of it compiles")
+  }
+
+  @available(*, unavailable, renamed: "stoppedByThisProcess")
+  public static func stopped(after seconds: Int, isNowStoppedByThisProcess stop: Stop) -> End {
+    fatalError("no call of it compiles")
   }
 }
 
