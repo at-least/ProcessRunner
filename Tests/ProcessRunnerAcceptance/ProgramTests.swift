@@ -81,7 +81,7 @@ private func end(of waited: consuming Waited) -> End? {
   } throws: {
     "\($0)"
       == "cannot start true: the folder /no-such-folder-of-the-tests it is to start in is not there or is no folder: "
-      + "make it before this start, or name another in in:"
+      + "make it before this start, or give in: another folder"
   }
 }
 
@@ -90,7 +90,7 @@ private let refusalOfAnEmptyFolder =
   + "where the system gives no path of the folder that this process runs in, as it was removed, its path is too long or, on "
   + "macOS, a folder above it may not be entered, and most often such a path comes from there. Where it was removed, start "
   + "this process in a folder that is there. Where it is still there, leave in: out, and the program starts in it. Or, in "
-  + "the code of this start, name one in in:"
+  + "the code of this start, give in: the path of a folder"
 
 @Test func aProgramInAFolderWhosePathIsEmptyIsRefusedWithThatCauseBeforeItsFilesAreEmptied() throws
 {
@@ -121,10 +121,13 @@ private let refusalOfAnEmptyFolder =
 }
 
 /// What a refusal says of a path that is not there and is read in the folder this process runs in where that has none itself.
-private func isReadInAFolderWithNoPath(whereThatIsThere mend: String) -> String {
+private func isReadInAFolderWithNoPath(whereThatIsThere mend: String, givenAs argument: String = "")
+  -> String
+{
   "is read in the folder that this process runs in, and the system gives no path of that folder, as it was removed, its "
     + "path is too long or, on macOS, a folder above it may not be entered. Where it was removed, start this process in a "
-    + "folder that is there. Where it is still there, \(mend). Or, in the code of this call, give a path from the root"
+    + "folder that is there. Where it is still there, \(mend). Or, in the code of this call, give \(argument)a path "
+    + "from the root"
 }
 
 private func isNotThere(_ path: String) -> String {
@@ -147,8 +150,8 @@ private func notOnThePath(_ path: String) -> String {
 private func notOpened(_ path: String, as use: String) -> String {
   "\(endingAtOnce) or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: its path "
     + isReadInAFolderWithNoPath(
-      whereThatIsThere: "make what is missing of \(path), or of the path it links to")
-    + " in \(use):"
+      whereThatIsThere: "make what is missing of \(path), or of the path it links to",
+      givenAs: "\(use): ")
 }
 
 private let refusalsInARemovedFolder: [(use: PathReadInItsFolder, refusal: String)] = [
@@ -168,7 +171,7 @@ private let refusalsInARemovedFolder: [(use: PathReadInItsFolder, refusal: Strin
   (
     .folder,
     "\(endingAtOnce): the folder folder it is to start in is not there or is no folder: its path "
-      + isReadInAFolderWithNoPath(whereThatIsThere: "folder has to name a folder") + " in in:"
+      + isReadInAFolderWithNoPath(whereThatIsThere: "folder has to name a folder", givenAs: "in: ")
   ),
 ]
 
@@ -233,7 +236,7 @@ private let saidInAFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] 
   (
     .emptyInput,
     "refused: \(endingAtOnce) or open : No such file or directory: it is the file of its input that cannot be opened: the "
-      + "path is empty: give another file in input:"
+      + "path is empty: give input: another file"
   ),
   (
     .errorsOfARefusedEnd,
@@ -271,7 +274,7 @@ private let saidInAFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] 
   (
     .outputThatIsAFolder,
     "refused: \(endingAtOnce) or open folder: Is a directory: it is the file of its output that cannot be opened: that "
-      + "path is one of a folder, not of a file: give another file in output:"
+      + "path is one of a folder, not of a file: give output: another file"
   ),
 ]
 
@@ -280,12 +283,12 @@ private let saidOfAClosedFolder: [(use: PathReadInItsFolder, said: String)] = [
     .outputInAClosedFolder,
     "refused: \(endingAtOnce) or open closed/output: Permission denied: it is the file of its output that cannot be "
       + "opened: this process may not write it, or make it in its folder: give it the right to (ls -ld closed closed/output "
-      + "shows who has it), or give another file in output:. The path closed/output \(runTheseThere)"
+      + "shows who has it), or give output: another file. The path closed/output \(runTheseThere)"
   ),
   (
     .closedFolder,
     "refused: \(endingAtOnce) in closed: Permission denied: it is the folder it is to start in that this process cannot "
-      + "enter: give it the right to (ls -ld closed shows who has it), or name another in in:. The path closed \(runTheseThere)"
+      + "enter: give it the right to (ls -ld closed shows who has it), or give in: another folder. The path closed \(runTheseThere)"
   ),
 ]
 
@@ -772,7 +775,9 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeE
           in: .namesAPathThatIsReadInTheFolderItRunsIn(of: .outputByALinkToNothing))))
     let its = String(text.prefix { $0 != "\n" })
     #if os(Linux)
-      #expect(text.contains(", as by mkdir -p \(its)/none/deeper, or give another"), "\(text)")
+      #expect(
+        text.contains(", as by mkdir -p \(its)/none/deeper, or give output: another file"),
+        "\(text)")
     #else
       // which gives no path of that folder
       #expect(text == "\(its)\nrefused: \(notOpened("dangling", as: "output"))\ncleaned up")
@@ -1153,8 +1158,8 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   }
 
   private func programThatRuns(asIts use: String, asAShellReadsIt path: String) -> String {
-    "it is the file of its \(use) that cannot be opened: that is a program that runs, which fuser -v \(path) (of the package psmisc on Debian and Ubuntu) shows: give another file "
-      + "in \(use):, or end the program that runs first"
+    "it is the file of its \(use) that cannot be opened: that is a program that runs, which fuser -v \(path) (of the package psmisc on Debian and Ubuntu) shows: give \(use): "
+      + "another file, or end the program that runs first"
   }
 #endif
 
@@ -1175,7 +1180,11 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
 /// Whoever writes the end and nothing else has said by it what may still run. The words are whole here, as the version's message
 /// gives them.
 @Test func theWordsOfAStopSayTheBoundWhetherItWasKilledWhatMayStillRunAndWhatToDo() {
-  func said(_ stop: Stop) -> String { "\(End.stoppedByThisProcess(stop))" }
+  func said(_ stop: Stop) -> String {
+    let said = "\(End.stoppedByThisProcess(stop))"
+    recordWhereANameWithAColonEndsASentence(of: said)
+    return said
+  }
   let (past, byTheCaller) = ("its stop past its bound of 0.5 s", "its stop by its caller")
   let asked = ": \(isAskedAlone)"
   let half = Duration.milliseconds(500)

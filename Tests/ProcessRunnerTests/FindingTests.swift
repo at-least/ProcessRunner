@@ -242,7 +242,7 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
       errors: .file(use == "output" ? empty : written))
       == "cannot start tool or open \(written): Operation not permitted: it has one of two causes, and which one is not "
       + "known here. Either the file of its \(use) may be opened and not be emptied, as one that may only be appended to "
-      + "(\(showsIt)): give another file in \(use):. Or the system refused the program, and something has written to that "
+      + "(\(showsIt)): give \(use): another file. Or the system refused the program, and something has written to that "
       + "file since this start emptied it: look at the program with ls -l /bin/sh and file /bin/sh, \(manual), and at who "
       + "writes to the file with \(whoWrites)")
   #expect(try String(contentsOfFile: written, encoding: .utf8) == "since")

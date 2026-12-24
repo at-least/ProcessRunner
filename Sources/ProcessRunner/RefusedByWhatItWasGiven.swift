@@ -35,7 +35,7 @@ func refuseAnOutputThatIsTheInput(
   let mend =
     switch written.map(\.use) {
     case [.output]: "give another file in output:, and put that \(onceDone)"
-    case [.errors]: "give another file in errors:"
+    case [.errors]: "give errors: another file"
     default:
       "give another file in output: and one of its own in errors:, and put that of output: alone \(onceDone)"
     }

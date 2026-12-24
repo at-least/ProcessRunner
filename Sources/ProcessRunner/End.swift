@@ -120,7 +120,7 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
     let mend =
       after == nil
       ? ""
-      : ". End what it waited for (a test that hangs, a lock another process holds), or give it longer to run by stoppingAfter:"
+      : ". End what it waited for (a test that hangs, a lock another process holds), or give stoppingAfter: a longer time"
     return "\(by): \(how)\(mend)" + (mayStillRun.map { ". \($0)" } ?? "")
   }
 }

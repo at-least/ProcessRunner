@@ -198,7 +198,7 @@ let noCauseGiven = "why the processes were not read: nil"
 let stopAfter1Second = End.stoppedByThisProcess(Stop(after: .seconds(1), isKilled: false))
 
 let saidOfItsBound =
-  ". End what it waited for (a test that hangs, a lock another process holds), or give it longer to run by stoppingAfter:"
+  ". End what it waited for (a test that hangs, a lock another process holds), or give stoppingAfter: a longer time"
 
 let stoppedAfter1Second =
   "its stop past its bound of 1 s: \(isAskedAlone)" + saidOfItsBound

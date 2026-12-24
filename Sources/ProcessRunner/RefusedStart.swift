@@ -43,8 +43,8 @@ struct RefusedStart {
         error == EACCES
         ? "give it the right to (\(look) shows who has it)" : "look at it with \(look)"
       return Refused(
-        "\(start): \(systemsWords): it is the folder it is to start in that this process cannot enter: \(mend), or name "
-          + "another in in:\(whereTheCommandsAreRun(path))")
+        "\(start): \(systemsWords): it is the folder it is to start in that this process cannot enter: \(mend), or give "
+          + "in: another folder\(whereTheCommandsAreRun(path))")
     case .emptyingItOrTheProgram(let file):
       return Refused(
         "\(start) or open \(file.path): \(systemsWords): \(bothCausesAndTheirMends(ofEmptying: file))"
@@ -132,8 +132,8 @@ struct RefusedStart {
     let (written, run) = (quotedForAShell(its), quotedForAShell(itsProgram))
     return
       "it has one of two causes, and which one is not known here. Either the file of its \(file.use.rawValue) may be opened "
-      + "and not be emptied, as one that may only be appended to (\(showingThatItIsAppendedTo(written)) for it): give another "
-      + "file in \(file.use.rawValue):. Or the system refused the program, and something has written to that file since this "
+      + "and not be emptied, as one that may only be appended to (\(showingThatItIsAppendedTo(written)) for it): give "
+      + "\(file.use.rawValue): another file. Or the system refused the program, and something has written to that file since this "
       + "start emptied it: look at the program with ls -l \(run) and file \(run), at what the system's manual says of this "
       + "error (man 2 execve), and at who writes to the file with \(showingWhoHolds(written))"
       + whereTheCommandsAreRun(its) + whereTheCommandsAreRun(itsProgram)
@@ -148,9 +148,10 @@ struct RefusedStart {
     if error == ENOENT, !file.path.isEmpty, !file.path.bytesEnd(with: "/"),
       let read = readInAFolderWithNoPath(
         fromTheRoot(file.path),
-        whereThatIsThere: "make what is missing of \(file.path), or of the path it links to")
+        whereThatIsThere: "make what is missing of \(file.path), or of the path it links to",
+        givenAs: file.use.rawValue)
     {
-      return "\(its): its path \(read) in \(file.use.rawValue):"
+      return "\(its): its path \(read)"
     }
     return "\(its): \(file.mendWhereTheCallerNamesIt(of: error))"
   }
@@ -159,7 +160,7 @@ struct RefusedStart {
 extension FileOfAStart {
   /// What is wrong of it too, where that is known.
   fileprivate func mendWhereTheCallerNamesIt(of error: Int32) -> String {
-    let another = "give another file in \(use.rawValue):"
+    let another = "give \(use.rawValue): another file"
     // the default of an input, so its caller may have named no file
     if use == .input, path.bytesAre("/dev/null"), fileStatus(path) == nil {
       return
@@ -172,7 +173,7 @@ extension FileOfAStart {
         let mend =
           use != .input && named == use.descriptor
           ? "write \(use.rawValue): .ofThisProcess for this process's own"
-          : "give the path of the file itself in \(use.rawValue):"
+          : "give \(use.rawValue): the path of the file itself"
         return "that names descriptor \(named), which is closed in the program by then: \(mend)"
       }
     #endif
@@ -372,13 +373,16 @@ func fromTheRoot(_ path: String, in folder: String? = nil) -> String {
 
 /// What a refusal says of a path that `fromTheRoot` could give no path from the root. Nil for any other. `mend` is what is
 /// to be done where the folder it is read in is there. It has to fit each cause of that refusal, and names the path, as
-/// "that path" would be taken for the folder's.
-func readInAFolderWithNoPath(_ path: String, whereThatIsThere mend: String) -> String? {
+/// "that path" would be taken for the folder's. `argument` is that of the call which the path was given as, where it is no word.
+func readInAFolderWithNoPath(
+  _ path: String, whereThatIsThere mend: String, givenAs argument: String? = nil
+) -> String? {
   if path.bytesBegin(with: "/") { return nil }
   return
     "is read in the folder that this process runs in, and the system gives no path of that folder, as it was removed, its "
     + "path is too long or, on macOS, a folder above it may not be entered. Where it was removed, start this process in a "
-    + "folder that is there. Where it is still there, \(mend). Or, in the code of this call, give a path from the root"
+    + "folder that is there. Where it is still there, \(mend). Or, in the code of this call, give "
+    + "\(argument.map { "\($0): " } ?? "")a path from the root"
 }
 
 /// Behind a mend of another cause whose commands name such a path: who runs them is in another folder. Nothing for any other

@@ -5,8 +5,23 @@ import Testing
 
 /// What it throws, or nil where it throws nothing.
 func refusal(of work: () throws -> Void) -> String? {
-  do { try work() } catch { return "\(error)" }
+  do { try work() } catch {
+    recordWhereANameWithAColonEndsASentence(of: "\(error)")
+    return "\(error)"
+  }
   return nil
+}
+
+/// The name of an argument has its colon, and "in output:." reads as a sentence that was cut off. So does a text that ends by one, as
+/// whoever prints it writes the full stop behind it. For every text that a test asks `refusal(of:)` for, so that a new one is held too.
+func recordWhereANameWithAColonEndsASentence(of text: String) {
+  let atTheEnd =
+    /\b(?:atASignal|endingWithin|environment|errors|in|input|leavingOut|output|outputUpTo|stoppingAfter|upTo):(?:[.;](?:\s|$)|$)/
+  if let found = text.firstMatch(of: atTheEnd) {
+    Issue.record(
+      "a sentence ends with \"\(found.output)\": name the argument before what it is to be given, as in \"give output: another file\", in \(text)"
+    )
+  }
 }
 
 func cannotBeRemoved(_ folder: String, _ systemsWords: String) -> String {
@@ -91,7 +106,7 @@ private final class Held {
     #expect(
       refused
         == "cannot start true or open \(input): No such file or directory: it is the file of its input that cannot be opened: no "
-        + "file is at that path: write it before this start, or give another file in input:")
+        + "file is at that path: write it before this start, or give input: another file")
     let output2 = "\(folder)/output"
     #expect(
       refusal {
@@ -110,7 +125,7 @@ private final class Held {
       refused
         == "cannot start true or open \(errors): No such file or directory: it is the file of its errors that cannot be opened: a "
         + "folder of that path, or of the one it links to, is not there: make it before this start, as by mkdir -p "
-        + "\(quoted("\(folder)/it's none")), or give another file in errors:")
+        + "\(quoted("\(folder)/it's none")), or give errors: another file")
   }
 }
 
@@ -132,7 +147,7 @@ private final class Held {
         refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
           == "cannot start true or open \(output): No such file or directory: it is the file of its output that cannot be "
           + "opened: a folder of that path, or of the one it links to, is not there: make it before this start, as by "
-          + "\(command), or give another file in output:")
+          + "\(command), or give output: another file")
       try run(["sh", "-c", command], output: nowhere, errors: .ofThisProcess)
       try run(["true"], output: .file(output), errors: .ofThisProcess)
     }
@@ -144,30 +159,30 @@ private final class Held {
     #expect(
       refusal { try run(["true"], output: .file(folder), errors: .ofThisProcess) }
         == "cannot start true or open \(folder): Is a directory: it is the file of its output that cannot be opened: that path is "
-        + "one of a folder, not of a file: give another file in output:")
+        + "one of a folder, not of a file: give output: another file")
     #expect(
       refusal { try run(["true"], output: .file("\(folder)/missing/"), errors: .ofThisProcess) }
         .map { $0.replacing("No such file or directory", with: "Is a directory") }
         == "cannot start true or open \(folder)/missing/: Is a directory: it is the file of its output that cannot be "
-        + "opened: that path is one of a folder, not of a file: give another file in output:")
+        + "opened: that path is one of a folder, not of a file: give output: another file")
     #expect(
       refusal { try run(["true"], output: .file(""), errors: .ofThisProcess) }
         == "cannot start true or open : No such file or directory: it is the file of its output that cannot be opened: the "
-        + "path is empty: give another file in output:")
+        + "path is empty: give output: another file")
     #expect(
       refusal {
         _ = try Running(
           ["true"], input: "\(folder)/missing/", output: .ofThisProcess, errors: .ofThisProcess)
       }
         == "cannot start true or open \(folder)/missing/: No such file or directory: it is the file of its input that "
-        + "cannot be opened: that path is one of a folder, not of a file: give another file in input:"
+        + "cannot be opened: that path is one of a folder, not of a file: give input: another file"
     )
     let file = "\(folder)/file"
     try Data().write(to: URL(fileURLWithPath: file))
     #expect(
       refusal { try run(["true"], output: .file("\(file)/output"), errors: .ofThisProcess) }
         == "cannot start true or open \(file)/output: Not a directory: it is the file of its output that cannot be opened: a file "
-        + "stands where that path has a folder: give another file in output:")
+        + "stands where that path has a folder: give output: another file")
   }
 }
 
@@ -178,17 +193,17 @@ func aFileThatThisProcessMayNotOpenIsRefusedWithWhoMay() throws {
     try Data().write(to: URL(fileURLWithPath: file))
     try #require(unsafe chmod(file, 0) == 0)
     let mend =
-      "give it the right to (ls -ld \(quoted(folder)) \(quoted(file)) shows who has it), or give another file in"
+      "give it the right to (ls -ld \(quoted(folder)) \(quoted(file)) shows who has it), or give"
     #expect(
       refusal {
         _ = try Running(["true"], input: file, output: .ofThisProcess, errors: .ofThisProcess)
       }
         == "cannot start true or open \(file): Permission denied: it is the file of its input that cannot be opened: this process may "
-        + "not read it: \(mend) input:")
+        + "not read it: \(mend) input: another file")
     #expect(
       refusal { try run(["true"], output: .file(file), errors: .ofThisProcess) }
         == "cannot start true or open \(file): Permission denied: it is the file of its output that cannot be opened: this process "
-        + "may not write it, or make it in its folder: \(mend) output:")
+        + "may not write it, or make it in its folder: \(mend) output: another file")
   }
 }
 
@@ -205,7 +220,7 @@ func aFolderThatThisProcessMayNotEnterIsRefusedAsTheCause() throws {
         try run(["true"], in: closed, output: .file("\(folder)/output"), errors: .ofThisProcess)
       }
         == "cannot start true in \(closed): Permission denied: it is the folder it is to start in that this process cannot "
-        + "enter: give it the right to (ls -ld \(quoted(closed)) shows who has it), or name another in in:"
+        + "enter: give it the right to (ls -ld \(quoted(closed)) shows who has it), or give in: another folder"
     )
   }
 }
@@ -313,14 +328,14 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
           ["true"], input: "/dev/stdin", output: .ofThisProcess, errors: .ofThisProcess)
       }
         == "cannot start true or open /dev/stdin: \(its) input that cannot be opened: that names descriptor 0, \(closed) "
-        + "give the path of the file itself in input:")
+        + "give input: the path of the file itself")
     let held = unsafe open("/dev/null", O_WRONLY)
     try #require(held > 2)
     defer { close(held) }
     #expect(
       refusal { try run(["true"], output: .ofThisProcess, errors: .file("/dev/fd/\(held)")) }
         == "cannot start true or open /dev/fd/\(held): \(its) errors that cannot be opened: that names descriptor \(held), "
-        + "\(closed) give the path of the file itself in errors:")
+        + "\(closed) give errors: the path of the file itself")
   }
 
   /// Each names the other as its interpreter.
@@ -377,7 +392,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
         refusal { try run(["true"], output: .file(output), errors: .file(errors)) }
           == "cannot start true or open \(output): Operation not permitted: it has one of two causes, and which one is not "
           + "known here. Either the file of its output may be opened and not be emptied, as one that may only be appended to "
-          + "(lsattr \(output) shows an a for it): give another file in output:. Or the system refused the program, and "
+          + "(lsattr \(output) shows an a for it): give output: another file. Or the system refused the program, and "
           + "something has written to that file since this start emptied it: look at the program with ls -l \(program) and "
           + "file \(program), at what the system's manual says of this error (man 2 execve), and at who writes to the file "
           + "with fuser -v \(output) (of the package psmisc on Debian and Ubuntu)"
@@ -396,8 +411,8 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
           of: try testProgram(
             in: .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed(file: nil)))
           == "refused: cannot start true or open /dev/stdout: No such file or directory: it is the file of its errors that "
-          + "cannot be opened: that names descriptor 1, which is closed in the program by then: give the path of the file "
-          + "itself in errors:\ncleaned up")
+          + "cannot be opened: that names descriptor 1, which is closed in the program by then: give errors: the path of "
+          + "the file itself\ncleaned up")
       let file = "\(folder)/file"
       let text = try textInOneLog(
         of: try testProgram(
@@ -475,7 +490,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
       #expect(
         refusal { try run(["true"], output: .file(running), errors: .ofThisProcess) }
           == "cannot start true or open \(running): Text file busy: it is the file of its output that cannot be opened: that is a "
-          + "program that runs, which fuser -v \(quoted(running)) (of the package psmisc on Debian and Ubuntu) shows: give another file in output:, or end the program that "
+          + "program that runs, which fuser -v \(quoted(running)) (of the package psmisc on Debian and Ubuntu) shows: give output: another file, or end the program that "
           + "runs first")
       #expect(try program.howItEnded() == nil)
     }
@@ -680,7 +695,7 @@ func aRefusedStartIsNotHeldByAPipeWhoseOtherEndIsGone(first: FirstPipe) throws {
     #expect(
       refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
         == "cannot start true or open \(output): File name too long: it is the file of its output that cannot be opened: "
-        + "what mends it is not known here: look at it with ls -ld \(quoted(output)), or give another file in output:"
+        + "what mends it is not known here: look at it with ls -ld \(quoted(output)), or give output: another file"
     )
   }
 }
@@ -706,7 +721,7 @@ func aProgramGivenItsOwnFileToWriteIsRefusedAndTheFileIsKept(use: String, byAHar
           errors: isItsOutput ? nowhere : .file(link))
       }
         == "cannot start ./tool in \(folder): its \(isItsOutput ? "output goes" : "errors go") to the file of the program itself: "
-        + "give another file in \(use):")
+        + "give \(use): another file")
     #expect(try String(contentsOfFile: tool, encoding: .utf8) == text)
   }
 }

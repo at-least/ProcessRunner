@@ -9,7 +9,7 @@ import Testing
   /// By the system, which opens the descriptor again: that is the program's input by then, open for reading alone.
   private func refusalOfTheInputsDescriptor(_ path: String, as use: String) -> String {
     "cannot start sort or open \(path): Permission denied: it is the file of its \(use) that cannot be opened: that names "
-      + "descriptor 0, which is open in the program by then, but not for writing: give another file in \(use):"
+      + "descriptor 0, which is open in the program by then, but not for writing: give \(use): another file"
   }
 #endif
 
@@ -57,7 +57,7 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
     let mend =
       switch uses {
       case ["output"]: "give another file in output:, and put that \(onceDone)"
-      case ["errors"]: "give another file in errors:"
+      case ["errors"]: "give errors: another file"
       default:
         "give another file in output: and one of its own in errors:, and put that of output: alone \(onceDone)"
       }
@@ -108,7 +108,7 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
             ),
             (
               "/dev/stdin", 0, nil, "/dev/fd/0", "its errors (/dev/fd/0)",
-              "give another file in errors:"
+              "give errors: another file"
             ),
             (
               "/dev/stdin", 0, names, "/dev/stdin", "its output (\(names)) and its errors",
@@ -132,8 +132,8 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
           #else
             let wanted =
               "cannot start sort or open \(input): No such file or directory: it is the file of its input that cannot be "
-              + "opened: that names descriptor \(named), which is closed in the program by then: give the path of the file "
-              + "itself in input:"
+              + "opened: that names descriptor \(named), which is closed in the program by then: give input: the path of "
+              + "the file itself"
           #endif
           #expect(refused == wanted)
           #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
@@ -263,7 +263,7 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
         #expect(
           refused
             == "cannot start true: its input and its errors (/dev/stdout) are one file, \(names), which the system empties before "
-            + "the program reads it: give another file in errors:")
+            + "the program reads it: give errors: another file")
       #endif
       #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
     }
@@ -666,7 +666,8 @@ func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
     let refused = try #require(
       refusal { try run(["true"], output: .file(output), errors: nowhere) })
     let command = try #require(
-      refused.firstMatch(of: /as by (mkdir -p .+), or give another file/)?.output.1, "\(refused)")
+      refused.firstMatch(of: /as by (mkdir -p .+), or give output: another file/)?.output.1,
+      "\(refused)")
     try run(["sh", "-c", String(command)], output: nowhere, errors: .ofThisProcess)
     try run(["true"], output: .file(output), errors: nowhere)
   }
@@ -681,7 +682,7 @@ func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
     #expect(
       refusal { _ = try Running(["true"], input: input, output: nowhere, errors: nowhere) }
         == "cannot start true or open \(input): No such file or directory: it is the file of its input that cannot be "
-        + "opened: that path is one of a folder, not of a file: give another file in input:")
+        + "opened: that path is one of a folder, not of a file: give input: another file")
   }
 }
 
@@ -699,7 +700,7 @@ func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
       #expect(
         refused
           == "cannot start true or open \(errors): Operation not permitted: it is the file of its errors that cannot be "
-          + "opened: what mends it is not known here: look at it with ls -ld \(quoted(errors)), or give another file in errors:"
+          + "opened: what mends it is not known here: look at it with ls -ld \(quoted(errors)), or give errors: another file"
       )
     }
   }

@@ -422,7 +422,7 @@ public struct Running: ~Copyable, Sendable {
       let use = file.use.rawValue
       throw Refused(
         "cannot start \(Self.firstWords(of: words))\(folder.map { " in \($0)" } ?? ""): its \(use) "
-          + "\(file.use == .output ? "goes" : "go") to the file of the program itself: give another file in \(use):"
+          + "\(file.use == .output ? "goes" : "go") to the file of the program itself: give \(use): another file"
       )
     }
     try refuseAnOutputThatIsTheInput(input, before: words, in: folder, steps: steps)
@@ -1181,7 +1181,7 @@ private func refuseWhereThatIsNoFolder(_ folder: String) throws(Refused) {
         + "process runs in, as it was removed, its path is too long or, on macOS, a folder above it may not be entered, "
         + "and most often such a path comes from there. Where it was removed, start this process in a folder that is "
         + "there. Where it is still there, leave in: out, and the program starts in it. Or, in the code of this start, "
-        + "name one in in:"
+        + "give in: the path of a folder"
     )
   }
   var isFolder: ObjCBool = false
@@ -1192,9 +1192,9 @@ private func refuseWhereThatIsNoFolder(_ folder: String) throws(Refused) {
   }
   let mend =
     readInAFolderWithNoPath(
-      fromTheRoot(folder), whereThatIsThere: "\(folder) has to name a folder"
-    ).map { "its path \($0) in in:" }
-    ?? "make it before this start, or name another in in:"
+      fromTheRoot(folder), whereThatIsThere: "\(folder) has to name a folder", givenAs: "in"
+    ).map { "its path \($0)" }
+    ?? "make it before this start, or give in: another folder"
   throw Refused("the folder \(folder) it is to start in is not there or is no folder: \(mend)")
 }
 
