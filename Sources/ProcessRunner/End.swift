@@ -66,7 +66,7 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
       after == nil
       ? ""
       : ". End what it waited for (a test that hangs, a lock another process holds), or give it longer to run by stoppingAfter:"
-    return "\(by): \(how)\(mend)" + (mayStillRun.map { ". \($0.withTheMend)" } ?? "")
+    return "\(by): \(how)\(mend)" + (mayStillRun.map { ". \($0)" } ?? "")
   }
 }
 
@@ -134,8 +134,14 @@ public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
     self.isEndTakenElsewhere = isEndTakenElsewhere
   }
 
-  /// One whole sentence, without its full stop: what may still run, how it is looked for, and what to do.
+  /// What may still run, how it is looked for, and what to do, in one whole sentence; and behind it, where the processes
+  /// could not be read, what mends that, by `NotKnown.mend`. It ends without a full stop.
   public var description: String {
+    notKnown?.mend.map { "\(withoutTheMend). \($0)" } ?? withoutTheMend
+  }
+
+  /// For the refusal of a signal, which says no mend, as `Refused` tells.
+  var withoutTheMend: String {
     let own = groups.filter { !$0.isOfAnotherUser }.map(\.number)
     let others = groups.filter(\.isOfAnotherUser).map(\.number)
     var said: [String] = []
@@ -184,7 +190,4 @@ public struct MayStillRun: Equatable, Sendable, CustomStringConvertible {
   private static func named(_ groups: [Int32]) -> String {
     "the process \(groups.count == 1 ? "group" : "groups") \(groups.map { "\($0)" }.joined(separator: ", "))"
   }
-
-  /// With what mends that the processes could not be read, which the refusal of a signal leaves out, as `Refused` says.
-  var withTheMend: String { notKnown?.mend.map { "\(self). \($0)" } ?? "\(self)" }
 }

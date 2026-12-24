@@ -108,7 +108,7 @@ public func refuseIfInterrupted() throws(Refused) {
 /// With `words` for a start alone: those of the program it did not start, for a cleanup that prints the refusal to say
 /// what it left undone. With `mayStillRun` of a program that was ended for the signal, and its first words where it was `killed`:
 /// with no `mayStillRun` it is of the programs of the work's that ran as the signal came, where the handler could not read what
-/// they had started.
+/// they had started. Its words leave out what mends that the processes could not be read, which the value has.
 func refusalOfTheSignal(
   toStart words: [String]? = nil, killed: String? = nil, mayStillRun ofOne: MayStillRun? = nil
 ) -> Refused {
@@ -124,7 +124,7 @@ func refusalOfTheSignal(
     }
   let kill = killed.map { ". \(Stop.saidOfTheKill(of: $0))" } ?? ""
   return Refused(
-    "ended by signal \(signal)\(notStarted)\(kill)\(mayStillRun.map { ". \($0)" } ?? "")",
+    "ended by signal \(signal)\(notStarted)\(kill)\(mayStillRun.map { ". \($0.withoutTheMend)" } ?? "")",
     mayStillRun: mayStillRun)
 }
 

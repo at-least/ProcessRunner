@@ -209,7 +209,7 @@ public struct Running: ~Copyable, Sendable {
     guard let left = ended.mayStillRun else { return own }
     let kill = ended.isKilled ? "\(Stop.saidOfTheKill(of: "It")). " : ""
     throw Refused(
-      "\(words) had ended with \(own) before this call, which was to end what it had left too. \(kill)\(left.withTheMend)",
+      "\(words) had ended with \(own) before this call, which was to end what it had left too. \(kill)\(left)",
       end: own,
       mayStillRun: left)
   }
@@ -454,7 +454,7 @@ public struct Running: ~Copyable, Sendable {
       let ended = program.endForGood()
       throw Refused(
         "cannot start \(Self.firstWords(of: words)): \(scoreNotSetBack.said). The program had started, and was ended. "
-          + (ended.mayStillRun.map { "\($0.withTheMend). " } ?? "") + scoreNotSetBack.whatFollows,
+          + (ended.mayStillRun.map { "\($0). " } ?? "") + scoreNotSetBack.whatFollows,
         mayStillRun: ended.mayStillRun)
     }
     self.init(
@@ -868,7 +868,7 @@ public struct Running: ~Copyable, Sendable {
       : "what mends it is not known here: look at the program with ps -o pid,ppid,stat,args -p \(pid)"
     return Refused(
       unsafe "cannot wait for the program \(pid): \(String(cString: strerror(error))): \(mend)"
-        + (mayStillRun.map { ". \($0.withTheMend)" } ?? ""),
+        + (mayStillRun.map { ". \($0)" } ?? ""),
       mayStillRun: mayStillRun)
   }
 

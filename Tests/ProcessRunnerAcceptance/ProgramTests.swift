@@ -1108,19 +1108,21 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
     program: 12,
     notKnown: .init(
       why: "no file was left to open", mend: "Close files that this process holds open"))
-  #expect("\(notKnown)" == whatItStartedIsNotKnown(of: "12"))
-  // what mends the cause stands behind the one sentence of the value
+  // what mends the cause stands behind the one sentence, for whoever prints the value beside a failure of their own
+  #expect(
+    "\(notKnown)" == whatItStartedIsNotKnown(of: "12")
+      + ". Close files that this process holds open")
   #expect(
     said(Stop(after: half, isKilled: false, mayStillRun: notKnown))
       == "\(past)\(asked)\(saidOfItsBound). \(whatItStartedIsNotKnown(of: "12")). Close files that this process holds open"
   )
   let both = MayStillRun(program: 12, groups: [.init(number: 34)], notKnown: notKnown.notKnown)
-  #expect(
-    "\(both)"
-      == "The process group 34 was still there 10 s after the SIGKILL: look at it with ps -eo pgid,pid,ppid,stat,user,args | awk "
-      + "'$1 == 34', where one whose stat begins with D (U on macOS) waits for the system, as for a disk or a folder of the network, and "
-      + "is over once that answers; and what"
-      + whatItStartedIsNotKnown(of: "12").dropFirst("What".count))
+  let itsGroup =
+    "The process group 34 was still there 10 s after the SIGKILL: look at it with ps -eo pgid,pid,ppid,stat,user,args | awk "
+    + "'$1 == 34', where one whose stat begins with D (U on macOS) waits for the system, as for a disk or a folder of the network, and "
+    + "is over once that answers"
+  let theRest = "\(notKnown)".dropFirst("What".count)
+  #expect("\(both)" == "\(itsGroup); and what\(theRest)")
 }
 
 /// Each is refused with the call to write. A wait consumes the program, so it is ended by the refusal.
