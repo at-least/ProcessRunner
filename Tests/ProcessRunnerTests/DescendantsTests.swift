@@ -208,6 +208,26 @@ private func running(_ pid: Int32) -> ProcessRow {
     #expect(error == wanted)
   }
 
+  /// The system refused nothing there, so neither its words of that error, "Bad message", nor a look for why it refuses says
+  /// what is wrong.
+  @Test func whereAFileOfProcSaysNothingOfAProcessTheRefusalSaysThatAndSendsToWhatIsMountedThere() {
+    let refused = ProcessesNotRead(error: EBADMSG).refusal(
+      "it was ended, but another may still run")
+    #expect(
+      refused.whyTheProcessesWereNotRead == "a file of /proc did not say what is asked of a process"
+    )
+    #expect(
+      refused.description
+        == "it was ended, but another may still run, as the system's processes could not be read (a file of /proc did not say "
+        + "what is asked of a process): look for it with ps -eo pid,ppid,pgid,args. The /proc of this process is not the "
+        + "kernel's own, or is one of a kernel that writes it otherwise than this library reads it. Look at what is mounted "
+        + "there with stat -f -c %T /proc, which gives proc for the kernel's own, and at what a file there says with cat "
+        + "/proc/self/stat, which is to give a number, a name in brackets, a letter and 19 numbers or more. Where it is not "
+        + "the kernel's own, as in a container that has other files there, give this process that one. Where it is, what mends "
+        + "it is not known here. ps reads the same /proc, so until then it may not show what still runs"
+    )
+  }
+
   /// Its folder may be there still as the file in it is gone.
   @Test func aProcessThatIsGoneAsItIsReadIsLeftOut() throws {
     let (found, error) = try processes(besideOneMadeBy: { _ in })

@@ -100,7 +100,8 @@ func groupsEnded(of groups: Set<pid_t>, first: [ProcessRow], second: [ProcessRow
 /// it is written to.
 private let rowsOfATable = 1 << 18
 
-/// The system refused the processes, which are files on Linux, or there are more of them than `rowsOfATable`.
+/// The system refused the processes, which are files on Linux, or there are more of them than `rowsOfATable`; or, on Linux,
+/// /proc held none, or a file there did not say what is asked of a process.
 struct ProcessesNotRead: Error {
   /// The system's number of it, as `readProcessTable` gives it.
   let error: Int32
@@ -116,6 +117,8 @@ struct ProcessesNotRead: Error {
       // `readProcessTable` gives them for this alone, the second where no /proc is there. The system's words of the first,
       // "No such process", would be read as of the program, and those of the second name no file
       case ESRCH, ENOENT: "/proc held no process"
+      // of no call to the system, whose words of it, "Bad message", would be read as of one that it refused
+      case EBADMSG: "a file of /proc did not say what is asked of a process"
     #endif
     default: unsafe String(cString: strerror(error))
     }
@@ -136,6 +139,14 @@ struct ProcessesNotRead: Error {
           "This process has no /proc of the system's: where it runs in a container or by chroot, give that the system's "
           + "/proc; else mount it, as by mkdir -p /proc && mount -t proc proc /proc run as root. ps reads the same /proc, "
           + "and finds nothing before that"
+      }
+      if error == EBADMSG {
+        return
+          "The /proc of this process is not the kernel's own, or is one of a kernel that writes it otherwise than this library "
+          + "reads it. Look at what is mounted there with stat -f -c %T /proc, which gives proc for the kernel's own, and at what "
+          + "a file there says with cat /proc/self/stat, which is to give a number, a name in brackets, a letter and 19 numbers or "
+          + "more. Where it is not the kernel's own, as in a container that has other files there, give this process that one. "
+          + "Where it is, what mends it is not known here. ps reads the same /proc, so until then it may not show what still runs"
       }
     #endif
     return "Look for why the system refuses them to this process: on Linux they are read in /proc"
