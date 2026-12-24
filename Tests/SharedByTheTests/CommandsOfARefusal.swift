@@ -3,7 +3,8 @@ import ProcessRunner
 
 // The commands to look at something that the library's texts give, each in the one form that they give it. A command that changes or
 // ends something (chmod, kill, mkdir, mknod, mount, rm) has none here, so that no test runs one, and neither has a flag by which a
-// program that looks does more than that, as the -k of fuser. A text that gives a new one has its form added here.
+// program that looks does more than that, as the -k of fuser. Nor has dmesg, which the texts give for root alone. A text that gives a
+// new one has its form added here.
 
 /// A file or folder, in the quotes that a shell needs or with none, and then with no comma or stop of the sentence that follows.
 private let path =
@@ -18,6 +19,7 @@ private let looks = [
   "grep oom_kill /proc/vmstat",
   "head -n 1 \(path)",
   "ls -(?:l|ld|lO) \(path)(?: \(path))*",
+  "ls -t ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports",
   "lsattr \(path)",
   "lsof \(path)",
   "man 2 execve",

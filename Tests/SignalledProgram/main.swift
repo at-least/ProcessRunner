@@ -761,9 +761,14 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     let child =
       (isInAnotherGroup ? "setpgrp(0, 0); " : "")
       + #"open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "\#(secondsThatAProgramRuns)")"#
+    let endingByItself: String? =
+      switch which {
+      case .ofOneThatHadEnded: "exit 4"
+      case .ofOneThatASIGKILLHadEnded: "kill -KILL $$"
+      case .ownGroup, .anotherGroup, .anotherGroupOfAnotherUser, .afterASignal: nil
+      }
     let itsEnd =
-      which == .ofOneThatHadEnded
-      ? #"\#(holdingInAShell(untilThereIs: #""$2""#)); exit 4"# : "wait"
+      endingByItself.map { #"\#(holdingInAShell(untilThereIs: #""$2""#)); \#($0)"# } ?? "wait"
     let program = try Running(
       ["sh", "-c", #"perl -e "$1" "$2" & "# + itsEnd, "sh", child, file], output: .ofThisProcess,
       errors: .ofThisProcess, endingWithin: .seconds(secondsToEnd))
@@ -780,10 +785,10 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     }
     defer { letItEnd() }
     if which == .afterASignal { raiseSignal(.int) }
-    if which == .ofOneThatHadEnded { try holdUntilItHasEnded(program.pid) }
+    if endingByItself != nil { try holdUntilItHasEnded(program.pid) }
     do {
       let end =
-        which == .ofOneThatHadEnded
+        endingByItself != nil
         ? try program.end() : try program.wait(stoppingAfter: .milliseconds(100))
       if case .stoppedByThisProcess(let stop) = end { sayTheGroups(of: stop.mayStillRun) }
       print("it ended with \(end)")

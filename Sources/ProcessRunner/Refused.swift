@@ -6,8 +6,8 @@ import Foundation
 /// was killed with its cleanup undone. Nor does one of a program
 /// that ended by itself otherwise than with exit status 0, as the library cannot know what mends that: it gives the
 /// program's own words, or names the files they went to, and says nothing of them where they went to this process's own
-/// errors, as they stand above it there. Of a SIGKILL it says that this library did not send it, and on Linux how it is seen whether
-/// it came as memory ran out. Where the library cannot know what mends another thing, the refusal says that it is
+/// errors, as they stand above it there. Of a SIGKILL it says that the call which throws did not send it, and what to look at for
+/// who did. Where the library cannot know what mends another thing, the refusal says that it is
 /// not known here, and what to look at.
 public struct Refused: Error, CustomStringConvertible, Sendable {
   public private(set) var description: String

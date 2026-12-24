@@ -1038,7 +1038,7 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
 
 /// Whatever else the refusal is of, as none but it says how the program ended. The end alone does not say it: a `SignalReport` is given
 /// one of a program that this library itself has killed too.
-@Test func eachRefusalOfAProgramThatASIGKILLEndedSaysThatTheLibraryDidNotSendIt() throws {
+@Test func eachRefusalOfAProgramThatASIGKILLEndedSaysThatTheCallDidNotSendIt() throws {
   let (silent, noText) = ("kill -KILL $$", #"printf '\377'; kill -KILL $$"#)
   #expect(
     refusal { _ = try answer(["sh", "-c", silent]) }

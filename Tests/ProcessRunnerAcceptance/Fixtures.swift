@@ -245,17 +245,23 @@ func withoutTheKillOfOneThatHadItsTimeToEnd(
   return text.replacing(time.output.0, with: "").replacing(kill, with: "")
 }
 
-/// What a refusal says last of a program that a SIGKILL ended which the library did not send.
+/// What a refusal says last of a program that a SIGKILL ended which the call that throws did not send.
 let saidOfASIGKILL: String = {
-  let whoSentIt = ". This library did not send that SIGKILL, and who did is not known here"
+  let whoSentIt =
+    ". This call did not send the SIGKILL that ended the program itself, and who did is not known here"
   #if os(Linux)
     return whoSentIt
-      + ". Where memory runs out the kernel sends one, and to what this library starts before most others: grep oom_kill "
-      + "/proc/vmstat shows how many processes it has killed so since the system started. 0 says that it was not so, and a "
-      + "number that grows as the program is run again and ends so again that it most likely was. The kernel's log names each "
-      + "process that it killed so, which most systems show to root alone"
+      + ". Where memory runs out the kernel sends one, and to what this library starts before most others, where the system let it "
+      + "raise their score for that: grep oom_kill /proc/vmstat shows how many processes the kernel has killed so since the system "
+      + "started. 0 says that it was not the kernel for want of memory, and a number that grows as the program is run again and ends "
+      + "so again that it most likely was. dmesg run as root shows the kernel's log, which names each process that it killed so. That "
+      + "number says nothing of a service that ends programs before memory runs out, as systemd-oomd, which writes that to the "
+      + "system's journal"
   #else
     return whoSentIt
+      + ". ls -t ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports shows the reports that the system writes, the newest "
+      + "of each folder first: one named by the program, within a second or two of its end, where the system ended it, as for a code "
+      + "signature that is broken; and, by Apple's documentation, one named JetsamEvent where memory ran out"
   #endif
 }()
 
