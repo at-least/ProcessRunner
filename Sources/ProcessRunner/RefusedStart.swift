@@ -66,8 +66,10 @@ struct RefusedStart {
     // from the root, as who runs a command is in another folder than the program starts in, or than this process is in.
     // Where that one has no path, `whereTheCommandsAreRun` says so after them
     let file = quotedForAShell(path)
-    let interpreter =
-      "the interpreter that its first line names, which head -n 1 \(file) | cat -v shows"
+    // by its bytes: in a locale of UTF-8 the cat -v of macOS prints a byte order mark, and any other letter that takes no
+    // room, as it is, and nobody sees it
+    let shownByItsBytes = "head -n 1 \(file) | LC_ALL=C cat -v shows"
+    let interpreter = "the interpreter that its first line names, which \(shownByItsBytes)"
     switch error {
     case ENOENT:
       return
@@ -83,7 +85,7 @@ struct RefusedStart {
       // which reads it in the folder that the program starts in
       let forTheInterpreter = path.bytesBegin(with: "/") ? path : program
       return
-        "the system can run neither the file nor what its first line names, which head -n 1 \(file) | cat -v shows. Where "
+        "the system can run neither the file nor what its first line names, which \(shownByItsBytes). Where "
         + "it is a script, #! has to be the first two bytes of that line (M-oM-;M-? before them is a byte order mark, to "
         + "be taken out), and after them the path of a program of this system, as in #!/bin/sh, on a line no longer than "
         + "the system reads (255 bytes on Linux); or give the interpreter as the first word and \(forTheInterpreter) as "
@@ -95,9 +97,10 @@ struct RefusedStart {
         + "as by a file that it reads"
     case EAGAIN:
       return
-        // by the name of a shell, as the sh of Debian and Ubuntu knows no -u
-        "a limit of processes is reached, that of this user (bash -c 'ulimit -u' shows it), that of the service or "
-        + "the container this process runs in, or the whole system's: end some that run, or raise the limit"
+        // by no `bash -c`, which would need one more process where none can be made: a shell that is open needs none
+        "a limit of processes is reached, that of this user (ulimit -u shows it in a bash or a zsh that is open; the sh of "
+        + "Debian and Ubuntu does not know it), that of the service or the container this process runs in, or the whole "
+        + "system's: end some that run, or raise the limit"
     case ENOMEM:
       return
         "the system has too little memory for one more process: end what holds much of it, or start the program where "

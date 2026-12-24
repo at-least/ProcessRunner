@@ -253,7 +253,7 @@ private let saidInAFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] 
   (
     .programOfNoInterpreter,
     "refused: cannot start ./of-none: No such file or directory: the program is there, but not what the system runs it by. "
-      + "Of a script that is the interpreter that its first line names, which head -n 1 ./of-none | cat -v shows (a ^M after "
+      + "Of a script that is the interpreter that its first line names, which head -n 1 ./of-none | LC_ALL=C cat -v shows (a ^M after "
       + "the name is of a line end of Windows, and makes it another name): install that one, or mend the line. Of any other "
       + "program it is the loader it was built for: get the program that was built for this system. The path ./of-none "
       + runTheseThere
@@ -261,7 +261,7 @@ private let saidInAFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] 
   (
     .programThatIsATextInAFolder,
     "refused: cannot start ./text in folder: Exec format error: the system can run neither the file nor what its first line "
-      + "names, which head -n 1 folder/./text | cat -v shows. Where it is a script, #! has to be the first two bytes of that "
+      + "names, which head -n 1 folder/./text | LC_ALL=C cat -v shows. Where it is a script, #! has to be the first two bytes of that "
       + "line (M-oM-;M-? before them is a byte order mark, to be taken out), and after them the path of a program of this "
       + "system, as in #!/bin/sh, on a line no longer than the system reads (255 bytes on Linux); or give the interpreter as "
       + "the first word and ./text as the second. Where it is a program, it was built for another system or is not whole, "
@@ -1937,7 +1937,7 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
       program == .starts
       ? "refused: cannot start sleep \(secondsThatAProgramRuns): "
       : "refused: cannot start FOLDER/file: No such file or directory: the program is there, but not what the system runs it by. "
-        + "Of a script that is the interpreter that its first line names, which head -n 1 FOLDER/file | cat -v shows (a ^M after "
+        + "Of a script that is the interpreter that its first line names, which head -n 1 FOLDER/file | LC_ALL=C cat -v shows (a ^M after "
         + "the name is of a line end of Windows, and makes it another name): install that one, or mend the line. Of any other "
         + "program it is the loader it was built for: get the program that was built for this system; and "
     #expect(

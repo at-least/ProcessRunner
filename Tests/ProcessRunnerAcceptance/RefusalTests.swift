@@ -221,7 +221,7 @@ func aFolderThatThisProcessMayNotEnterIsRefusedAsTheCause() throws {
       }
         == "cannot start ./tool in \(folder): No such file or directory: the program is there, but not what the system "
         + "runs it by. Of a script that is the interpreter that its first line names, which head -n 1 \(quoted("\(folder)/./tool")) "
-        + "| cat -v shows (a ^M after the name is of a line end of Windows, and makes it another name): install that "
+        + "| LC_ALL=C cat -v shows (a ^M after the name is of a line end of Windows, and makes it another name): install that "
         + "one, or mend the line. Of any other program it is the loader it was built for: get the program that was "
         + "built for this system")
   }
@@ -234,7 +234,7 @@ func aFolderThatThisProcessMayNotEnterIsRefusedAsTheCause() throws {
     #expect(
       refusal { try run([tool], output: nowhere, errors: nowhere) }
         == "cannot start \(tool): Permission denied: this process may run the program, but not what the system runs it by. "
-        + "Of a script that is the interpreter that its first line names, which head -n 1 \(quoted(tool)) | cat -v shows: name a "
+        + "Of a script that is the interpreter that its first line names, which head -n 1 \(quoted(tool)) | LC_ALL=C cat -v shows: name a "
         + "program there that this process may run. Of any other program what mends it is not known here: look for a "
         + "rule of the system's that keeps it from running, as one of SELinux or AppArmor")
   }
@@ -253,7 +253,7 @@ func aFileThatIsNoProgramAndNamesNoneIsRefusedWithWhatItsFirstLineHasToHold(text
     #expect(
       refusal { try run([tool], output: nowhere, errors: nowhere) }
         == "cannot start \(tool): Exec format error: the system can run neither the file nor what its first line names, "
-        + "which head -n 1 \(file) | cat -v shows. Where it is a script, #! has to be the first two bytes of that line "
+        + "which head -n 1 \(file) | LC_ALL=C cat -v shows. Where it is a script, #! has to be the first two bytes of that line "
         + "(M-oM-;M-? before them is a byte order mark, to be taken out), and after them the path of a program of this "
         + "system, as in #!/bin/sh, on a line no longer than the system reads (255 bytes on Linux); or give the "
         + "interpreter as the first word and \(tool) as the second. Where it is a program, it was built for another "
@@ -291,7 +291,8 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
       #expect(
         refused
           == "cannot start true: Resource temporarily unavailable: a limit of processes is reached, that of this user "
-          + "(bash -c 'ulimit -u' shows it), that of the service or the container this process runs in, or the whole system's: "
+          + "(ulimit -u shows it in a bash or a zsh that is open; the sh of Debian and Ubuntu does not know it), that of the "
+          + "service or the container this process runs in, or the whole system's: "
           + "end some that run, or raise the limit")
     }
   }

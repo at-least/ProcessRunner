@@ -9,7 +9,6 @@ private let path =
   #"(?:'[^']*'(?:\\''[^']*')*|/(?:[-A-Za-z0-9_/.:,@%=+]*[-A-Za-z0-9_/@%=+])?)"#
 
 private let looks = [
-  "bash -c 'ulimit -u'",
   "cat /proc/self/stat",
   "df -[hi] \(path)",
   "file \(path)",
@@ -21,13 +20,13 @@ private let looks = [
   "man 2 execve",
   "ps (?:-eo|-e -o|-o) [a-z]+=?(?:,[a-z]+)*(?: -p [0-9]+)?",
   "stat -f -c %T /proc",
-  "ulimit -n",
+  "ulimit -[nu]",
 ]
 
 /// What the texts have one of them give its output to.
 private let looksThroughAPipe = [
   #"awk '\$1 == [0-9]+(?: \|\| \$1 == [0-9]+)*'"#,
-  "cat -v",
+  "LC_ALL=C cat -v",
   "sort(?: -n)?",
   "tail",
   "uniq -c",
@@ -39,7 +38,7 @@ private let looksThroughAPipe = [
 public func commandsToLook(in text: String) throws -> [String] {
   func either(_ forms: [String]) -> String { "(?:\(forms.joined(separator: "|")))" }
   let command = #"\b\#(either(looks))(?: \| \#(either(looksThroughAPipe)))*(?![-\w])"#
-  let programs = Set((looks + looksThroughAPipe).compactMap { $0.prefix { $0.isLetter } })
+  let programs = Set((looks + looksThroughAPipe).map { program(of: $0).prefix { $0.isLetter } })
   // a pipe, what follows a command whose form ends before it, and one of the programs or a shell with a flag
   let another = #" ?[|<>&]|^ -|\b(?:[a-z]*sh|\#(programs.sorted().joined(separator: "|"))) -"#
   let (commands, others): (Regex<Substring>, Regex<Substring>)
@@ -62,15 +61,31 @@ public func commandsToLook(in text: String) throws -> [String] {
   return found.map { String($0.output) }
 }
 
+/// Behind the variables that are set for it, as LC_ALL=C.
+private func program(of command: some StringProtocol) -> String {
+  String(command.split(separator: " ").first { !$0.contains("=") } ?? "")
+}
+
+/// The shell that a command is run by: the sh of some systems knows no `ulimit -u`, and the text says so beside it.
+private func shell(for command: String) -> String { command == "ulimit -u" ? "bash" : "sh" }
+
+/// A locale of UTF-8, which most who read a refusal have, and the machine that runs the tests may not: one program shows
+/// other things in it.
+private let localeOfAReader: [String: String] = {
+  #if canImport(Darwin)
+    ["LC_ALL": "en_US.UTF-8"]
+  #else
+    ["LC_ALL": "C.UTF-8"]
+  #endif
+}()
+
 /// The first program of the command that this machine lacks, of which its shell knows nothing. The pages of the system's calls are
 /// a package of their own on Linux, and are looked for as a program is.
 private func whatIsMissing(for command: String) throws -> String? {
-  let programs = command.replacing(/'[^']*'/, with: "").split(separator: "|").compactMap {
-    $0.split(separator: " ").first
-  }
-  for program in programs
-  where try attempt(["sh", "-c", #"command -v "$1""#, "sh", String(program)]).end != .exited(0) {
-    return "\(program)"
+  let programs = command.replacing(/'[^']*'/, with: "").split(separator: "|").map(program(of:))
+  for program in [shell(for: command)] + programs
+  where try attempt(["sh", "-c", #"command -v "$1""#, "sh", program]).end != .exited(0) {
+    return program
   }
   if programs.contains("man"), try attempt(["man", "-w", "2", "intro"]).end != .exited(0) {
     return "manual of the system's calls (manpages-dev in Debian)"
@@ -78,7 +93,7 @@ private func whatIsMissing(for command: String) throws -> String? {
   return nil
 }
 
-/// What came of the commands to look at something that a text gives, each run by `sh -c` as the text has it.
+/// What came of the commands to look at something that a text gives, each run by the `-c` of a shell as the text has it.
 public struct LookByCommands {
   /// Of each that ended with another exit status than 0, or did not show what it is given for, with what it printed; and of a
   /// text that gives more or fewer of them than are to show something.
@@ -100,7 +115,8 @@ public struct LookByCommands {
         continue
       }
       // fuser prints the most of what it shows as errors
-      let (end, log) = try attemptInOneLog(["sh", "-c", command])
+      let (end, log) = try attemptInOneLog(
+        [shell(for: command), "-c", command], environment: .ofThisProcess(adding: localeOfAReader))
       let notShown = words.filter { !log.lowercased().contains($0.lowercased()) }
       if end != .exited(0) || !notShown.isEmpty {
         wrong.append(
