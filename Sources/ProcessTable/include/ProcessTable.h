@@ -34,7 +34,7 @@ int readProcessTableIn(const char *folder, struct ProcessRow *rows, int room);
 
 /// How a child of this process ended.
 struct ChildEnd {
-  /// 0 while it runs, where the two after are 0 too.
+  /// 0 while it runs, also where it is stopped (SIGSTOP, SIGTSTP) and may go on. The two after are 0 too then.
   int hasEnded;
   /// 1 where a signal ended it, also one that left a core file, else 0.
   int isBySignal;

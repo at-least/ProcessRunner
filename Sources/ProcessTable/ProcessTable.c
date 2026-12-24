@@ -25,10 +25,18 @@ int readChildEnd(int pid, struct ChildEnd *end) {
 #endif
   if (failed != 0) return -1;
   struct ChildEnd found = {0};
-  if (read.si_signo == SIGCHLD) {
+  switch (read.si_code) {
+  case CLD_EXITED:
+  case CLD_KILLED:
+  case CLD_DUMPED:
     found.hasEnded = 1;
     found.isBySignal = read.si_code != CLD_EXITED;
     found.number = read.si_status & 0xff;
+    break;
+  default:
+    // The child runs. macOS answers for one that is stopped too, though only an end is asked for: by CLD_STOPPED, with the
+    // signal that stopped it where that of an end would be, for as long as it is stopped. That is no end, as it may go on.
+    break;
   }
   *end = found;
   return 0;

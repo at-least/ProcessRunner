@@ -1,5 +1,6 @@
 import Foundation
 import ProcessRunner
+import Testing
 
 /// Seconds that no run with the library right uses up, on a machine that is held for a minute too. A test gives them to a
 /// program that ends as soon as it is asked to (`endingWithin:`), so that it is not killed first; to a wait for a program
@@ -7,6 +8,28 @@ import ProcessRunner
 /// is to end a program at once. It has to stay below the 300 seconds that the program of such a test runs for (`sleep 300`,
 /// `runningFor300Seconds`), so that one which a fault left alone is not taken for one that was ended.
 let timeThatOnlyAFaultTakes: Duration = .seconds(120)
+
+/// The seconds that a program of the tests' own has. More than `timeThatOnlyAFaultTakes`, which each look inside it has
+/// (Tests/SignalledProgram/main.swift), so that a look which finds nothing says what it looked for before the program is stopped.
+/// Fewer than the 300 seconds that the programs it starts run for, so that one which a fault leaves alone is not waited for until it
+/// ends by itself.
+let boundOfAPlace: Duration = timeThatOnlyAFaultTakes * 2
+
+/// What a program of the tests' own (`besideTheTests`) printed. Each of them is run by this, whose test is not to read a text and
+/// drop the end: an end that is not the wanted one fails the test at its line, with the whole text, and the test goes on to what it
+/// has to remove. So of a text that is not what is wanted the end was the wanted one, where no such failure stands beside it.
+func textInOneLog(
+  of words: [String], in folder: String? = nil, endingWith wanted: End = .exited(0),
+  sourceLocation: SourceLocation = #_sourceLocation
+) throws -> String {
+  let (end, text) = try attemptInOneLog(words, in: folder, stoppingAfter: boundOfAPlace)
+  if end != wanted {
+    Issue.record(
+      "it ended with \(end), and is to end with \(wanted). It printed: \(text)",
+      sourceLocation: sourceLocation)
+  }
+  return text
+}
 
 /// Where a program writes whose words a test does not look at. One that a fault leaves running holds the files it was given
 /// open: were they this process's own, `swift test`, which reads those by a pipe, would print nothing more until it ends.
