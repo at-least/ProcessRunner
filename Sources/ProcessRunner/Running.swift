@@ -795,8 +795,8 @@ private let secondsToBeOverOnceKilled = 10
 /// The programs that were not over by then. Each stays a child of this process, a zombie once it is over, until it is waited
 /// for. Where this process waited for it by another way the next look finds no child of that number and takes it out, unless
 /// the number was given to another child before that. A start of this library's that is given it takes it out too, so that
-/// the new program is not waited for in the place of the old one. Three may still be, each once it has ended, and its end is
-/// then lost to who waits for it:
+/// the new program is not waited for in the place of the old one. Three kinds of child may still be waited for in the place
+/// of the old one, each once it has ended, and its end is then lost to whoever waits for it:
 /// - A program that is over at once. Between the `posix_spawn` of its start and the line there that takes the number out,
 ///   another thread's `waitForThoseKilledBefore()` may take its end. A lock held over the spawn would be worse: each start
 ///   looks here before anything else, and one that is then refused for what it was given would hold for another thread's,
