@@ -45,23 +45,27 @@ func aStoppedChildHasNotEndedAndItsEndIsReadOnceItHas(isKilledAsItIsStopped: Boo
   let pid = try #require(try running.processes().first)
   func read() throws -> [Int32] {
     var end = ChildEnd()
-    try #require(unsafe readChildEnd(pid, &end) == 0)
+    let status = unsafe readChildEnd(pid, &end)
+    try #require(status == 0)
     return [end.hasEnded, end.isBySignal, end.number]
   }
-  #expect(try read() == [0, 0, 0])
+  let atFirst = try read()
+  #expect(atFirst == [0, 0, 0])
   // The /bin/sh of macOS is a small program that execs the real shell, and a SIGSTOP that comes while a process is in an exec is lost
   // there, though `kill` gives 0: the child would run on, and never be seen to be stopped. Once the shell runs its text, whose
   // first command makes this file, no exec of its own is left.
   try wait(untilThereIs: "\(file.path).ready")
   try #require(kill(pid, SIGSTOP) == 0)
   try wait(until: true, pid)
-  #expect(try read() == [0, 0, 0], "it is stopped")
+  let onceStopped = try read()
+  #expect(onceStopped == [0, 0, 0], "it is stopped")
   if isKilledAsItIsStopped {
     try #require(kill(pid, SIGKILL) == 0)
   } else {
     try #require(kill(pid, SIGCONT) == 0)
     try wait(until: false, pid)
-    #expect(try read() == [0, 0, 0], "it goes on")
+    let onceGoingOn = try read()
+    #expect(onceGoingOn == [0, 0, 0], "it goes on")
     try Data().write(to: file)
   }
   let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
@@ -69,5 +73,6 @@ func aStoppedChildHasNotEndedAndItsEndIsReadOnceItHas(isKilledAsItIsStopped: Boo
     try #require(ContinuousClock.now < limit, "\(pid) has not ended")
     usleep(10_000)
   }
-  #expect(try read() == (isKilledAsItIsStopped ? [1, 1, SIGKILL] : [1, 0, 7]))
+  let atItsEnd = try read()
+  #expect(atItsEnd == (isKilledAsItIsStopped ? [1, 1, SIGKILL] : [1, 0, 7]))
 }

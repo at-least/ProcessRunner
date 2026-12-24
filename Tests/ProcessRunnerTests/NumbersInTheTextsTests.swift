@@ -31,13 +31,15 @@ import Testing
 
 @Test func theTextsSayHowMuchOfAProgramARefusalShows() throws {
   let words = "A program's first \(Running.shownWords) words"
+  let textOfRunning = try inOneLine("Sources/ProcessRunner/Running.swift")
   #expect(
-    try inOneLine("Sources/ProcessRunner/Running.swift").contains(words),
+    textOfRunning.contains(words),
     "firstWords(of:) does not say Running.shownWords: write \(words)")
   let lines =
     "the last \(PrintedFile.linesShown) lines, and of those no more than the last \(PrintedFile.bytesShown / 1024) KiB"
+  let textOfRun = try inOneLine("Sources/ProcessRunner/Run.swift")
   #expect(
-    try inOneLine("Sources/ProcessRunner/Run.swift").contains(lines),
+    textOfRun.contains(lines),
     "answer does not say PrintedFile.linesShown and bytesShown: write \(lines)")
 }
 

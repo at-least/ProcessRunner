@@ -191,7 +191,8 @@ func aFileThatThisProcessMayNotOpenIsRefusedWithWhoMay() throws {
   try inFolder { folder in
     let file = "\(folder)/file"
     try Data().write(to: URL(fileURLWithPath: file))
-    try #require(unsafe chmod(file, 0) == 0)
+    let status = unsafe chmod(file, 0)
+    try #require(status == 0)
     let mend =
       "give it the right to (ls -ld \(quoted(folder)) \(quoted(file)) shows who has it), or give"
     #expect(
@@ -212,7 +213,8 @@ func aFolderThatThisProcessMayNotEnterIsRefusedAsTheCause() throws {
   try inFolder { folder in
     let closed = "\(folder)/closed"
     try FileManager.default.createDirectory(atPath: closed, withIntermediateDirectories: false)
-    try #require(unsafe chmod(closed, 0) == 0)
+    let status = unsafe chmod(closed, 0)
+    try #require(status == 0)
     // so that it can be removed with the folder it is in
     defer { unsafe chmod(closed, 0o700) }
     #expect(
@@ -301,7 +303,8 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
         refusal { try run(["true"], output: .file(output), errors: .file(errors)) }
       }
       // it opened none of its files, and what looks for the cause after it does not either
-      #expect(try String(contentsOfFile: output, encoding: .utf8) == "before\n")
+      let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+      #expect(textOfOutput == "before\n")
       #expect(!FileManager.default.fileExists(atPath: errors))
       #expect(
         refused
@@ -384,7 +387,8 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
       let sealed = unsafe makeAFileInMemory("sealed", 1 | 2)
       try #require(sealed != -1)
       defer { close(sealed) }
-      try #require(unsafe write(sealed, "text", 4) == 4)
+      let written = unsafe write(sealed, "text", 4)
+      try #require(written == 4)
       try #require(fcntl(sealed, 1033, 2) == 0)
       let (output, errors) = ("/proc/\(getpid())/fd/\(sealed)", "\(folder)/errors")
       let program = quoted(try programOnPath("true"))
@@ -406,10 +410,11 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   /// meanwhile.
   @Test func errorsThatNameTheOutputAreTheCauseWhereThatIsClosedAndNotWhereItIsAFile() throws {
     try inFolder { folder in
+      let textOfOneWithNoFile = try textInOneLog(
+        of: try testProgram(
+          in: .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed(file: nil)))
       #expect(
-        try textInOneLog(
-          of: try testProgram(
-            in: .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed(file: nil)))
+        textOfOneWithNoFile
           == "refused: cannot start true or open /dev/stdout: No such file or directory: it is the file of its errors that "
           + "cannot be opened: that names descriptor 1, which is closed in the program by then: give errors: the path of "
           + "the file itself\ncleaned up")
@@ -492,7 +497,8 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
           == "cannot start true or open \(running): Text file busy: it is the file of its output that cannot be opened: that is a "
           + "program that runs, which fuser -v \(quoted(running)) (of the package psmisc on Debian and Ubuntu) shows: give output: another file, or end the program that "
           + "runs first")
-      #expect(try program.howItEnded() == nil)
+      let endByNow = try program.howItEnded()
+      #expect(endByNow == nil)
     }
   }
 #endif
@@ -647,18 +653,21 @@ func aRefusedStartIsNotHeldByAPipeWhoseOtherEndIsGone(first: FirstPipe) throws {
     for descriptor in held {
       var lock = flock()
       lock.l_type = Int16(F_WRLCK)
-      try #require(unsafe fcntl(descriptor, F_SETLK, &lock) == 0)
+      let status = unsafe fcntl(descriptor, F_SETLK, &lock)
+      try #require(status == 0)
     }
     func whoLocksThem() throws -> String {
       try answer(testProgram(in: .saysWhoLocks(file: file)))
     }
     let allThree = names.map { "\($0) is locked by \(getpid())" }.joined(separator: "\n")
-    try #require(try whoLocksThem().hasPrefix(allThree))
+    let lockedBefore = try whoLocksThem()
+    try #require(lockedBefore.hasPrefix(allThree))
     #expect(throws: Refused.self) {
       _ = try Running(
         [tool], input: names[0], output: .file(names[1]), errors: .file(names[2]))
     }
-    #expect(try whoLocksThem().hasPrefix(allThree))
+    let lockedAfter = try whoLocksThem()
+    #expect(lockedAfter.hasPrefix(allThree))
   }
 }
 
@@ -722,7 +731,8 @@ func aProgramGivenItsOwnFileToWriteIsRefusedAndTheFileIsKept(use: String, byAHar
       }
         == "cannot start ./tool in \(folder): its \(isItsOutput ? "output goes" : "errors go") to the file of the program itself: "
         + "give \(use): another file")
-    #expect(try String(contentsOfFile: tool, encoding: .utf8) == text)
+    let textOfTool = try String(contentsOfFile: tool, encoding: .utf8)
+    #expect(textOfTool == text)
   }
 }
 
@@ -733,8 +743,10 @@ func aProgramGivenItsOwnFileToWriteIsRefusedAndTheFileIsKept(use: String, byAHar
     let text = "#!/bin/sh\ncat\n"
     try makeFileThatRuns(tool, holding: text)
     let program = try Running([tool], input: tool, output: .file(output), errors: .ofThisProcess)
-    #expect(try program.wait(stoppingAfter: timeThatOnlyAFaultTakes) == .exited(0))
-    #expect(try String(contentsOfFile: output, encoding: .utf8) == text)
+    let itsEnd = try program.wait(stoppingAfter: timeThatOnlyAFaultTakes)
+    #expect(itsEnd == .exited(0))
+    let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+    #expect(textOfOutput == text)
   }
 }
 
@@ -834,7 +846,8 @@ func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
         + "from \(left)/\(file): Bad file descriptor: what mends it is not known here. Look at the disk that holds the temporary "
         + "folder, as with df -h \(temporary), and at what the system's log says of it. The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")
-    #expect(try String(contentsOfFile: "\(left)/\(file)", encoding: .utf8) == "printed\n")
+    let textOfFile = try String(contentsOfFile: "\(left)/\(file)", encoding: .utf8)
+    #expect(textOfFile == "printed\n")
     // the program's words before it are a script
     let looked = try LookByCommands(
       of: String(text.split(separator: " cannot be read from ").last ?? ""), toShow: [["%"]])
@@ -867,7 +880,8 @@ func theFolderOfWhatAProgramPrintsIsOpenToThisUserAloneWhileItRuns(isAnAttempt: 
       printf("%o\n", (stat($folder))[2] & 07777);
       """#
   let words = ["perl", "-e", script]
-  #expect(try isAnAttempt ? attempt(words).output == "700" : answer(words) == "700")
+  let rights = try isAnAttempt ? attempt(words).output : answer(words)
+  #expect(rights == "700")
 }
 
 private var theEndsOfProgramsAreLost: String {
@@ -914,9 +928,11 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
     } else {
       _ = signal(SIGCHLD, handler)
       var action = sigaction()
-      try #require(unsafe sigaction(SIGCHLD, nil, &action) == 0)
+      let read = unsafe sigaction(SIGCHLD, nil, &action)
+      try #require(read == 0)
       action.sa_flags = Int32(SA_NOCLDWAIT)
-      try #require(unsafe sigaction(SIGCHLD, &action, nil) == 0)
+      let set = unsafe sigaction(SIGCHLD, &action, nil)
+      try #require(set == 0)
     }
     try inFolder { folder in
       let output = "\(folder)/output"
@@ -924,7 +940,8 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
       #expect(
         refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
           == "cannot start true: \(theEndsOfProgramsAreLost)")
-      #expect(try String(contentsOfFile: output, encoding: .utf8) == "before")
+      let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+      #expect(textOfOutput == "before")
       _ = signal(SIGCHLD, isIgnored ? SIG_DFL : handler)
       try run(["true"], output: .file(output), errors: .ofThisProcess)
     }
@@ -988,7 +1005,8 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
     )
     // whether anything was written there is not to be seen
     let pipe = "\(folder)/pipe"
-    try #require(unsafe mkfifo(pipe, 0o600) == 0)
+    let status = unsafe mkfifo(pipe, 0o600)
+    try #require(status == 0)
     let reader = unsafe open(pipe, O_RDONLY | O_NONBLOCK)
     defer { close(reader) }
     #expect(
@@ -1056,7 +1074,8 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
   #expect(
     refusal { try run(["sh", "-c", "kill -TERM $$"], output: nowhere, errors: .ofThisProcess) }
       == "sh -c kill -TERM $$ ended with signal 15 (SIGTERM)")
-  #expect("\(try attempt(["sh", "-c", silent]).end)" == "signal 9 (SIGKILL)")
+  let itsEnd = try attempt(["sh", "-c", silent]).end
+  #expect("\(itsEnd)" == "signal 9 (SIGKILL)")
 }
 
 /// Of each kind that has one of the values beside the words. The properties are read by reflection, so that one added later, which a

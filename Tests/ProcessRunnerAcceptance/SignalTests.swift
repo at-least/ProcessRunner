@@ -412,7 +412,8 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
       endingWith: .signaled(SIGINT))
     let left = try processNamed(in: "\(file).pid")
     #expect(try hasEndedOrIsKilled(left))
-    #expect(try String(contentsOfFile: file, encoding: .utf8) == "INT\n")
+    let textOfFile = try String(contentsOfFile: file, encoding: .utf8)
+    #expect(textOfFile == "INT\n")
   }
 }
 
@@ -426,7 +427,8 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
       endingWith: .signaled(SIGINT))
     let left = try processNamed(in: "\(file).pid")
     #expect(try hasEndedOrIsKilled(left))
-    #expect((try? String(contentsOfFile: file, encoding: .utf8)) == "INT\n", "\(text)")
+    let textOfFile = try? String(contentsOfFile: file, encoding: .utf8)
+    #expect(textOfFile == "INT\n", "\(text)")
   }
 }
 
@@ -478,10 +480,11 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
   /// They could be read as the signal came, and not as the wait lets go of the program.
   @Test func aWaitThatEndsAProgramForASignalSaysThatTheProcessesCouldNotBeReadThen() throws {
     let (lines, _) = try signalled(in: .noFileLeftToOpenAfterTheSignal)
+    let program = try programNotKnown(in: lines)
     #expect(
       lines.suffix(3) == [
         causeGiven,
-        "refused: this process was asked to end by signal 2 (SIGINT). \(whatItStartedIsNotKnown(of: try programNotKnown(in: lines)))",
+        "refused: this process was asked to end by signal 2 (SIGINT). \(whatItStartedIsNotKnown(of: program))",
         "cleaned up",
       ], "\(lines)")
   }
@@ -894,7 +897,8 @@ func aSecondSignalLeavesTheFolderOfWhatWasPrintedAndWhatTheProgramStartedInAnoth
     defer { try? FileManager.default.removeItem(atPath: itsFolder) }
     let rights = try FileManager.default.attributesOfItem(atPath: itsFolder)[.posixPermissions]
     #expect(rights as? Int == 0o700)
-    #expect(try String(contentsOfFile: "\(itsFolder)/output", encoding: .utf8) == "printed\n")
+    let textOfOutput = try String(contentsOfFile: "\(itsFolder)/output", encoding: .utf8)
+    #expect(textOfOutput == "printed\n")
   }
 }
 
@@ -934,7 +938,8 @@ func aSignalIgnoredWhenTheProcessBeganStaysIgnoredInItAndInItsPrograms(signal: S
     let text = try textInOneLog(
       of: ignoring + (try testProgram(in: .ignoredFromTheStart(file: file, signal: signal))))
     #expect(text == "the work went on\ncleaned up")
-    #expect((try? String(contentsOfFile: file, encoding: .utf8)) == "survived\n")
+    let textOfFile = try? String(contentsOfFile: file, encoding: .utf8)
+    #expect(textOfFile == "survived\n")
   }
 }
 
@@ -1048,7 +1053,8 @@ func aSignalThatHasAHandlerIsNotTakenAndTheFirstStartSaysSo(name: String, signal
     for other in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] where other != number {
       #expect(!isHandled(other, by: handler))
       var now = sigaction()
-      try #require(unsafe sigaction(other, nil, &now) == 0)
+      let read = unsafe sigaction(other, nil, &now)
+      try #require(read == 0)
       #expect(now.sa_flags & Int32(SA_SIGINFO) == 0, "signal \(other)")
     }
     _ = signal(number, SIG_DFL)

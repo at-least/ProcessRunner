@@ -43,7 +43,8 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
         ["sort"], input: names, output: uses.contains("output") ? .file(written) : nowhere,
         errors: uses.contains("errors") ? .file(written) : nowhere)
     }
-    #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+    let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+    #expect(textOfNames == "b\na\n")
     #if canImport(Darwin)
       if path.hasPrefix("/dev/") {
         #expect(refused == refusalOfTheInputsDescriptor(path, as: uses[0]))
@@ -136,7 +137,8 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
               + "the file itself"
           #endif
           #expect(refused == wanted)
-          #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+          let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+          #expect(textOfNames == "b\na\n")
         }
         close(opened)
       }
@@ -165,7 +167,8 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
             == "cannot start sort: its input and its output (\(names)) are one file, \(input), which the system empties before "
             + "the program reads it: give another file in output:, and put that in the place of \(names) once the program has "
             + "ended with exit status 0")
-        #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+        let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+        #expect(textOfNames == "b\na\n")
       }
     }
   }
@@ -192,7 +195,8 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
           }
           dup2(own, 1)
           #expect(refused == nil)
-          #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\nc\n")
+          let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+          #expect(textOfNames == "b\na\nc\n")
         }
       }
     }
@@ -233,8 +237,10 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
       }
       dup2(own, 1)
       #expect(refused == nil)
-      #expect(try String(contentsOfFile: output, encoding: .utf8) == "a\nb\n")
-      #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+      let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+      #expect(textOfOutput == "a\nb\n")
+      let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+      #expect(textOfNames == "b\na\n")
     }
   }
 }
@@ -265,7 +271,8 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
             == "cannot start true: its input and its errors (/dev/stdout) are one file, \(names), which the system empties before "
             + "the program reads it: give errors: another file")
       #endif
-      #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+      let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+      #expect(textOfNames == "b\na\n")
     }
   }
 }
@@ -320,7 +327,8 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
             == "cannot start sort: its input and its output are one file, \(file), which the system empties before the program "
             + "reads it: give another file in output:, and put that in the place of \(file) once the program has ended with exit "
             + "status 0")
-        #expect(try String(contentsOfFile: file, encoding: .utf8) == text)
+        let textOfFile = try String(contentsOfFile: file, encoding: .utf8)
+        #expect(textOfFile == text)
       }
     }
   }
@@ -341,8 +349,10 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
       }
       dup2(own, 1)
       #expect(refused == nil)
-      #expect(try String(contentsOfFile: output, encoding: .utf8) == "ran\nerr\n")
-      #expect(try String(contentsOfFile: tool, encoding: .utf8) == text)
+      let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+      #expect(textOfOutput == "ran\nerr\n")
+      let textOfTool = try String(contentsOfFile: tool, encoding: .utf8)
+      #expect(textOfTool == text)
     }
   }
 }
@@ -380,7 +390,8 @@ private func counted(_ text: String) -> String {
         == "cannot start rm -f \(kept)\\0old: word 3 of its words, \(counted("\(kept)\0old")), \(endsAtANUL)"
         + "\(counted(kept)): \(splitOrGive("word"))")
     for file in [kept, output] {
-      #expect(try String(contentsOfFile: file, encoding: .utf8) == "before")
+      let textOfFile = try String(contentsOfFile: file, encoding: .utf8)
+      #expect(textOfFile == "before")
     }
     #expect(
       refusal { try run(["true\0false"], output: nowhere, errors: nowhere) }
@@ -446,7 +457,8 @@ func aPathThatHoldsANULIsRefusedAndTheOneBeforeItIsNeitherReadNorEmptied(use: St
       refused
         == "cannot start true: \(which), \(counted(path)), \(endsAtANUL)\(counted(before)): \(splitOrGive("path"))"
     )
-    #expect(try String(contentsOfFile: file, encoding: .utf8) == "before")
+    let textOfFile = try String(contentsOfFile: file, encoding: .utf8)
+    #expect(textOfFile == "before")
   }
 }
 
@@ -557,7 +569,8 @@ private func printed(by place: Place, startedWith entries: [[UInt8]]) throws -> 
     defer { unsafe posix_spawn_file_actions_destroy(&actions) }
     unsafe posix_spawn_file_actions_addopen(&actions, 1, output, O_WRONLY | O_CREAT, 0o600)
     var pid = pid_t()
-    try #require(unsafe posix_spawn(&pid, itsWords[0], &actions, nil, words, variables) == 0)
+    let status = unsafe posix_spawn(&pid, itsWords[0], &actions, nil, words, variables)
+    try #require(status == 0)
     try #require(waitpid(pid, nil, 0) == pid)
     return Array(try Data(contentsOf: URL(fileURLWithPath: output)))
   }
@@ -652,9 +665,11 @@ func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
       try run(["mkdir", "\(folder)/\(name)"], output: nowhere, errors: .ofThisProcess)
       try makeFileThatRuns("\(folder)/\(name)/\(tool)", holding: "#!/bin/sh\necho ran\n")
     }
-    #expect(try answer(["bin/\(tool)"], in: folder) == "ran")
+    let answered = try answer(["bin/\(tool)"], in: folder)
+    #expect(answered == "ran")
     let itsPath = ProgramEnvironment.only(["PATH": "/no-such-folder-of-the-tests:\(itsFolder)"])
-    #expect(try answer([tool], in: folder, environment: itsPath) == "ran")
+    let answeredByItsPath = try answer([tool], in: folder, environment: itsPath)
+    #expect(answeredByItsPath == "ran")
   }
 }
 
@@ -723,32 +738,36 @@ func aStartThatTheSystemRefusesHasEmptiedTheFilesBeforeTheCauseAndOneThatTheLibr
       #expect(throws: Refused.self) { try start() }
       return try [output, errors].map { try String(contentsOfFile: $0, encoding: .utf8) }
     }
-    #expect(
-      try left {
-        try run(["\(folder)/none"], output: .file(output), errors: .file(errors))
-      } == ["before", "before"])
-    #expect(
-      try left { try run([tool], output: .file(output), errors: .file(errors)) } == ["", ""])
+    let leftByNoProgram = try left {
+      try run(["\(folder)/none"], output: .file(output), errors: .file(errors))
+    }
+    #expect(leftByNoProgram == ["before", "before"])
+    let leftByOneOfNoInterpreter = try left {
+      try run([tool], output: .file(output), errors: .file(errors))
+    }
+    #expect(leftByOneOfNoInterpreter == ["", ""])
     // root may enter it
     if isNotRoot {
       let closed = "\(folder)/closed"
       try FileManager.default.createDirectory(atPath: closed, withIntermediateDirectories: false)
-      try #require(unsafe chmod(closed, 0) == 0)
+      let status = unsafe chmod(closed, 0)
+      try #require(status == 0)
       // so that it can be removed with the folder it is in
       defer { unsafe chmod(closed, 0o700) }
-      #expect(
-        try left { try run(["true"], in: closed, output: .file(output), errors: .file(errors)) }
-          == ["", ""])
+      let leftByAClosedFolder = try left {
+        try run(["true"], in: closed, output: .file(output), errors: .file(errors))
+      }
+      #expect(leftByAClosedFolder == ["", ""])
     }
-    #expect(
-      try left {
-        try run(["true"], output: .file(output), errors: .file("\(folder)/none/errors"))
-      } == ["", "before"])
-    #expect(
-      try left {
-        _ = try Running(
-          ["true"], input: "\(folder)/none", output: .file(output), errors: .file(errors))
-      } == ["before", "before"])
+    let leftByNoErrors = try left {
+      try run(["true"], output: .file(output), errors: .file("\(folder)/none/errors"))
+    }
+    #expect(leftByNoErrors == ["", "before"])
+    let leftByNoInput = try left {
+      _ = try Running(
+        ["true"], input: "\(folder)/none", output: .file(output), errors: .file(errors))
+    }
+    #expect(leftByNoInput == ["before", "before"])
   }
 }
 
@@ -762,7 +781,8 @@ func aStartThatTheSystemRefusesHasEmptiedTheFilesBeforeTheCauseAndOneThatTheLibr
       let tool = "\(folder)/tool"
       try makeFileThatRuns(tool, holding: "#!/no-such-folder-of-the-tests/sh\n")
       try Data("before".utf8).write(to: URL(fileURLWithPath: output))
-      try #require(unsafe mkfifo(errors, 0o600) == 0)
+      let status = unsafe mkfifo(errors, 0o600)
+      try #require(status == 0)
       Thread {
         var status = stat()
         while unsafe stat(output, &status) == 0, status.st_size > 0 { usleep(1_000) }
@@ -779,7 +799,8 @@ func aStartThatTheSystemRefusesHasEmptiedTheFilesBeforeTheCauseAndOneThatTheLibr
         refused?.hasPrefix(
           "cannot start \(tool): No such file or directory: the program is there, but not what ")
           == true)
-      #expect(try String(contentsOfFile: output, encoding: .utf8) == "meanwhile")
+      let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+      #expect(textOfOutput == "meanwhile")
     }
   }
 }

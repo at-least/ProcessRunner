@@ -48,13 +48,15 @@ enum TextWithCommands: String, CaseIterable {
     switch self {
     case .ofAFileThatMayNotBeWritten:
       try Data().write(to: URL(fileURLWithPath: tool))
-      try #require(unsafe chmod(tool, 0) == 0)
+      let status = unsafe chmod(tool, 0)
+      try #require(status == 0)
       let text = try #require(
         refusal { try run(["true"], output: .file(tool), errors: .ofThisProcess) })
       try look(text, [["drwx", folder, "----------", tool]])
     case .ofAFolderThatMayNotBeEntered:
       try FileManager.default.createDirectory(atPath: tool, withIntermediateDirectories: false)
-      try #require(unsafe chmod(tool, 0) == 0)
+      let status = unsafe chmod(tool, 0)
+      try #require(status == 0)
       // so that it can be removed with the folder it is in
       defer { unsafe chmod(tool, 0o700) }
       let text = try #require(

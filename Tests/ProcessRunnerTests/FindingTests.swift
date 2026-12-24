@@ -245,7 +245,8 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
       + "(\(showsIt)): give \(use): another file. Or the system refused the program, and something has written to that "
       + "file since this start emptied it: look at the program with ls -l /bin/sh and file /bin/sh, \(manual), and at who "
       + "writes to the file with \(whoWrites)")
-  #expect(try String(contentsOfFile: written, encoding: .utf8) == "since")
+  let textOfWritten = try String(contentsOfFile: written, encoding: .utf8)
+  #expect(textOfWritten == "since")
   // no file holds anything where nothing was written since
   #expect(
     refusalWithEPERM(output: .file(empty), errors: .file(empty))
@@ -307,7 +308,8 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
     ["sh", "-c", "sleep \(1.5 * (Running.timeOfATurn / .seconds(1))); exit 4"],
     output: .ofThisProcess,
     errors: .ofThisProcess)
-  #expect(try program.waitWithNoBound() == .exited(4))
+  let itsEnd = try program.waitWithNoBound()
+  #expect(itsEnd == .exited(4))
 }
 
 /// A time that was measured is said to the thousandth of a second; one shorter than that is said whole, and not as none.
