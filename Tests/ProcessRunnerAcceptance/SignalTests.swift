@@ -830,12 +830,12 @@ func aSecondSignalLeavesTheFolderOfWhatWasPrintedAndWhatTheProgramStartedInAnoth
     #expect(text == "came first\nprograms signaled first\ncame again\nprograms signaled again")
     #expect(try wasRunningAndIsKilled(try processNamed(in: "\(file).pid")))
     let itsFolder = try String(contentsOfFile: file, encoding: .utf8)
-    // it is removed below
+    // so that nothing else is removed
     try #require(URL(fileURLWithPath: itsFolder).lastPathComponent.hasPrefix("process-runner-"))
+    defer { try? FileManager.default.removeItem(atPath: itsFolder) }
     let rights = try FileManager.default.attributesOfItem(atPath: itsFolder)[.posixPermissions]
     #expect(rights as? Int == 0o700)
     #expect(try String(contentsOfFile: "\(itsFolder)/output", encoding: .utf8) == "printed\n")
-    try FileManager.default.removeItem(atPath: itsFolder)
   }
 }
 
@@ -1008,6 +1008,10 @@ private let isTheTestsHandlerCalled = Atomic<Bool>(false)
     let handler: @convention(c) (Int32) -> Void = { _ in
       isTheTestsHandlerCalled.store(true, ordering: .sequentiallyConsistent)
     }
+    // a global is made as it is first used, by a call that allocates and holds a lock: here, and not in the handler, which may
+    // interrupt a thread that has that lock
+    let isCalledBefore = isTheTestsHandlerCalled.load(ordering: .sequentiallyConsistent)
+    #expect(!isCalledBefore)
     try handleSignals()
     for number in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] { _ = signal(number, handler) }
     try handleSignals()
