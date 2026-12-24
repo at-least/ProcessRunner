@@ -675,6 +675,22 @@ func aStartOfTheCleanupIsMadeAfterASignal(place: String) throws {
     lines.contains { $0.hasPrefix("refused: cannot start no-such-program: ") }, "\(lines)")
 }
 
+/// Nothing is wrong that more files would mend. Such a call opens the files of what its program prints before the start, which is
+/// what looks for a signal.
+@Test(arguments: CallThatGivesText.allCases)
+func aCallAfterASignalWithNoFileLeftIsRefusedForTheSignalAndNotForTheFiles(call: CallThatGivesText)
+  throws
+{
+  let (lines, _) = try signalled(
+    in: "prints-after-a-signal-with-no-file-left-to-open", by: "\(call)")
+  #expect(
+    lines == [
+      "came first", "programs signaled first", "the end of its refusal: none", noCauseGiven,
+      "refused: ended by signal 2: echo printed was not started, as no work is begun after a signal",
+      "cleaned up",
+    ], "\(lines)")
+}
+
 /// Its end is not taken for one the work goes on after.
 @Test func aProgramThatEndsAsASignalComesEndsItsWaitAsAnyTheSignalEnded() throws {
   let (lines, _) = try signalled(in: "ends-as-the-signal-comes")
@@ -808,6 +824,7 @@ private let placesThatNeedASignal:
   [(place: String, second: String?, signal: String, said: String)] =
     [
       "let-go-after-the-signal", "let-go-in-the-cleanup", "refused-as-the-signal-comes", "group",
+      "prints-after-a-signal-with-no-file-left-to-open",
       "in-a-wait", "gives-a-second-report", "in-the-wait-of-run",
       "attempts-one-that-sends-the-signal", "with-no-report",
       "other-group", "twice",

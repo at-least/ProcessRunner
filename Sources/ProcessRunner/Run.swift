@@ -324,6 +324,11 @@ struct Printed {
     func made(_ name: FileOfAStart.Use, for holds: [FileOfAStart.Use]) throws -> PrintedFile {
       let path = "\(scratch)/\(name.rawValue)"
       do { return try PrintedFile(making: path, for: holds, bound: bytes) } catch {
+        // the start, which comes after this, is what looks for a signal: a program of the work's is not started after one, whatever
+        // files are left. Looked for here alone, so that a call of no such program says that first after a signal too
+        if atASignal == .endsAsWork, theWorksProgramsWereAskedToEndAtASignal() {
+          throw refusalOfTheSignal(toStart: words)
+        }
         throw RefusedStart(
           words: words, program: "", folder: folder, steps: [], error: error.error
         ).refusal(toOpen: FileOfAStart(use: name, path: path, isOfThisLibrary: true))

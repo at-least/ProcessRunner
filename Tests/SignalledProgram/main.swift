@@ -26,7 +26,8 @@ import Synchronization
 /// empty. That of `ends-one-with-no-file-left-to-open` and of `refused-after-a-signal-with-still-no-file-left-to-open`
 /// is the call that the place makes, as the `switch` of each names it. That of
 /// `gives-what-one-printed-past-its-bound-that-has-ended`, of `gives-a-text-that-is-made-shorter-as-it-is-read`, of
-/// `prints-with-few-files-left-to-open` and of `cannot-read-back-what-its-program-printed` is attempt, attemptInOneLog or answer.
+/// `prints-with-few-files-left-to-open`, of `prints-after-a-signal-with-no-file-left-to-open` and of
+/// `cannot-read-back-what-its-program-printed` is attempt, attemptInOneLog or answer.
 /// The fourth of `prints-with-few-files-left-to-open` is how many files are left, and that of
 /// `gives-what-one-printed-past-its-bound-that-has-ended` and of `cannot-read-back-what-its-program-printed` is the exit status of
 /// its program. Of `cannot-read-back-what-its-program-printed` the fifth is a script in perl by which that writes
@@ -2003,6 +2004,11 @@ func work() throws {
         "sh", "-c", #"touch "$1"; echo printed"#, "sh", file,
       ])
     }
+  case "prints-after-a-signal-with-no-file-left-to-open":
+    // no start has taken the signals before this
+    try handleSignals()
+    try raiseSIGINT()
+    try withNoFileLeftToOpen { try sayWhatTheCallOfTheThirdWordGives(of: ["echo", "printed"]) }
   #if os(Linux)
     case "waited-for-elsewhere-as-it-is-killed-first":
       let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
