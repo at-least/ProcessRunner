@@ -125,8 +125,9 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
     return inWords(withTheAdvice: advice)
   }
 
-  /// The bound that it ran past or that its caller ended it, whether it was killed, and all that `mayStillRun` says. Of `description` the
-  /// advice alone is left out, which names arguments of this library's calls.
+  /// The bound that it ran past or that its caller ended it, whether it was killed, and all that `mayStillRun` says, with what that one
+  /// advises. Of `description` this alone is left out: the advice to end what the program waited for, and which arguments of this
+  /// library's calls give it longer.
   ///
   /// For a library or a tool that starts programs for its own callers: they have no `stoppingAfter:` or `endingWithin:` to give, and it
   /// puts behind this what they can do. It follows "ended with" too, and ends without a full stop.
