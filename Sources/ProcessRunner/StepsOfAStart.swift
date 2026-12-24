@@ -53,6 +53,16 @@ struct FileOfAStart {
   /// so a program's output and its errors can share a file.
   var flags: Int32 { use == .input ? O_RDONLY : O_WRONLY | O_CREAT | O_TRUNC | O_APPEND }
 
+  /// Whether a start empties it, as `flags` ask. macOS does not by a path that names a descriptor: it opens that descriptor
+  /// again, and leaves what its file holds.
+  var isEmptied: Bool {
+    #if canImport(Darwin)
+      use != .input && path.descriptorItNames == nil
+    #else
+      use != .input
+    #endif
+  }
+
   /// For the look for the cause of a refused start, which gives no program the file. It empties none, as another program may
   /// have written there since the start emptied it. And it waits for no pipe with a name, as who had its other end may be
   /// gone by now.
@@ -162,8 +172,7 @@ func causeOfAStartRefused(with error: Int32, of steps: [StepOfAStart]) -> CauseO
     case error: return .step(step)
     case errorOfThePath:
       done.append(step)
-      if error == EPERM, case .opens(let file) = step, file.use != .input, isRegularFile(file.path)
-      {
+      if error == EPERM, case .opens(let file) = step, file.isEmptied, isRegularFile(file.path) {
         mayHaveStopped = true
         if notEmptied == nil, file.holdsSomethingThoughItWasToBeEmptied { notEmptied = file }
       }

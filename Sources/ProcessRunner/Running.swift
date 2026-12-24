@@ -141,7 +141,11 @@ public struct Running: ~Copyable, Sendable {
   /// A device, as /dev/null or a terminal, holds nothing to empty, and may be both.
   /// A path that names a descriptor is opened in the program, which has its input as 0 by then: one is seen by the spellings
   /// /dev/stdin, /dev/fd/0 and /proc/self/fd/0. Spelled otherwise, as by a link to /dev/stdin, by /dev/./stdin or by
-  /// /proc/thread-self/fd/0, it is not seen, and Linux empties the input and starts the program.
+  /// /proc/thread-self/fd/0, it is not seen, and Linux empties the input and starts the program. macOS empties no file by a
+  /// path that names a descriptor, and refuses to open one for writing that is open for reading alone, as the program's input
+  /// is. There it is the spelling of `input` that counts: the file that this process has as its own input is seen by those
+  /// names alone. With `input: "/dev/./stdin"`, or a link to /dev/stdin, and that file's own path in `output` or `errors`, it is
+  /// emptied and the program started.
   ///
   /// A refused start may have emptied the files of `output` and `errors` all the same, or made them. It has where the
   /// system refused the program itself, as a script whose interpreter is not there, or the folder it was to start in: the
@@ -150,8 +154,8 @@ public struct Running: ~Copyable, Sendable {
   /// `input` or `output`, neither is. Neither is where the system could make no process, as at a limit of processes, nor
   /// where this library refused the start before it asked the system: each refusal said above and below, and that of a
   /// folder that is not there, of a program that is not found or may not be run, and of a start after a signal. The file of
-  /// `input` is emptied by no refused start but one whose `output` or `errors` names it by its descriptor in a spelling
-  /// that is not seen, as said above.
+  /// `input` is emptied by no refused start but one where it is not seen that `output` or `errors` is that file too, as said
+  /// above.
   ///
   /// A start is refused before its files are emptied too where the system keeps the end of no program: where this process
   /// ignored SIGCHLD itself or handles it with SA_NOCLDWAIT, and on Linux also where it was started with SIGCHLD ignored. On

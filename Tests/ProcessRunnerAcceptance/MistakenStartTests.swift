@@ -4,9 +4,17 @@ import Testing
 
 // MARK: one file as input and as output
 
+#if canImport(Darwin)
+  /// By the system, which opens the descriptor again: that is the program's input by then, open for reading alone.
+  private func refusalOfTheInputsDescriptor(_ path: String, as use: String) -> String {
+    "cannot start sort or open \(path): Permission denied: it is the file of its \(use) that cannot be opened: that names "
+      + "descriptor 0, which is open in the program by then, but not for writing: give another file in \(use):"
+  }
+#endif
+
 /// The system would empty the file as it opens it for the output, after it was opened as the input and before the program
 /// reads it. By either link the path is another than the input's, and by its descriptor it is the input's in the program
-/// alone.
+/// alone: macOS empties nothing by that, and refuses to open it.
 @Test(
   arguments: ["its own path", "a link", "a hard link", "/dev/stdin", "/dev/fd/0"],
   [["output"], ["errors"], ["output", "errors"]])
@@ -35,6 +43,12 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
         errors: uses.contains("errors") ? .file(written) : nowhere)
     }
     #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+    #if canImport(Darwin)
+      if path.hasPrefix("/dev/") {
+        #expect(refused == refusalOfTheInputsDescriptor(path, as: uses[0]))
+        return
+      }
+    #endif
     let asWritten = written == names ? "" : " (\(written))"
     let its = uses.map { "its \($0)\(asWritten)" }.joined(separator: " and ")
     // what a program had printed as it failed is not to stand in the place of what it reads, nor are its errors
@@ -70,10 +84,17 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
           "the file which this process has as its standard input"
         ),
       ] {
-        #expect(
-          refusal {
-            _ = try Running(["sort"], input: input, output: .file(output), errors: nowhere)
+        let refused = refusal {
+          _ = try Running(["sort"], input: input, output: .file(output), errors: nowhere)
+        }
+        #if canImport(Darwin)
+          if output != names {
+            #expect(refused == refusalOfTheInputsDescriptor(output, as: "output"))
+            continue
           }
+        #endif
+        #expect(
+          refused
             == "cannot start sort: its input and its output\(shown) are one file, \(input), which the system empties before the "
             + "program reads it: give another file in output:, and put that in the place of \(place) once the program has ended "
             + "with exit status 0")
@@ -118,6 +139,37 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
       dup2(own, 1)
       #expect(refused == nil)
       #expect(try String(contentsOfFile: output, encoding: .utf8) == "a\nb\n")
+      #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
+    }
+  }
+}
+
+/// The program's output is this process's own there, whose name its errors have. Linux empties the file by that name, and
+/// macOS leaves what it holds. In a process of its own, as its output is the input here.
+@Test func errorsThatNameTheOutputOfThisProcessWhichIsTheInputAreRefusedWhereThatWouldEmptyIt()
+  async
+{
+  await #expect(processExitsWith: .success) {
+    try inFolder { folder in
+      let names = "\(folder)/names.txt"
+      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+      let (own, itsInput) = (dup(1), unsafe open(names, O_WRONLY | O_APPEND))
+      dup2(itsInput, 1)
+      let refused = refusal {
+        let end = try Running(
+          ["true"], input: names, output: .ofThisProcess, errors: .file("/dev/stdout")
+        ).wait(stoppingAfter: secondsThatOnlyAFaultTakes)
+        #expect(end == .exited(0))
+      }
+      dup2(own, 1)
+      #if canImport(Darwin)
+        #expect(refused == nil)
+      #else
+        #expect(
+          refused
+            == "cannot start true: its input and its errors (/dev/stdout) are one file, \(names), which the system empties before "
+            + "the program reads it: give another file in errors:")
+      #endif
       #expect(try String(contentsOfFile: names, encoding: .utf8) == "b\na\n")
     }
   }

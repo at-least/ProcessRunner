@@ -163,6 +163,14 @@ extension FileOfAStart {
         return "that names descriptor \(named), which is closed in the program by then: \(mend)"
       }
     #endif
+    #if canImport(Darwin)
+      // it opens the descriptor again, and only for what that is open for: nobody's rights to a file are asked
+      if error == EACCES, let named = path.descriptorItNames {
+        return
+          "that names descriptor \(named), which is open in the program by then, but not for \(use == .input ? "reading" : "writing"): "
+          + another
+      }
+    #endif
     let fromRoot = fromTheRoot(path)
     let file = quotedForAShell(fromRoot)
     switch error {

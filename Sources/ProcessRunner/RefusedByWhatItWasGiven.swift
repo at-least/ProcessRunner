@@ -9,7 +9,7 @@ func refuseToEmptyTheInput(
 ) throws(Refused) {
   guard isRegularFile(input) else { return }
   let files = filesAsTheProgramHasThem(steps)
-  let written = files.filter { $0.file.use != .input && isOneFile($0.path, input) }.map(\.file)
+  let written = files.filter { $0.file.isEmptied && isOneFile($0.path, input) }.map(\.file)
   if written.isEmpty { return }
   let its = written.map {
     "its \($0.use.rawValue)\($0.path.bytesAre(input) ? "" : " (\($0.path))")"
