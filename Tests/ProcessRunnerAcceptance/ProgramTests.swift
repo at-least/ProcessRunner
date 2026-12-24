@@ -287,6 +287,12 @@ private let saidInAFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] 
 
 private let saidOfAClosedFolder: [(use: PathReadInItsFolder, said: String)] = [
   (
+    .programInAClosedFolder,
+    "refused: cannot start ./closed/tool: ./closed/tool cannot be looked at, as this process may not enter ./closed: give it the "
+      + "right to (ls -ld ./closed shows who has it), or give the path of a file that this process may run. The path ./closed/tool "
+      + "\(runTheseThere)\nls -ld ./closed shows d---------\nthe work went on"
+  ),
+  (
     .outputInAClosedFolder,
     "refused: \(endingAtOnce) or open closed/output: Permission denied: it is the file of its output that cannot be "
       + "opened: this process may not write it, or make it in its folder: give it the right to (ls -ld closed closed/output "
@@ -629,19 +635,28 @@ func aWaitWithNoBoundGivesTheEndOfAProgramThatEndsByItself(script: String, wante
 
 /// What a start finds at the path of a program that is no file which runs, and what its refusal says of it.
 enum FoundAtThePathOfAProgram: String, CaseIterable {
-  case nothing, aLinkToNothing, aFolder, aPipe, aFileWithNoRightToRun,
-    aFileInAFolderThatMayNotBeEntered
+  case nothing, aFileInThePlaceOfItsFolder, aLinkToNothing, aFolder, aPipe, aFileWithNoRightToRun,
+    aFileInAFolderThatMayNotBeEntered, aLinkIntoAFolderThatMayNotBeEntered
 
   func make(at path: String) throws {
     let words: [String] =
       switch self {
       case .nothing: ["true"]
+      case .aFileInThePlaceOfItsFolder:
+        ["sh", "-c", #"rmdir "$(dirname "$1")" && touch "$(dirname "$1")""#, "sh", path]
       case .aLinkToNothing: ["ln", "-s", "none", path]
       case .aFolder: ["mkdir", path]
       case .aPipe: ["mkfifo", path]
       case .aFileWithNoRightToRun: ["touch", path]
       case .aFileInAFolderThatMayNotBeEntered:
         ["sh", "-c", #"touch "$1" && chmod 0 "$(dirname "$1")""#, "sh", path]
+      // by two links: ls -ld would show the first alone, whose own rights say nothing
+      case .aLinkIntoAFolderThatMayNotBeEntered:
+        [
+          "sh", "-c",
+          #"cd "$(dirname "$1")" && mkdir -p closed/in && ln -s closed/in linked && ln -s linked/tool "$1" && chmod 0 closed"#,
+          "sh", path,
+        ]
       }
     try run(words, output: nowhere, errors: .ofThisProcess)
   }
@@ -649,6 +664,8 @@ enum FoundAtThePathOfAProgram: String, CaseIterable {
   func said(at path: String, orGive another: String) -> String {
     switch self {
     case .nothing: "is not there: \(another)"
+    case .aFileInThePlaceOfItsFolder:
+      "cannot be there, as a file stands where that path has a folder: \(another)"
     case .aLinkToNothing: "is a link to what is not there: make that, or \(another)"
     case .aFolder: "is a folder, not a file: \(another)"
     case .aPipe: "is a device, a pipe or a socket, not a file that runs: \(another)"
@@ -657,21 +674,31 @@ enum FoundAtThePathOfAProgram: String, CaseIterable {
         + "unless its disk is mounted to run nothing (noexec) or another rule of the system's refuses it, as an access list or one of "
         + "SELinux; or \(another)"
     case .aFileInAFolderThatMayNotBeEntered:
-      "cannot be looked at, as this process may not enter a folder above it: give it the right to, or \(another)"
+      isBehind(URL(fileURLWithPath: path).deletingLastPathComponent().path, orGive: another)
+    case .aLinkIntoAFolderThatMayNotBeEntered:
+      isBehind("\(path.dropLast("/a tool".count))/closed", orGive: another)
     }
+  }
+
+  private func isBehind(_ closed: String, orGive another: String) -> String {
+    "cannot be looked at, as this process may not enter \(closed): give it the right to (ls -ld \(quoted(closed)) shows who has it), or \(another)"
+  }
+
+  var isOfAClosedFolder: Bool {
+    self == .aFileInAFolderThatMayNotBeEntered || self == .aLinkIntoAFolderThatMayNotBeEntered
   }
 }
 
 @Test(arguments: FoundAtThePathOfAProgram.allCases)
 func aProgramNamedByItsPathIsRefusedWithWhatIsFoundThere(found: FoundAtThePathOfAProgram) throws {
-  if found == .aFileInAFolderThatMayNotBeEntered, !isNotRoot {
+  if found.isOfAClosedFolder, !isNotRoot {
     try sayAndCancel("root may enter every folder", inTheCase: "\(#function), \(found)") {
       try Test.cancel("\($0)")
     }
   }
   try inFolder { folder in
     try run(["mkdir", "\(folder)/its"], output: nowhere, errors: .ofThisProcess)
-    defer { unsafe chmod("\(folder)/its", 0o700) }
+    defer { for closed in ["its", "its/closed"] { unsafe chmod("\(folder)/\(closed)", 0o700) } }
     let path = "\(folder)/its/a tool"
     try found.make(at: path)
     #expect(

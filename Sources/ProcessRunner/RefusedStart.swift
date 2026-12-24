@@ -258,19 +258,10 @@ func lookAtTheTemporaryFolder() -> String {
 /// link. Each is looked at by the path as this process reads it.
 private func withWhatItsLinksName(_ path: String) -> String {
   var path = path
-  // the system follows no more
-  for _ in 0..<40 {
-    let root = path.bytesBegin(with: "/") ? "/" : ""
-    let parts = path.parts(betweenBytesOf: "/").filter { !$0.isEmpty }
-    let toNothing = parts.indices.lazy.compactMap { last -> String? in
-      let link = root + parts[...last].joined(separator: "/")
-      guard fileStatus(link) == nil,
-        let named = try? FileManager.default.destinationOfSymbolicLink(atPath: link)
-      else { return nil }
-      let itsFolder = root + parts[..<last].joined(separator: "/")
-      return
-        ([asReadHere(named, in: itsFolder.isEmpty ? nil : itsFolder)] + parts[(last + 1)...])
-        .joined(separator: "/")
+  for _ in 0..<WayToAPath.mostLinks {
+    let way = WayToAPath(path)
+    let toNothing = way.places.lazy.compactMap { place in
+      fileStatus(way.path(upTo: place)) == nil ? way.following(theLinkAt: place) : nil
     }
     guard let followed = toNothing.first else { break }
     path = followed

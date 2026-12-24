@@ -1226,7 +1226,7 @@ private func found(
       )
     }
     let howItIsRead =
-      if case .mayNotBeRunByThisProcess = why {
+      if why.isSaidWithACommand {
         whereTheCommandsAreRun(file)
       } else {
         readInAFolderWithNoPath(

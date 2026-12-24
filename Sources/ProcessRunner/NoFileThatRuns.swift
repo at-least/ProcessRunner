@@ -3,10 +3,13 @@ import Foundation
 /// Why what is at a path is no file that a start runs, by a look that this process makes.
 enum NoFileThatRuns {
   case isNotThere
+  case hasAFileInThePlaceOfAFolder
   case linksToWhatIsNotThere
   case isAFolder
   case isADeviceAPipeOrASocket
   case mayNotBeRunByThisProcess
+  /// With the first folder that this process may not enter on the way there, as this process reads its path.
+  case isBehindAClosedFolder(String)
   /// With the system's number of its error.
   case cannotBeLookedAt(Int32)
 
@@ -16,8 +19,15 @@ enum NoFileThatRuns {
       let error = errno
       var link = stat()
       switch error {
-      case ENOENT where unsafe lstat(path, &link) == 0: self = .linksToWhatIsNotThere
-      case ENOENT, ENOTDIR: self = .isNotThere
+      case ENOENT where unsafe lstat(path, &link) == 0,
+        ENOTDIR where unsafe lstat(path, &link) == 0:
+        self = .linksToWhatIsNotThere
+      case ENOENT: self = .isNotThere
+      case ENOTDIR: self = .hasAFileInThePlaceOfAFolder
+      case EACCES:
+        // none is found where the folder was opened since
+        self =
+          firstClosedFolder(on: path).map { .isBehindAClosedFolder($0) } ?? .cannotBeLookedAt(error)
       default: self = .cannotBeLookedAt(error)
       }
       return
@@ -34,18 +44,36 @@ enum NoFileThatRuns {
   func said(of path: String, orGive another: String) -> String {
     switch self {
     case .isNotThere: "is not there: \(another)"
+    case .hasAFileInThePlaceOfAFolder:
+      "cannot be there, as a file stands where that path has a folder: \(another)"
     case .linksToWhatIsNotThere: "is a link to what is not there: make that, or \(another)"
     case .isAFolder: "is a folder, not a file: \(another)"
     case .isADeviceAPipeOrASocket:
       "is a device, a pipe or a socket, not a file that runs: \(another)"
     case .mayNotBeRunByThisProcess:
       "is a file that this process may not run: \(lettingThisProcessRun([path])); or \(another)"
-    case .cannotBeLookedAt(EACCES):
-      "cannot be looked at, as this process may not enter a folder above it: give it the right to, or \(another)"
+    case .isBehindAClosedFolder(let folder):
+      "cannot be looked at, as \(whoMayEnter(folder)), or \(another)"
     case .cannotBeLookedAt(let error):
       "cannot be looked at: \(unsafe String(cString: strerror(error))): \(another)"
     }
   }
+
+  /// Whether `said(of:orGive:)` gives a command that names the path, or a folder of it, which is run where that is read.
+  var isSaidWithACommand: Bool {
+    switch self {
+    case .mayNotBeRunByThisProcess, .isBehindAClosedFolder: true
+    case .isNotThere, .hasAFileInThePlaceOfAFolder, .linksToWhatIsNotThere, .isAFolder,
+      .isADeviceAPipeOrASocket, .cannotBeLookedAt:
+      false
+    }
+  }
+}
+
+private func whoMayEnter(_ folder: String) -> String {
+  let folder = fromTheRoot(folder)
+  return
+    "this process may not enter \(folder): give it the right to (ls -ld \(quotedForAShell(folder)) shows who has it)"
 }
 
 /// The files are regular ones that this process may not run. Which of the causes it is of is not looked at: a file on such a disk

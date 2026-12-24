@@ -1051,6 +1051,9 @@ func nameAPathReadInThisFolder(of use: PathReadInItsFolder) throws {
     let command = try commandOfTheRefusal(of: ["./text"], #/: (chmod .+?), run as /#)
     try run(["sh", "-c", command], output: nowhere, errors: .ofThisProcess)
     print("once that was run it says \(try answer(["./text"]))")
+  case .programInAClosedFolder:
+    let command = try commandOfTheRefusal(of: ["./closed/tool"], #/\((ls -ld .+?) shows /#)
+    print("\(command) shows \(try answer(["sh", "-c", command]).prefix(10))")
   }
 }
 
