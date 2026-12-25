@@ -153,9 +153,14 @@ func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 {
   signal == SIGINT ? signal : signalThatAsksAnotherGroupToEnd(atTheFirst: signal)
 }
 
-/// What each group that a program of the work's had started beside its own is sent once that program has ended. It is a SIGTERM at a
-/// SIGINT too, which what a shell runs by & ignores: this library has sent the group nothing before, so none is a second signal of its
-/// own. Where this process began with SIGTERM ignored the group ignores that as its program does, and is sent the signal that came.
+/// What each group that a program of the work's had started beside its own is sent once that program has ended, where a signal has come
+/// by then. It is a SIGTERM at a SIGINT too, as what a shell runs by & ignores the SIGINT. What that costs, whichever of the two is sent:
+/// the program may have asked the group itself, and one that handles signals as this library does then takes a second SIGINT, or
+/// SIGTERM, as the word to end at once, with its cleanup undone.
+///
+/// Where this process began with SIGTERM ignored the group ignores that as its program does, and is sent the signal that came. What that
+/// costs: a group that takes SIGTERM by itself and not the signal that came ends at once there, with its cleanup undone, or, where it
+/// ignores that one, as what a shell runs by & does a SIGINT, is asked by nothing, and is killed once its time to end is over.
 func signalThatAsksAnotherGroupToEnd(atTheFirst signal: Int32) -> Int32 {
   signalWasIgnoredWhenTheProcessBegan(SIGTERM) == 1 ? signal : SIGTERM
 }

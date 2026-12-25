@@ -7,14 +7,17 @@ import Testing
 /// The file that the programs of a place write, by its path in the folder that `signalled(in:)` has the place run in.
 private let itsFile = "file"
 
-/// What a place of the test program prints in which a signal comes, and what is in `itsFile` then.
+/// What a place of the test program prints in which a signal comes, and what is in `itsFile` then. The place may be begun with SIGTERM
+/// ignored.
 private func signalled(
-  in place: Place, endingWith wanted: End = .exited(128 + SIGINT),
+  in place: Place, whereSIGTERMWasIgnored: Bool = false,
+  endingWith wanted: End = .exited(128 + SIGINT),
   sourceLocation: SourceLocation = #_sourceLocation
 ) throws -> (lines: [String], file: String?) {
   try inFolder { folder in
     let text = try textInOneLog(
-      of: try testProgram(in: place), in: folder, endingWith: wanted,
+      of: (whereSIGTERMWasIgnored ? ["sh", "-c", "trap '' TERM; exec \"$@\"", "sh"] : [])
+        + (try testProgram(in: place)), in: folder, endingWith: wanted,
       sourceLocation: sourceLocation)
     return (
       text.split(separator: "\n").map(String.init),
@@ -370,28 +373,44 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: Place) throws {
 /// What the program started in a group of its own is sent, in a process that began with SIGTERM ignored or not. The group goes on at each
 /// signal and writes it, and is let end once it has written one.
 private func signalsSentToAnotherGroup(
-  whereSIGTERMWasIgnored: Bool, _ signal: SignalToEnd?, isOfTheCleanup: Bool = false
-) throws -> String {
-  try inFolder { folder in
-    let file = "\(folder)/file"
-    _ = try textInOneLog(
-      of: (whereSIGTERMWasIgnored ? ["sh", "-c", "trap '' TERM; exec \"$@\"", "sh"] : [])
-        + (try testProgram(
-          in: .otherGroupThatWritesItsSignals(
-            file: file, signal: signal, isOfTheCleanup: isOfTheCleanup))),
-      endingWith: .exited(signal.map { 128 + $0.number } ?? 0))
-    return try String(contentsOfFile: file, encoding: .utf8)
-  }
+  whereSIGTERMWasIgnored: Bool, _ signal: SignalToEnd?, isOfTheCleanup: Bool = false,
+  by call: EndOfOneThatStartedAGroup = .end
+) throws -> String? {
+  try signalled(
+    in: .otherGroupThatWritesItsSignals(
+      file: itsFile, signal: signal, isOfTheCleanup: isOfTheCleanup, by: call),
+    whereSIGTERMWasIgnored: whereSIGTERMWasIgnored,
+    endingWith: .exited(signal.map { 128 + $0.number } ?? 0)
+  ).file
 }
 
 /// What a program starts has SIGTERM ignored too then, as the program has. One that does not take it by itself would be asked by
-/// nothing, and killed with its cleanup undone.
-@Test(arguments: [SignalToEnd.int, .hup, .pipe])
+/// nothing, and killed with its cleanup undone. So it is with each call that ends the program, and where that was asked before the signal.
+@Test(arguments: [
+  (SignalToEnd.int, EndOfOneThatStartedAGroup.end), (.hup, .end), (.pipe, .end),
+  (.hup, .endWhatItStartedThenItself), (.hup, .killThenEndWhatItStarted),
+  (.hup, .askToEndBeforeTheSignal),
+])
 func whereTheProcessBeganWithSIGTERMIgnoredWhatAProgramStartedInAnotherGroupIsSentTheSignalThatCame(
-  signal: SignalToEnd
+  signal: SignalToEnd, call: EndOfOneThatStartedAGroup
 ) throws {
-  let sent = try signalsSentToAnotherGroup(whereSIGTERMWasIgnored: true, signal)
+  let sent = try signalsSentToAnotherGroup(whereSIGTERMWasIgnored: true, signal, by: call)
   #expect(sent == "\(signal.rawValue)\n")
+}
+
+/// No signal has come as the program is asked by SIGTERM, which it takes by itself, and one comes before it ends: what it started in
+/// another group is asked by that one. It is asked while `came` still runs on another thread: a group that ended during a hold for that
+/// could have its number given to another, which would be sent the signal.
+@Test func aSignalThatComesAsAProgramIsEndedAsksWhatThatStartedInAnotherGroupWithNoHoldForCame()
+  throws
+{
+  let (lines, file) = try signalled(
+    in: .aSignalComesAsOneThatStartedAGroupIsEnded(file: itsFile), whereSIGTERMWasIgnored: true,
+    endingWith: .exited(128 + SIGHUP))
+  #expect(file == "HUP\n", "\(lines)")
+  // the thread of the signal says that the programs were asked only after the call that ends the program may go on
+  let others = lines.filter { $0 != "programs signaled first" }
+  #expect(others.prefix(2) == ["came first", "ended is called"], "\(lines)")
 }
 
 /// Also at a SIGINT, which a shell without job control has ignored in what it runs by &: that would be asked by nothing. And in a process

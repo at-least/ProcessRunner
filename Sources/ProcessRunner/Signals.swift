@@ -215,9 +215,13 @@ func tell(of program: EndedProgram) {
 /// Where this process began with SIGTERM ignored, its programs ignore it too, so there they are asked by the signal that
 /// came, whichever of the other three it was, and one that cleans up at SIGTERM alone ends at once with its cleanup undone. What
 /// they started in groups of their own ignores it as they do, and is asked by the signal that came too, once its program has
-/// ended. In a process that did not begin so that is asked by SIGTERM, whichever signal came, a SIGINT too.
-/// Letting go of a program, a wait past its time and `Running.askToEnd()` send SIGTERM there too: one that does not take
-/// it by itself is not asked by it, and is killed once its time to end is over.
+/// ended. Where no signal has come by then, and for a program of the cleanup's after one too, letting go of a program, each call
+/// that ends one, a wait past its time and `Running.askToEnd()` send SIGTERM, in a process that began with that ignored as well: what
+/// does not take it by itself is not asked by it there, and is killed once its time to end is over, also where a signal comes after
+/// that SIGTERM.
+///
+/// In a process that did not begin with SIGTERM ignored, what the programs started in groups of their own is asked by SIGTERM,
+/// whichever signal came, a SIGINT too.
 ///
 /// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs, the cleanup's too, and ends this
 /// process at once, with its cleanup undone. A folder of `attempt`, `attemptInOneLog` or `answer` stays then, with what the

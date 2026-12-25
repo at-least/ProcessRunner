@@ -166,8 +166,9 @@ public struct Running: ~Copyable, Sendable {
     }
     let group = endGroup(droppingThoseGoneFrom: &others.found)
     ended.isKilled = ended.isKilled || group.isKilled
-    // asked here, as a signal may have come while the program's own group was ended
-    let came = aSignalAskedItToEnd() ? interruptingSignal : nil
+    // read here, as a signal may have come while the program's own group was ended. Not held for its handler, which another thread may
+    // be in: a group that ends meanwhile may have its number given to another before it is sent anything
+    let came = isOfTheCleanup ? nil : interruptingSignal
     let left = endGroups(
       others.found, askedBy: came.map(signalThatAsksAnotherGroupToEnd) ?? SIGTERM, within: grace)
     let notRead = others.notRead ?? group.notRead ?? left.notRead
@@ -197,7 +198,8 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// The report is told of a program of the work's alone, as the first signal does not end one of the cleanup's. Where the signal came
-  /// as the last of what is ended here was over, its handler may still run on another thread: its `came` is to have returned first.
+  /// while what is ended here was being ended, its handler may still run on another thread: its `came` is to have returned first, and
+  /// this holds for that itself, as nothing before it does.
   private borrowing func tell(_ ended: Ended, itsEnd: End?) {
     guard aSignalAskedItToEnd() else { return }
     ProcessRunner.tell(

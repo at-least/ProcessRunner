@@ -93,22 +93,30 @@ let isItsEndToldInTheHandler =
 
 /// The file that `came` makes as it begins, for a program that is to end while it runs. Made here, as the handler may not allocate.
 nonisolated(unsafe) let pathOfCame: UnsafeMutablePointer<CChar>? =
-  if case .aSignalComesAsTheOtherGroupOfOneThatIsEndedEnds(let file) = place {
+  switch place {
+  case .aSignalComesAsTheOtherGroupOfOneThatIsEndedEnds(let file),
+    .aSignalComesAsOneThatStartedAGroupIsEnded(let file):
     unsafe strdup("\(file).came")
-  } else { nil }
+  default: nil
+  }
 
-/// Where the handler goes on to ask the programs to end only once the program of the place is ready: the file that the program
-/// writes once it takes its signals. Made here, as the handler may not allocate.
-nonisolated(unsafe) let pathOfReady: UnsafeMutablePointer<CChar>? =
-  if case .cleanupAsTheSignalComes(let file) = place { unsafe strdup("\(file).ready") } else { nil }
+/// The file that `came` holds for, so that the handler goes on to ask the programs to end only once it is there: the one that the
+/// program of the place writes once it takes its signals, or the one that a group writes as it is sent one. Made here, as the handler
+/// may not allocate.
+nonisolated(unsafe) let pathThatCameHoldsFor: UnsafeMutablePointer<CChar>? =
+  switch place {
+  case .cleanupAsTheSignalComes(let file): unsafe strdup("\(file).ready")
+  case .aSignalComesAsOneThatStartedAGroupIsEnded(let file): unsafe strdup(file)
+  default: nil
+  }
 
 /// In the signal handler, by the system alone: for `timeThatOnlyAFaultTakes` at the most.
-func holdUntilTheProgramIsReady(whichWrites path: UnsafeMutablePointer<CChar>) {
+func holdUntilThereIs(_ path: UnsafeMutablePointer<CChar>) {
   for _ in 0..<looksThatOnlyAFaultTakes {
     if unsafe access(path, F_OK) == 0 { return }
     usleep(10_000)
   }
-  write("the program was not ready as the handler had to go on\n")
+  write("the file that came holds for was not there as the handler had to go on\n")
 }
 
 #if os(Linux)
@@ -170,7 +178,7 @@ if isReportGiven {
         sayWhereThePlaceMisses(signal)
         if let path = unsafe pathOfCame { close(unsafe open(path, O_WRONLY | O_CREAT, 0o600)) }
         if isHandledSlowly { usleep(500_000) }
-        if let path = unsafe pathOfReady { unsafe holdUntilTheProgramIsReady(whichWrites: path) }
+        if let path = unsafe pathThatCameHoldsFor { unsafe holdUntilThereIs(path) }
         #if os(Linux)
           if isTheEndTakenInTheHandler { takeTheEndOnceTheMainThreadHolds() }
         #endif
@@ -293,10 +301,29 @@ let startingAnotherGroup = #"""
 /// too where it began with that ignored.
 let startingAnotherGroupAndEndingAtASignal = #"""
   my ($program, $file) = @ARGV;
+  # before the fork, as the group may say that it is ready before this one goes on, and a SIGTERM that is ignored then is lost. The
+  # group sets what it does at each signal itself
+  $SIG{TERM} = "DEFAULT";
   defined(my $child = fork) or exit 5;
   if ($child == 0) { setpgrp(0, 0); exec("perl", "-e", $program, $file) or exit 5 }
-  $SIG{TERM} = "DEFAULT";
   sleep \#(secondsThatAProgramRuns);
+  """#
+
+/// Runs the program of its first word, in perl, on the file of its second, in a group of its own. At a SIGTERM it makes `<file>.asked`,
+/// and ends once it finds the file that `came` makes, or with 5 after `secondsThatAProgramRuns`.
+let startingAnotherGroupAndEndingAsCameRuns = #"""
+  my ($program, $file) = @ARGV;
+  my $end = time + \#(secondsThatAProgramRuns);
+  # before the fork, as the group may say that it is ready before this one goes on
+  $SIG{TERM} = sub {
+    open(F, ">$file.asked"); close F;
+    until (-e "$file.came") { exit 5 if time > $end; select(undef, undef, undef, 0.01) }
+    exit 0;
+  };
+  defined(my $child = fork) or exit 5;
+  if ($child == 0) { setpgrp(0, 0); exec("perl", "-e", $program, $file) or exit 5 }
+  while (time <= $end) { select(undef, undef, undef, 0.05) }
+  exit 5;
   """#
 
 /// Writes that it was asked by SIGTERM, and ends once it finds the file that `came` makes, or with 5 after `secondsThatAProgramRuns`.
@@ -1290,15 +1317,20 @@ func work() throws {
       throw Refused("cannot wait for \(pid): \(errno)")
     }
     _ = try program.wait(stoppingAfter: programTimeBound)
-  case .otherGroupThatWritesItsSignals(let file, let signal, let isOfTheCleanup):
-    let program = try Running(
+  case .otherGroupThatWritesItsSignals(let file, let signal, let isOfTheCleanup, let call):
+    var program = try Running(
       ["perl", "-e", startingAnotherGroupAndEndingAtASignal, writingItsSignals, file],
       output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes,
       atASignal: isOfTheCleanup ? .runsAsCleanup : .endsAsWork)
     try untilReady(beside: file)
     letItEndOnceItHoldsText(file)
+    if call == .askToEndBeforeTheSignal { program.askToEnd() }
     if let signal { raiseSignal(signal) }
-    say(try program.end())
+    switch call {
+    case .end, .askToEndBeforeTheSignal: say(try program.end())
+    case .endWhatItStartedThenItself: say(try program.endWhatItStartedThenItself())
+    case .killThenEndWhatItStarted: say(try program.killThenEndWhatItStarted())
+    }
   case .startsInTheEndedOfItsReport, .startsInTheEndedOfItsReportAsCleanup:
     let program = try Running(
       sleeping, output: .ofThisProcess, errors: .ofThisProcess,
@@ -1396,6 +1428,15 @@ func work() throws {
       }
       raiseSignal(.int)
     }.start()
+    _ = try program.end()
+  case .aSignalComesAsOneThatStartedAGroupIsEnded(let file):
+    interruptOnAThreadOfItsOwn(
+      by: .hup, when: { FileManager.default.fileExists(atPath: "\(file).asked") })
+    let program = try Running(
+      ["perl", "-e", startingAnotherGroupAndEndingAsCameRuns, writingItsSignals, file],
+      output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
+    try untilReady(beside: file)
+    letItEndOnceItHoldsText(file)
     _ = try program.end()
   case .runsOneThatWritesItsSignals(let file):
     // for `endsOneAfterWhatItStartedAsASignalComes`, whose program handles signals as this library does

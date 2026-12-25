@@ -34,8 +34,9 @@ public enum Place: Codable, Sendable {
   case otherGroup(file: String)
   case otherGroupOfOneThatEndsAtOnce(file: String)
   /// What the program starts in a group of its own writes the signals that it is sent to the file. The program ends at each of them, and
-  /// is ended by `end()`, once the signal has come where there is one.
-  case otherGroupThatWritesItsSignals(file: String, signal: SignalToEnd?, isOfTheCleanup: Bool)
+  /// is ended by the call once the signal has come, where there is one.
+  case otherGroupThatWritesItsSignals(
+    file: String, signal: SignalToEnd?, isOfTheCleanup: Bool, by: EndOfOneThatStartedAGroup)
   case startsInTheEndedOfItsReport(file: String)
   case startsInTheEndedOfItsReportAsCleanup(file: String)
   case endsOneAfterWhatItStartedAsASignalComes(file: String, when: LookOfAnEnd)
@@ -61,6 +62,9 @@ public enum Place: Codable, Sendable {
   /// The program is ended by `end()`, and what it started in a group of its own is asked after it. That one has the signal raised then,
   /// and ends while `came` runs.
   case aSignalComesAsTheOtherGroupOfOneThatIsEndedEnds(file: String)
+  /// The program is ended by `end()`, has a SIGHUP raised as it is asked by that, and ends while `came` runs. That returns only once what
+  /// the program started in a group of its own, which writes the signals that it is sent to the file, has written one.
+  case aSignalComesAsOneThatStartedAGroupIsEnded(file: String)
   /// For `endsOneAfterWhatItStartedAsASignalComes`, whose program this is.
   case runsOneThatWritesItsSignals(file: String)
   #if os(Linux)
@@ -262,7 +266,8 @@ public enum Place: Codable, Sendable {
       // it ignores that itself then, so what it does is seen only where nobody did before
       .raisesASignalItIgnoredItself(let signal):
       return [signal]
-    case .otherGroupThatWritesItsSignals(_, let signal, _): return signal.map { [$0] } ?? []
+    case .otherGroupThatWritesItsSignals(_, let signal, _, _): return signal.map { [$0] } ?? []
+    case .aSignalComesAsOneThatStartedAGroupIsEnded: return [.hup]
     case .beforeAWaitAsTheTerminalIsClosed(_, let first): return [first, .hup]
     case .twice(_, let first, let second), .twiceAsTheCleanupsProgramRuns(_, let first, let second):
       return [first, second]
@@ -415,6 +420,11 @@ public enum LookAtTheCleanups: String, WordOfAFew { case wait, howItEnded }
 
 public enum EndOfTheCleanups: String, WordOfAFew {
   case letGo, killThenEndWhatItStarted, askToEnd, askToEndBeforeTheSignal, end
+}
+
+/// In the last `askToEnd()` comes before the signal, and `end()` after it.
+public enum EndOfOneThatStartedAGroup: String, WordOfAFew {
+  case end, endWhatItStartedThenItself, killThenEndWhatItStarted, askToEndBeforeTheSignal
 }
 
 public enum CallThatThrowsForNoSignal: String, WordOfAFew {
