@@ -3374,7 +3374,8 @@ private let runningInAGroupOfItsOwn =
 
   /// The process is held at its end as the SIGKILL reaches it, or its group is refused each signal, as another user's is. The library
   /// waits 10 seconds for it and goes on, however short the time to end is. The place says whether its call took no less than both times: a
-  /// machine that is held makes it take longer, so no upper bound is looked at. Side by side, as each takes that long.
+  /// machine that is held makes it take longer, so no upper bound is looked at. Of the program with one left in its own group and one in
+  /// another it says whether that was no less than `Running.mostTimeToEnd(endingWithin:)`. Side by side, as each takes that long.
   @Test(arguments: ProcessThatCannotBeEnded.allCases)
   func aGroupThatIsStillThere10SecondsAfterTheSIGKILLIsToldByItsNumber(
     which: ProcessThatCannotBeEnded
@@ -3402,16 +3403,20 @@ private let runningInAGroupOfItsOwn =
       let isAnotherUsers = which == .anotherGroupOfAnotherUser
       let group = which == .anotherGroup || isAnotherUsers ? numbers.2 : numbers.1
       let mayStillRun =
-        isAnotherUsers
-        ? "The process group \(group) runs as another user, so that this process may not end it: run kill -s TERM -- -\(group) as that "
-          + "user or as root"
-        : "The process group \(group) was still there 10 s after the SIGKILL: look at it with ps -eo pgid,pid,ppid,stat,user,args | awk "
-          + "'$1 == \(group)', where one whose stat begins with D (U on macOS) waits for the system, as for a disk or a folder of the "
-          + "network, and is over once that answers"
+        which == .oneOfEachGroup
+        ? "The process groups \(numbers.1), \(numbers.2) were still there 10 s after the SIGKILL: look at them with ps -eo "
+          + "pgid,pid,ppid,stat,user,args | awk '$1 == \(numbers.1) || $1 == \(numbers.2)', where one whose stat begins with D (U on "
+          + "macOS) waits for the system, as for a disk or a folder of the network, and is over once that answers"
+        : isAnotherUsers
+          ? "The process group \(group) runs as another user, so that this process may not end it: run kill -s TERM -- -\(group) as that "
+            + "user or as root"
+          : "The process group \(group) was still there 10 s after the SIGKILL: look at it with ps -eo pgid,pid,ppid,stat,user,args | awk "
+            + "'$1 == \(group)', where one whose stat begins with D (U on macOS) waits for the system, as for a disk or a folder of the "
+            + "network, and is over once that answers"
       let past = "its stop past its bound of 0.1 s: "
       let said =
         switch which {
-        case .ownGroup:
+        case .ownGroup, .oneOfEachGroup:
           "it ended with \(past)\(isKilled)\(saidOfItsBound). \(mayStillRun)\nthe work went on"
         case .ofOneThatHadEnded:
           "its end is given: exit status 4\nrefused: PROGRAM had ended with exit status 4 before this call sent it anything, and what it had "
@@ -3426,7 +3431,10 @@ private let runningInAGroupOfItsOwn =
           "it ended with \(past)\(isAskedAlone)\(saidOfItsBound). \(mayStillRun)\nthe work went on"
         }
       let given =
-        "it was given its time to end and 10 seconds to be over: true\nits groups are \(group)\(isAnotherUsers ? " of another user" : ""), and more is known not to be: true\n"
+        (which == .oneOfEachGroup
+          ? "it was given the most time that an end takes: true\nits groups are \(numbers.1), \(numbers.2)"
+          : "it was given its time to end and 10 seconds to be over: true\nits groups are \(group)")
+        + "\(isAnotherUsers ? " of another user" : ""), and more is known not to be: true\n"
       // the program's words are a script of its own
       #expect(
         text.replacing(/sh -c .+?(?= had ended with|, or a process)/, with: "PROGRAM")
@@ -3458,6 +3466,13 @@ private let runningInAGroupOfItsOwn =
     }
   }
 #endif
+
+/// The time to end and 10 seconds to be over once killed, for the program's own group and for the groups that it had started.
+@Test func theMostTimeThatEndingAProgramTakesIsTwoTimesThatOfAGroup() {
+  #expect(Running.mostTimeToEnd() == .seconds(40))
+  #expect(Running.mostTimeToEnd(endingWithin: .zero) == .seconds(20))
+  #expect(Running.mostTimeToEnd(endingWithin: .milliseconds(1500)) == .seconds(23))
+}
 
 /// The number of such a group may be given to another before the program itself is over. Here the one process of it leaves the group
 /// once the program was asked, comes back to make one of that number, and only then lets the program end: that group is sent nothing.

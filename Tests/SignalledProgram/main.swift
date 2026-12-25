@@ -827,29 +827,39 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     if !isSet { throw Refused("no filter of the system calls can be set: \(errno)") }
   }
 
-  /// One process of the program cannot be ended, in the program's own group or in another.
+  /// One process of the program cannot be ended, in the program's own group or in another, or one in each.
   func endOneOfWhichAProcessCannotBeEnded(
     _ which: ProcessThatCannotBeEnded, writingItsNumberTo file: String, in secondsToEnd: Int
   ) throws {
-    let isInAnotherGroup = which == .anotherGroup || which == .anotherGroupOfAnotherUser
-    let child =
-      (isInAnotherGroup ? "setpgrp(0, 0); " : "")
-      + #"open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "\#(secondsThatAProgramRuns)")"#
+    let isInAnotherGroup =
+      which == .anotherGroup || which == .anotherGroupOfAnotherUser || which == .oneOfEachGroup
+    let writingItsNumber =
+      #"open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]); exec("sleep", "\#(secondsThatAProgramRuns)")"#
     let endingByItself: String? =
       switch which {
       case .ofOneThatHadEnded: "exit 4"
       case .ofOneThatASIGKILLHadEnded: "kill -KILL $$"
-      case .ownGroup, .anotherGroup, .anotherGroupOfAnotherUser, .afterASignal: nil
+      case .ownGroup, .anotherGroup, .anotherGroupOfAnotherUser, .oneOfEachGroup, .afterASignal: nil
       }
     let itsEnd =
       endingByItself.map { #"\#(holdingInAShell(untilThereIs: #""$2""#)); \#($0)"# } ?? "wait"
+    let child = (isInAnotherGroup ? "setpgrp(0, 0); " : "") + writingItsNumber
+    let another = "\(file).own-group"
+    let startingAnother =
+      which == .oneOfEachGroup ? #"perl -e "$3" "$4" & "# : ""
     let program = try Running(
-      ["sh", "-c", #"perl -e "$1" "$2" & "# + itsEnd, "sh", child, file], output: .ofThisProcess,
-      errors: .ofThisProcess, endingWithin: .seconds(secondsToEnd))
-    try untilItHoldsText(file)
-    guard let process = pid_t(try String(contentsOfFile: file, encoding: .utf8)) else {
-      throw Refused("\(file) holds no number of a process")
+      [
+        "sh", "-c", #"perl -e "$1" "$2" & "# + startingAnother + itsEnd, "sh", child, file,
+        writingItsNumber, another,
+      ], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .seconds(secondsToEnd))
+    func numberOfAProcess(in file: String) throws -> pid_t {
+      try untilItHoldsText(file)
+      guard let process = pid_t(try String(contentsOfFile: file, encoding: .utf8)) else {
+        throw Refused("\(file) holds no number of a process")
+      }
+      return process
     }
+    let process = try numberOfAProcess(in: file)
     print("the program is \(program.pid) and the process \(process)")
     var letItEnd: () -> Void = { kill(process, SIGKILL) }
     if which == .anotherGroupOfAnotherUser {
@@ -858,12 +868,21 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
       letItEnd = try holdAtItsEnd(process)
     }
     defer { letItEnd() }
+    let letTheOtherEnd =
+      which == .oneOfEachGroup ? try holdAtItsEnd(try numberOfAProcess(in: another)) : nil
+    defer { letTheOtherEnd?() }
     if which == .afterASignal { raiseSignal(.int) }
     if endingByItself != nil { try holdUntilItHasEnded(program.pid) }
     let began = ContinuousClock.now
     func sayWhetherItWasGivenItsTimes() {
-      let isGiven = ContinuousClock.now - began >= .seconds(secondsToEnd) + .seconds(10)
-      print("it was given its time to end and 10 seconds to be over: \(isGiven)")
+      let taken = ContinuousClock.now - began
+      if which == .oneOfEachGroup {
+        let most = Running.mostTimeToEnd(endingWithin: .seconds(secondsToEnd))
+        print("it was given the most time that an end takes: \(taken >= most)")
+      } else {
+        let isGiven = taken >= .seconds(secondsToEnd) + .seconds(10)
+        print("it was given its time to end and 10 seconds to be over: \(isGiven)")
+      }
     }
     do {
       let end =

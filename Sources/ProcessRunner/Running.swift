@@ -58,10 +58,11 @@ public enum OutputDestination: Equatable, Sendable {
 /// it is the work's, a signal to this process had asked it before, and is killed once its time to end is over. Then each group of what it
 /// started is asked, by SIGTERM but in the one case that `handleSignals()` names, and killed, with that time once more, all together. What
 /// was killed is waited for until it is over, but no longer than 10 seconds for the program's own group and 10 more for all the groups that
-/// it had started, however few or many. So the thread is held for two times the time to end and 20 seconds more at the most, beside the
-/// time that reading the system's processes takes, which may be long: that is where nothing ends as it is asked and something of each is
-/// still there after the kill. A program that is not over by then, as one that holds much memory may be, is waited for by a thread of its
-/// own, for which nothing else holds; where the system lets this process make no thread more, it stays a zombie until this process ends.
+/// it had started, however few or many. So the thread is held for two times the time to end and 20 seconds more at the most, which
+/// `mostTimeToEnd(endingWithin:)` gives, beside the time that reading the system's processes takes, which may be long: that is where
+/// nothing ends as it is asked and something of each is still there after the kill. A program that is not over by then, as one that
+/// holds much memory may be, is waited for by a thread of its own, for which nothing else holds; where the system lets this process
+/// make no thread more, it stays a zombie until this process ends.
 ///
 /// Where this process has waited for the program by another way, as by a wait for any child, nothing is sent to its number, which
 /// may be another's: no call that ends a program does, nor a signal to this process, unless that is another child of this
@@ -258,7 +259,7 @@ public struct Running: ~Copyable, Sendable {
   /// is killed `grace` later with its cleanup undone where that is not over: one that needs longer to delete
   /// what it made, or to end what it started, is given its time here, as in `endingWithin: .seconds(60)`. With `endingWithin: .zero`
   /// it is killed as soon as it was asked to end. The call that ends it, or the end of the scope that lets go of it, may hold its
-  /// thread for longer than that time, with `.zero` too: the words on this type say how long at the most, and
+  /// thread for longer than that time, with `.zero` too: `mostTimeToEnd(endingWithin:)` gives how long at the most, and
   /// `endWhatItStartedThenItself()` says it of itself.
   ///
   /// A secret goes to the program by a variable, in `environment:`, or by a file that it reads, and never by one of `words`: each
@@ -1002,9 +1003,10 @@ public struct Running: ~Copyable, Sendable {
   private borrowing func endGroup(droppingThoseGoneFrom others: inout Set<pid_t>) -> (
     itsEnd: End?, isKilled: Bool, known: [MayStillRun.Group], notRead: ProcessesNotRead?
   ) {
+    let times = TimesOfAnEnd(onceAsked: grace)
     var itsEnd: End?
     var isWaitedFor = false
-    var limit = ContinuousClock.now + grace
+    var limit = ContinuousClock.now + times.onceAsked
     var isKillSent = false
     var isKilled = false
     var hasEnded = false
@@ -1042,7 +1044,7 @@ public struct Running: ~Copyable, Sendable {
         isKilled = kill(-pid, SIGKILL) == 0
         isKillSent = true
         // a cleanup would meet it still writing
-        limit = ContinuousClock.now + timeToBeOverOnceKilled
+        limit = ContinuousClock.now + times.onceKilled
       }
       usleep(2_000)
     }
@@ -1070,6 +1072,30 @@ private func isNotOver(_ pid: pid_t) -> Bool {
 /// The comments that callers read, and README.md, give it as a number, which `theTextsSayHowLongWhatWasKilledIsWaitedFor` holds.
 let timeToBeOverOnceKilled: Duration = .seconds(10)
 
+/// What `endGroup` waits by for the program's own group, and `endGroups` for all the groups that it had started, together.
+private struct TimesOfAnEnd {
+  let onceAsked: Duration
+  let onceKilled = timeToBeOverOnceKilled
+
+  var most: Duration { onceAsked + onceKilled }
+}
+
+extension Running {
+  /// The longest that ending a program waits, where its start was given `grace` as its `endingWithin:`: letting go of it, `end()`,
+  /// `killThenEndWhatItStarted()`, and a wait from its bound on, or from a signal that ends it. So long it is where nothing ends as it is
+  /// asked, and something of the program's own group and of a group that it had started is still there after the kill.
+  ///
+  /// For a process that is itself ended by another after a time, as a service of systemd by its TimeoutStopSec, and has to tell that one
+  /// how long its cleanup may take: this for each program that it ends, one after another.
+  ///
+  /// It leaves out the time that reading the system's processes takes, which may be long, and what a `SignalReport` does as it is
+  /// called. `endWhatItStartedThenItself()` may take longer than this, as it says itself.
+  public static func mostTimeToEnd(endingWithin grace: Duration = Self.timeToEnd) -> Duration {
+    // the program's own group, and then all the groups that it had started
+    TimesOfAnEnd(onceAsked: grace).most * 2
+  }
+}
+
 /// For a program that was not over by then: it stays a child of this process, a zombie once it is over, until it is waited for.
 /// The thread lasts for as long as the program does, and there is one for each such program, so no more than the processes that
 /// the system lets this user have. It ends with nothing done where this process waits for that child by another way first. Where
@@ -1088,10 +1114,11 @@ private func waitOnAThreadOfItsOwn(for pid: pid_t) {
 private func endGroups(
   _ groups: Set<pid_t>, askedBy asking: Int32, within grace: Duration
 ) -> (known: [MayStillRun.Group], notRead: ProcessesNotRead?) {
+  let times = TimesOfAnEnd(onceAsked: grace)
   var looks = LooksForGroupsEnded()
   // one that is gone is not asked for again: its number may be given to another group before the second signal
   var left = groups.filter(isThere)
-  for (signal, time) in [(asking, grace), (SIGKILL, timeToBeOverOnceKilled)] {
+  for (signal, time) in [(asking, times.onceAsked), (SIGKILL, times.onceKilled)] {
     for group in left { kill(-group, signal) }
     let limit = ContinuousClock.now + time
     while !left.isEmpty, ContinuousClock.now < limit {

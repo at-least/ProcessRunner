@@ -471,9 +471,10 @@ public enum HowItHadEnded: String, WordOfAFew {
   case byItself, byItselfAndWasAskedThen, onceItWasAsked, onceItWasAskedWithFilesLeftToOpenThen
 }
 
-/// Which process of the program that is, and when it is ended: as the program is past its bound, but for the last three.
+/// Which process of the program that is, and when it is ended: as the program is past its bound, but for the last three. `oneOfEachGroup`
+/// is two of them, one in the program's own group and one in another.
 public enum ProcessThatCannotBeEnded: String, WordOfAFew {
-  case ownGroup, anotherGroup, anotherGroupOfAnotherUser, ofOneThatHadEnded,
+  case ownGroup, anotherGroup, anotherGroupOfAnotherUser, oneOfEachGroup, ofOneThatHadEnded,
     ofOneThatASIGKILLHadEnded,
     afterASignal
 }
