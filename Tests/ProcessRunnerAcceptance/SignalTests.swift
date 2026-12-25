@@ -487,6 +487,21 @@ func aSignalSendsNothingToTheNumberOfAProgramThatThisProcessWaitedForItself(
   }
 }
 
+/// The signal comes on another thread than the one that ends the program, once that has asked the program and what this had started. All
+/// of it is over while `came` still runs, before the work's other programs are asked: what is said of an end then would stand in the midst
+/// of what `came` says.
+@Test func theEndOfAProgramIsToldOnlyOnceCameHasReturned() throws {
+  let (lines, _) = try signalled(
+    in: .aSignalComesAsTheOtherGroupOfOneThatIsEndedEnds(file: itsFile))
+  // the thread of the signal says that the programs were asked only after the call that ends the program may go on
+  let others = lines.filter { $0 != "programs signaled first" }
+  #expect(others.prefix(3) == ["came first", "came is over", "ended is called"], "\(lines)")
+  #expect(
+    others.suffix(2) == [
+      "refused: this process was asked to end by signal 2 (SIGINT)", "cleaned up",
+    ], "\(lines)")
+}
+
 /// It throws for no signal, and gives up a program whose number may be another's: nothing says that it ended that one.
 @Test func aProgramThatThisProcessWaitedForItselfIsNotToldOfAsKilledFirstAfterASignal() throws {
   let (lines, _) = try signalled(in: .waitedForElsewhereAndKilledFirst)

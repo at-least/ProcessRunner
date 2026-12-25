@@ -166,7 +166,9 @@ public struct EndedProgram: Sendable {
   ///     killed at a second SIGINT or SIGTERM. Its `signal` is the one that came to this process, not what the programs
   ///     were sent, which `handleSignals()` tells.
   ///   - ended: later, in no handler, for each program as `EndedProgram` says, once that and each group that it had started
-  ///     is over, or was killed and has had its time to be over.
+  ///     is over, or was killed and has had its time to be over. It is called once `came` has returned and the work's programs were
+  ///     asked to end, also for a program that was being ended by a call as the signal came; `programsSignaled` may still run then, on the
+  ///     thread that the signal came on.
   public init(
     came: @escaping Came, programsSignaled: @escaping ProgramsSignaled,
     ended: @escaping @Sendable (EndedProgram) -> Void

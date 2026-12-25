@@ -196,9 +196,10 @@ public struct Running: ~Copyable, Sendable {
       isKilledFirst: isKilledFirst, leavesWhatOneThatHadEndedLeft: leavesWhatOneThatHadEndedLeft)
   }
 
-  /// The report is told of a program of the work's alone, as the first signal does not end one of the cleanup's.
+  /// The report is told of a program of the work's alone, as the first signal does not end one of the cleanup's. Where the signal came
+  /// as the last of what is ended here was over, its handler may still run on another thread: its `came` is to have returned first.
   private borrowing func tell(_ ended: Ended, itsEnd: End?) {
-    guard interruptingSignal != nil, !isOfTheCleanup else { return }
+    guard aSignalAskedItToEnd() else { return }
     ProcessRunner.tell(
       of: EndedProgram(
         words: words, pid: pid, end: itsEnd, isKilled: ended.isKilled,

@@ -31,7 +31,8 @@ let isHandledSlowly =
   switch place {
   case .endsAsTheSignalComes, .refusedAsTheSignalComes,
     .refusedAsTheSignalComesWithNoFileLeftToOpen,
-    .asksAsTheSignalComesWithNoFileLeftToOpen, .askedHowItEndedAsTheSignalComes:
+    .asksAsTheSignalComesWithNoFileLeftToOpen, .askedHowItEndedAsTheSignalComes,
+    .aSignalComesAsTheOtherGroupOfOneThatIsEndedEnds:
     true
   default: false
   }
@@ -85,7 +86,16 @@ func holdUntilASecondSignalThatHasComeEndsThisProcess() {
 
 /// Whether the handler says that `came` is over.
 let isItsEndToldInTheHandler =
-  if case .askedHowItEndedAsTheSignalComes = place { true } else { false }
+  switch place {
+  case .askedHowItEndedAsTheSignalComes, .aSignalComesAsTheOtherGroupOfOneThatIsEndedEnds: true
+  default: false
+  }
+
+/// The file that `came` makes as it begins, for a program that is to end while it runs. Made here, as the handler may not allocate.
+nonisolated(unsafe) let pathOfCame: UnsafeMutablePointer<CChar>? =
+  if case .aSignalComesAsTheOtherGroupOfOneThatIsEndedEnds(let file) = place {
+    unsafe strdup("\(file).came")
+  } else { nil }
 
 /// Where the handler goes on to ask the programs to end only once the program of the place is ready: the file that the program
 /// writes once it takes its signals. Made here, as the handler may not allocate.
@@ -158,6 +168,7 @@ if isReportGiven {
         if !isFirst { hasASecondSignalCome.store(true, ordering: .sequentiallyConsistent) }
         write(isFirst ? "came first\n" : "came again\n")
         sayWhereThePlaceMisses(signal)
+        if let path = unsafe pathOfCame { close(unsafe open(path, O_WRONLY | O_CREAT, 0o600)) }
         if isHandledSlowly { usleep(500_000) }
         if let path = unsafe pathOfReady { unsafe holdUntilTheProgramIsReady(whichWrites: path) }
         #if os(Linux)
@@ -171,6 +182,8 @@ if isReportGiven {
         if isFirst, isASecondRaisedInTheHandler { raise(SIGINT) }
       },
       ended: {
+        // at once, as what is printed is held until the next start: the handler writes at once too
+        if unsafe pathOfCame != nil { write("ended is called\n") }
         let (end, mayStillRun) = (
           $0.end.map { "\($0)" } ?? "an end not known", $0.mayStillRun.map { "\($0)" } ?? "nothing"
         )
@@ -284,6 +297,19 @@ let startingAnotherGroupAndEndingAtASignal = #"""
   if ($child == 0) { setpgrp(0, 0); exec("perl", "-e", $program, $file) or exit 5 }
   $SIG{TERM} = "DEFAULT";
   sleep \#(secondsThatAProgramRuns);
+  """#
+
+/// Writes that it was asked by SIGTERM, and ends once it finds the file that `came` makes, or with 5 after `secondsThatAProgramRuns`.
+let endingAsCameRuns = #"""
+  my $end = time + \#(secondsThatAProgramRuns);
+  $SIG{TERM} = sub {
+    open(F, ">$ARGV[0]"); print F "TERM\n"; close F;
+    until (-e "$ARGV[0].came") { exit 5 if time > $end; select(undef, undef, undef, 0.01) }
+    exit 0;
+  };
+  open(F, ">$ARGV[0].ready"); close F;
+  while (time <= $end) { select(undef, undef, undef, 0.05) }
+  exit 5;
   """#
 
 /// Runs the program of its first word, in perl, on the file of its second, in the group of this one, which ends at any signal.
@@ -1359,6 +1385,18 @@ func work() throws {
     }.start()
     defer { holdUntilASecondSignalThatHasComeEndsThisProcess() }
     _ = try program.killThenEndWhatItStarted()
+  case .aSignalComesAsTheOtherGroupOfOneThatIsEndedEnds(let file):
+    let program = try Running(
+      ["perl", "-e", startingAnotherGroupAndEndingAtASignal, endingAsCameRuns, file],
+      output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
+    try untilReady(beside: file)
+    Thread {
+      do { try untilItHoldsText(file) } catch {
+        print("the other group was asked nothing: \(error)")
+      }
+      raiseSignal(.int)
+    }.start()
+    _ = try program.end()
   case .runsOneThatWritesItsSignals(let file):
     // for `endsOneAfterWhatItStartedAsASignalComes`, whose program handles signals as this library does
     _ = try Running(

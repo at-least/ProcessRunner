@@ -58,6 +58,9 @@ public enum Place: Codable, Sendable {
   case twiceAsATextIsPrinted(file: String, call: CallThatGivesText, writingItsFolder: String)
   case aSecondSignalComesAsWhatOneLeftIsEnded(file: String)
   case aSignalComesAsWhatAKilledOneLeftIsEnded(file: String)
+  /// The program is ended by `end()`, and what it started in a group of its own is asked after it. That one has the signal raised then,
+  /// and ends while `came` runs.
+  case aSignalComesAsTheOtherGroupOfOneThatIsEndedEnds(file: String)
   /// For `endsOneAfterWhatItStartedAsASignalComes`, whose program this is.
   case runsOneThatWritesItsSignals(file: String)
   #if os(Linux)
@@ -232,6 +235,7 @@ public enum Place: Codable, Sendable {
       .asOneEndsAfterWhatItStarted, .asOneIsAskedAfterWhatItStarted, .endsAsTheSignalComes,
       .twiceAsATextIsPrinted,
       .aSecondSignalComesAsWhatOneLeftIsEnded, .aSignalComesAsWhatAKilledOneLeftIsEnded,
+      .aSignalComesAsTheOtherGroupOfOneThatIsEndedEnds,
       .refusedAsTheSignalComes, .letGoInTheCleanup, .cleanupAsTheSignalComes,
       .endsTheCleanupsProgramAfterWhatItStarted,
       .theCleanupsProgramEndsByItselfAndLeavesAnotherGroup,
