@@ -1886,6 +1886,14 @@ func work() throws {
     )
   case .writesIntoTheOutputsOfThisProcess:
     try run(writingToBothOutputs, output: .ofThisProcess, errors: .ofThisProcess)
+  case .writesIntoDevNull:
+    let devNull = OutputDestination.file("/dev/null")
+    let destinations: [(output: OutputDestination, errors: OutputDestination)] = [
+      (devNull, .ofThisProcess), (.ofThisProcess, devNull), (devNull, devNull),
+    ]
+    for (output, errors) in destinations {
+      do { try run(["true"], output: output, errors: errors) } catch { print("refused: \(error)") }
+    }
   case .writesIntoFilesAndEndsWithAnotherStatusThan0(let file):
     try run(
       writingToBothOutputs + ["3"], output: .file("\(file).output"), errors: .file("\(file).errors")

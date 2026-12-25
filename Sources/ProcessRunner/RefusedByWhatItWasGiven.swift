@@ -22,6 +22,14 @@ func refuseAnOutputThatIsTheInput(
   let its = written.map {
     "its \($0.use.rawValue)\($0.path.bytesAre(input) ? "" : " (\($0.path))")"
   }
+  // most callers of such a start name no input, and no other output of one mends the next
+  if input.bytesAre("/dev/null") {
+    throw Refused(
+      "cannot start \(Running.firstWords(of: words))\(folder.map { " in \($0)" } ?? ""): /dev/null is a regular file here and no "
+        + "device, so it would keep what is written to it, and give that to each program that is given nothing to read. This "
+        + "program is given it as its input, and \(its.joined(separator: " and ")) \(written.map(\.use) == [.output] ? "goes" : "go") to "
+        + "it too: \(makingDevNull(inThePlaceOfAFile: true))")
+  }
   // the name of a descriptor is a link of the system's, and no file is to be put in the place of that
   let place =
     switch input.descriptorItNames {

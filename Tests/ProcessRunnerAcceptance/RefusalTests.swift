@@ -542,6 +542,24 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     )
   }
 
+  /// As where something removed the device and a shell's `> /dev/null` made a file. The start's caller named no input, and another output
+  /// would leave the file there. A start that reads it alone, as that of the cleanup, is refused nothing.
+  @Test(.enabled(if: mayMakeASystemOfItsOwn, "it takes the right to user namespaces (unshare)"))
+  func aStartThatReadsAndWritesADevNullThatIsARegularFileSaysThat() throws {
+    let text = try textInOneLog(
+      of: [
+        "unshare", "--user", "--map-root-user", "--mount", "sh", "-c",
+        #"mount -t tmpfs none /dev && echo kept > /dev/null && "$@" && cat /dev/null"#, "sh",
+      ] + (try testProgram(in: .writesIntoDevNull)))
+    let refused = ["its output goes", "its errors go", "its output and its errors go"].map {
+      "refused: cannot start true: /dev/null is a regular file here and no device, so it would keep what is written to it, and give that to "
+        + "each program that is given nothing to read. This program is given it as its input, and \($0) to it too: where this "
+        + "process runs in a container or by chroot, give that the system's /dev; else remove the file and make the device, as by "
+        + "rm /dev/null && mknod -m 666 /dev/null c 1 3 run as root\n"
+    }
+    #expect(text == "\(refused.joined())the work went on\ncleaned up\nkept")
+  }
+
   /// With hidepid=1 the system's error is EPERM, where a file whose rights keep its reader from it gives EACCES, which
   /// `aProcessWhoseFileThisUserHasNoRightToReadIsLeftOut` holds. Were it an error of the whole look, no program could be ended there
   /// with what it had started.

@@ -178,6 +178,8 @@ public enum Place: Codable, Sendable {
   case anotherThreadHoldsAStream
   case itsErrorsAreBuffered
   case writesIntoTheOutputsOfThisProcess
+  /// Of its output, of its errors, and of both.
+  case writesIntoDevNull
   /// Into `<file>.output` and `<file>.errors` alone.
   case writesIntoFilesAndEndsWithAnotherStatusThan0(file: String)
   /// Its folder is the one that it runs in.
@@ -272,7 +274,8 @@ public enum Place: Codable, Sendable {
     case .startedWithSIGCHLDIgnored, .endedAfterWhatItStartedDuringAnotherStart,
       .askedToEndDuringAnotherStart, .letGoDuringAnotherStart, .printsWithFewFilesLeftToOpen,
       .endsOneAfterAChildThatItDoesNotWaitFor, .anotherThreadHoldsAStream, .itsErrorsAreBuffered,
-      .writesIntoTheOutputsOfThisProcess, .writesIntoFilesAndEndsWithAnotherStatusThan0,
+      .writesIntoTheOutputsOfThisProcess, .writesIntoDevNull,
+      .writesIntoFilesAndEndsWithAnotherStatusThan0,
       .namesFilesInItsOwnFolderForAProgramInAnother, .startsOneInTheFolderItRunsInByItsPath,
       .namesAPathThatIsReadInTheFolderItRunsIn,
       .startsAScriptOfNoInterpreterWhoseFirstPipeHasNoOtherEndLeft, .saysWhoLocks,

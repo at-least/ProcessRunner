@@ -164,7 +164,7 @@ extension FileOfAStart {
     // the default of an input, so its caller may have named no file
     if use == .input, path.bytesAre("/dev/null"), fileStatus(path) == nil {
       return
-        "this process finds no /dev/null, which a program reads that is given nothing to read: \(makingDevNull)"
+        "this process finds no /dev/null, which a program reads that is given nothing to read: \(makingDevNull(inThePlaceOfAFile: false))"
     }
     #if os(Linux)
       // the program has no descriptor from 3 up as its files are opened, and the one that a file is to be is closed just
@@ -236,14 +236,18 @@ extension String {
   }
 }
 
-#if canImport(Darwin)
-  private let makingDevNull =
+/// mknod makes nothing where a file stands.
+func makingDevNull(inThePlaceOfAFile isAFileThere: Bool) -> String {
+  #if canImport(Darwin)
     "where this process runs by chroot, give that the system's /dev; else start the system again, which makes it"
-#else
-  private let makingDevNull =
-    "where this process runs in a container or by chroot, give that the system's /dev; else make it, as by mknod -m 666 "
-    + "/dev/null c 1 3 run as root"
-#endif
+  #else
+    "where this process runs in a container or by chroot, give that the system's /dev; else "
+      + (isAFileThere
+        ? "remove the file and make the device, as by rm /dev/null && mknod -m 666 /dev/null c 1 3"
+        : "make it, as by mknod -m 666 /dev/null c 1 3")
+      + " run as root"
+  #endif
+}
 
 /// Of the folder in which this library makes one for what a program prints, where the program's caller names no file.
 func lookAtTheTemporaryFolder() -> String {

@@ -285,7 +285,8 @@ public struct Running: ~Copyable, Sendable {
   /// A start is refused too, before any file is emptied, where its output or its errors would go to the file of the
   /// program itself, or to that of its input, by a link too: the system would empty that one before the program reads it.
   /// macOS has cases that are otherwise for the file of the input, as said below. A device, as /dev/null or a terminal, holds
-  /// nothing to empty, and may be both.
+  /// nothing to empty, and may be both. Where something has put a regular file in the place of /dev/null, a start that has it as its input,
+  /// as one that names none has, and as its output or its errors is refused for that.
   ///
   /// A path that names a descriptor is opened in the program, which has its input as 0 by then: one is seen by the spellings
   /// /dev/stdin, /dev/fd/0 and /proc/self/fd/0. Spelled otherwise, as by a link to /dev/stdin, by /dev/./stdin or by
