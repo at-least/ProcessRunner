@@ -268,7 +268,11 @@ public struct Running: ~Copyable, Sendable {
   /// On Linux what the program runs is the first the kernel kills out of memory: this process has the score for that while it
   /// starts one. The program starts with this process's own score where the system lets that be read or raised by nobody, or
   /// has no file left to open for it. Where this process cannot be given its own score back, the program is ended and the
-  /// start is refused, as this process would be among the first that is killed with no word of it.
+  /// start is refused, as this process would be among the first that is killed with no word of it. The program ran then: it may have
+  /// done some of its work, or all of it, and the files of `output` and `errors` were emptied for it. So what this start throws has the
+  /// program's end as its `end`: the `.stoppedByThisProcess` of one that this ended, and its own where it had ended by itself before,
+  /// `.exited(0)` too. No other refusal of a start has an `end`, as nothing ran. Where this process took the program's end by another way
+  /// by then there is none, and `MayStillRun.isEndTakenElsewhere` says that.
   ///
   /// The first start in a process calls `handleSignals()`, which says what signals it takes, and is refused where that throws. What
   /// becomes of the start and of the program at such a signal: see `AtASignal`. A start after one that is of no words, in no such
@@ -318,8 +322,9 @@ public struct Running: ~Copyable, Sendable {
   /// system opens `input`, `output` and `errors` first, in that order, then enters the folder and runs the program. Where
   /// it could not open `errors`, the file of `output` is emptied and that of `errors` is not; where it could not open
   /// `input` or `output`, neither is. Neither is where the system could make no process, as at a limit of processes, nor
-  /// where this library refused the start before it asked the system: each refusal said above and below, and that of a
-  /// folder that is not there, of a program that is not found or may not be run, and of a start after a signal. The file of
+  /// where this library refused the start before it asked the system: each refusal said above and below, but the one
+  /// for this process's score, whose program ran, and that of a folder that is not there, of a program that is not found or may not be
+  /// run, and of a start after a signal. The file of
   /// `input` is emptied by no refused start but one where it is not seen that `output` or `errors` is that file too, as said
   /// above.
   ///
@@ -488,14 +493,34 @@ public struct Running: ~Copyable, Sendable {
     if let scoreNotSetBack {
       var program = Self(
         started: started, in: slot, of: words, grace: grace, isOfTheCleanup: isOfTheCleanup)
-      let ended = program.endForGood()
-      throw Refused(
-        "cannot start \(Self.firstWords(of: words)): \(scoreNotSetBack.said). The program had started, and was ended. "
-          + (ended.mayStillRun.map { "\($0). " } ?? "") + scoreNotSetBack.whatFollows,
-        mayStillRun: ended.mayStillRun)
+      throw Self.refusal(of: words, whichRan: program.endForGood(), for: scoreNotSetBack)
     }
     self.init(
       started: started, in: slot, of: words, grace: grace, isOfTheCleanup: isOfTheCleanup)
+  }
+
+  /// The one refusal of a start whose program ran, so the one with an `end`: "cannot start" would say that nothing was done.
+  private static func refusal(
+    of words: [String], whichRan ended: Ended, for scoreNotSetBack: ScoreNotSetBack
+  ) -> Refused {
+    let kill = ended.isKilled ? "\(Stop.saidOfTheKillWithTheAdvice(of: "It")). " : ""
+    let cause =
+      "\(scoreNotSetBack.said). \(kill)\(ended.mayStillRun.map { "\($0). " } ?? "")\(scoreNotSetBack.whatFollows)"
+    let program = firstWords(of: words)
+    if ended.isTaken {
+      return Refused(
+        "\(program) was started and was to be ended again: \(cause)", mayStillRun: ended.mayStillRun
+      )
+    }
+    guard let own = ended.endBefore else {
+      return Refused(
+        "\(program) was started and is ended again, and may have done some of its work by then: \(cause)",
+        end: .stoppedByThisProcess(ended.stop))
+    }
+    return Refused(
+      "\(program) was started, and ended by itself with "
+        + own.followed(by: " before this start was to end it again: \(cause)", or: nil),
+      end: own, mayStillRun: ended.mayStillRun)
   }
 
   /// Of a program that is in the list that the handler reads.
@@ -1290,8 +1315,8 @@ private func found(
 
 /// The path from the root of the file that `Running` starts for a program of that name with the same `in:` and `environment:`,
 /// looked for as a start looks for it: refused where that start would be, for the folder, the name, the variables, a name in
-/// `leavingOut:` too, or as no folder of their PATH holds the program. Nothing is started by it, and what else a start is refused for is not looked at, as a
-/// signal or the program's files.
+/// `leavingOut:` too, or as no folder of their PATH holds the program. Nothing is started by it, and what else a start is refused for is
+/// not looked at, as a signal or the program's files.
 ///
 /// A path that is not from the root stays so where the system gives this process no path of its own folder, as that was removed,
 /// its path is too long or, on macOS, a folder above it may not be entered: "bin/sh" then, or "./sh" for an empty entry of the

@@ -2332,32 +2332,52 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
       ])
   }
 
-  /// No system at hand refuses it: the place puts another file in the place of the one it is written by, which is open for
-  /// reading alone.
+  /// No system at hand refuses it: the place puts another in the place of the file that it is written by, one that is open for reading
+  /// alone, or a pipe that takes nothing until the program has ended and is without a reader then. The program ran in the first two, which
+  /// the refusal says first and by its end.
   @Test(arguments: ProgramOfAScore.allCases)
-  func aScoreThatCannotBeWrittenBackIsToldOnceTheProgramHasEnded(program: ProgramOfAScore) throws {
+  func aScoreThatCannotBeWrittenBackIsToldWithTheEndOfAProgramThatRan(program: ProgramOfAScore)
+    throws
+  {
     let lines = try startedWithAScoreOf500 {
       .startsOneWhoseScoreCannotBeWrittenBack(file: $0, program: program)
     }
-    try #require(lines.count == 5, "\(lines)")
+    try #require(lines.count == 6, "\(lines)")
     let pid = lines[1].split(separator: " ").last ?? ""
     #expect(
-      [lines[0], lines[2]] == ["no child is left: true", "the score is 900"], "\(lines)")
-    let start =
-      program == .starts
-      ? "refused: cannot start sleep \(secondsThatAProgramRuns): "
-      : "refused: cannot start FOLDER/file: No such file or directory: the program is there, but not what the system runs it by. "
-        + "Of a script that is the interpreter that its first line names, which head -n 1 FOLDER/file | LC_ALL=C cat -v shows (a ^M after "
-        + "the name is of a line end of Windows, and makes it another name): install that one, or mend the line. Of any other "
-        + "program it is the loader it was built for: get the program that was built for this system; and "
+      [lines[0], lines[3]] == ["no child is left: true", "the score is 900"], "\(lines)")
+    let (end, start, systemsWords) =
+      switch program {
+      case .starts:
+        (
+          stoppedByItsCaller,
+          "sleep \(secondsThatAProgramRuns) was started and is ended again, and may have done some of its work by then: ",
+          "Bad file descriptor"
+        )
+      case .endsByItself:
+        (
+          "exit status 0",
+          "true was started, and ended by itself with exit status 0 before this start was to end it again: ",
+          "Broken pipe"
+        )
+      case .isRefused:
+        (
+          "nil",
+          "cannot start FOLDER/file: No such file or directory: the program is there, but not what the system runs it by. "
+            + "Of a script that is the interpreter that its first line names, which head -n 1 FOLDER/file | LC_ALL=C cat -v shows (a ^M after "
+            + "the name is of a line end of Windows, and makes it another name): install that one, or mend the line. Of any other "
+            + "program it is the loader it was built for: get the program that was built for this system; and ",
+          "Bad file descriptor"
+        )
+      }
+    #expect(lines[2] == "its end is given: \(end)")
     #expect(
-      lines[3] == start
+      lines[4] == "refused: \(start)"
         + "the score by which the kernel chooses what it kills out of memory was raised to 900 for this start, for this process "
-        + "too, and could not be set back to 500: Bad file descriptor. "
-        + (program == .starts ? "The program had started, and was ended. " : "")
+        + "too, and could not be set back to 500: \(systemsWords). "
         + "This process is now among the first that the kernel kills, and what it starts by another way too: write it back by echo "
         + "500 > /proc/\(pid)/oom_score_adj run as root, or start this process again")
-    #expect(lines[4] == "cleaned up")
+    #expect(lines[5] == "cleaned up")
   }
 #endif
 

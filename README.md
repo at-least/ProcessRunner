@@ -140,13 +140,15 @@ and what may still run, without either advice.
 
 ### What is thrown
 
-A program that cannot be started is refused by a `Refused`, whose description says why and what to do.
+A program that cannot be started is refused by a `Refused`, whose description says why and what to do. It has no `end`, as nothing ran, but
+in one rare case on Linux: the program ran and was ended again, as your process could not be given back its score for the kernel's choice out
+of memory.
 
 `run` and `answer` throw a `Refused` for each end but exit status 0, with the same words as the end's and with the `end` itself.
 
 `attempt`, `attemptInOneLog` and `answer` throw too for what the program printed, as for more than its bound. The `end` is there then where
-the program was stopped, and of `answer` also where it failed by itself. It is never `.exited(0)`: a program that ended so did what it was to
-do, and what is wrong is another thing.
+the program was stopped, and of `answer` also where it failed by itself. It is never `.exited(0)`, but in the rare case above: a program that
+ended so did what it was to do, and what is wrong is another thing.
 
 A wait throws in three cases:
 

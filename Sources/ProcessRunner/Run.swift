@@ -12,7 +12,8 @@ import Foundation
 ///
 /// Where the start is refused, the files of `output` and `errors` are as they were if this library refused it, as for a
 /// program that is on no PATH, and emptied already if the system refused the program, as a script whose interpreter is not
-/// there: the words at the start of `Running` say which refusal has emptied which.
+/// there: the words at the start of `Running` say which refusal has emptied which. One refusal of a start is of a program that ran, and
+/// may have written them: it is said there too, and has the program's end as its `end`.
 ///
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func run(

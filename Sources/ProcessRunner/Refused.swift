@@ -21,7 +21,13 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// for its time or for what it printed, as nothing else gives it then; and nil where the program ended by itself, however it
   /// did, which the description says. What `answer` throws for one of these has nil too where the program ended with exit
   /// status 0. So `.exited(0)` is never the end of what `run` or one of these three throws: it says that all went well, and what
-  /// is wrong is another thing. What `Running`'s `end()` throws, and the two calls beside it, may have it: that tells how the
+  /// is wrong is another thing.
+  ///
+  /// The one exception to all of this is a start that is refused though its program ran, as this process could not be given back its
+  /// score for the kernel's choice out of memory: what `Running(…)`, `run` and these three throw for that has the program's end,
+  /// however it ended, `.exited(0)` too. No other refusal of a start has an `end`. See the start of `Running`.
+  ///
+  /// What `Running`'s `end()` throws, and the two calls beside it, may have it: that tells how the
   /// program had ended before the call, where something of what it left may still run.
   public let end: End?
   /// What may still run of what was to be ended, whose words the description holds too, but in the refusal of a signal: that leaves

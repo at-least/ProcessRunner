@@ -38,8 +38,9 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
 - The cause and the mend of every refusal as two values, or a second description for programs: which of the two a
   reader needs differs by the place that prints it, not by the refusal. A cause gets a value of its own (`end`,
   `mayStillRun`, `notOnThePath`) where a caller knows better than the library what follows from it.
-- A field of `Refused` that says whether the program was started: what `Running(…)` throws and what its wait throws
-  tells it. A caller of `run`, `attempt`, `attemptInOneLog` or `answer` that has to know starts by `Running`.
+- A field of `Refused` that says whether the program was started: what the wait of `Running` throws is of one that was, and
+  what `Running(…)` throws is of one that was not, but where it has an `end`, or a `mayStillRun` that is
+  `isEndTakenElsewhere`. A caller of `run`, `attempt`, `attemptInOneLog` or `answer` that has to know starts by `Running`.
 - A line of the library's own on standard error where a start is refused after a signal: it cannot tell a cleanup's
   start that lacks its mark from a start of the work's, and what is said of a refusal is the caller's.
 - `endingWithin:` at `run`, `attempt`, `attemptInOneLog` and `answer`, and `programTimeBound` changed from outside a

@@ -904,7 +904,8 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     do {
       defer { isOver.signal() }
       let program = try Running(
-        itsWords, input: input, output: .file(output), errors: .ofThisProcess)
+        itsWords, input: input, output: .file(output), errors: .ofThisProcess,
+        endingWithin: timeThatOnlyAFaultTakes)
       // one that a fault leaves running is stopped at once
       let isToEndItself = itsWords == ["true"]
       print(
@@ -913,6 +914,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     } catch {
       print("no child is left: \(waitpid(-1, nil, WNOHANG) == -1 && errno == ECHILD)")
       print("its number is \(getpid())")
+      if let refused = error as? Refused { sayTheEnd(of: refused) }
       throw error
     }
   }
@@ -923,6 +925,25 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
       let file = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\($0)")
       return file?.hasSuffix("/oom_score_adj") == true
     }.flatMap { Int32($0) }
+  }
+
+  /// That descriptor is one of a pipe that is full from then on: what is written by it waits until what this gives
+  /// is called, which closes the reader, and is refused then. SIGPIPE is to be ignored.
+  func haveTheScoreWaitToBeWrittenBack() throws -> () -> Void {
+    guard let descriptor = try descriptorOfTheScore() else {
+      throw Refused("the start holds no descriptor of the score")
+    }
+    var ends: [Int32] = [0, 0]
+    guard unsafe pipe(&ends) == 0 else { throw Refused("no pipe can be made: \(errno)") }
+    let (reader, writer) = (ends[0], ends[1])
+    _ = fcntl(writer, F_SETFL, O_NONBLOCK)
+    let filling = [UInt8](repeating: 0, count: 4096)
+    while unsafe write(writer, filling, filling.count) > 0 {}
+    while unsafe write(writer, filling, 1) > 0 {}
+    _ = fcntl(writer, F_SETFL, 0)
+    dup2(writer, descriptor)
+    close(writer)
+    return { close(reader) }
   }
 
   /// That descriptor is one of a file that is open for reading alone from then on.
@@ -2112,11 +2133,29 @@ func work() throws {
         return letFilesBeOpened
       }
     case .startsOneWhoseScoreCannotBeWrittenBack(let file, let program):
-      let isRefused = program == .isRefused
-      if isRefused { try writeScriptOfNoInterpreter(to: file) }
-      try startOneOfTheseWords(isRefused ? [file] : sleeping, beside: file) { output in
-        try haveTheScoreNotWrittenBack()
-        _ = unsafe open(output, O_RDONLY)
+      let itsWords: [String]
+      switch program {
+      case .starts: itsWords = sleeping
+      case .endsByItself:
+        itsWords = ["true"]
+        _ = signal(SIGPIPE, SIG_IGN)
+      case .isRefused:
+        itsWords = [file]
+        try writeScriptOfNoInterpreter(to: file)
+      }
+      try startOneOfTheseWords(itsWords, beside: file) { output in
+        if program == .endsByItself {
+          let closeTheReader = try haveTheScoreWaitToBeWrittenBack()
+          _ = unsafe open(output, O_RDONLY)
+          // the one child of this process: the system has made it by the time that it opens its files. It is left to be waited for
+          var end = unsafe siginfo_t()
+          let status = unsafe waitid(P_ALL, 0, &end, WEXITED | WNOWAIT)
+          if status != 0 { print("the program was not waited for: \(errno)") }
+          closeTheReader()
+        } else {
+          try haveTheScoreNotWrittenBack()
+          _ = unsafe open(output, O_RDONLY)
+        }
         return {}
       }
     case .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed(let file):
