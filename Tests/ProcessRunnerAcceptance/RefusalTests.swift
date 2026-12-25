@@ -1144,6 +1144,8 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
   #expect(
     named.split(separator: "\n").map(String.init) == (Int32(1)...31).map { "\(End.signaled($0))" })
   // a real-time one of Linux's has no name
+  // as the words at `interruptingSignal` give it
+  #expect("\(End.signaled(SIGTERM))" == "signal 15 (SIGTERM)")
   #expect("\(End.signaled(40))" == "signal 40")
 }
 

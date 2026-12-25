@@ -706,7 +706,8 @@ func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
 }
 
 /// The process has a variable whose name is one letter, "\u{e9}". The same letter as an "e" and a mark is another name to the
-/// system, and the same to Swift, which took the given variable for the one there.
+/// system, and the same to Swift: were the names compared as Swift compares two texts, a variable that is given would take the place of
+/// that one, and the name of the one would leave out the other.
 @Test func aNameThatIsAnothersLetterInOtherBytesIsAVariableOfItsOwn() throws {
   let printed = try answer(
     testProgram(in: .changesAVariableNamedByOneLetter),

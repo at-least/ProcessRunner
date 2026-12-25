@@ -6,7 +6,8 @@ import Synchronization
 @available(*, unavailable, message: "write interruptingSignal != nil")
 public var isInterrupted: Bool { fatalError("no call of it compiles") }
 
-/// The first signal that asked this process to end.
+/// The first signal that asked this process to end, by its number. `"\(End.signaled(signal))"` is the text of it with its name, as each
+/// text of this library has it: "signal 15 (SIGTERM)".
 public var interruptingSignal: Int32? {
   let signal = unsafe sharedWithTheHandler.pointee.firstSignal
   return signal == 0 ? nil : signal
