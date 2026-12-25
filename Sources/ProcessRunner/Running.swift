@@ -3,21 +3,22 @@ import ProcessTable
 import SignalsAtTheStart
 import Synchronization
 
-/// The time that `run`, `attempt`, `attemptInOneLog` and `answer` give a program before it is taken as hung, unless their
-/// caller gives its own bound: one that waits for a lock another process holds (SwiftPM's build folder), or for a thread
+/// The time that `run`, `attempt`, `attemptInBytes`, `attemptInOneLog` and `answer` give a program before it is taken as hung, unless
+/// their caller gives its own bound: one that waits for a lock another process holds (SwiftPM's build folder), or for a thread
 /// blocked for good, would hold its caller without end. A wait of `Running` has it only where its caller writes it, as in
 /// `wait(stoppingAfter: programTimeBound)`.
 public let programTimeBound: Duration = .seconds(3600)
 
-/// The bytes that `attempt`, `attemptInOneLog` and `answer` give a program for its output, and as many for its errors, unless their
-/// caller gives its own bound by `outputUpTo:`: more than a program prints that is to be read whole, and no more than
+/// The bytes that `attempt`, `attemptInBytes`, `attemptInOneLog` and `answer` give a program for its output, and as many for its errors,
+/// unless their caller gives its own bound by `outputUpTo:`: more than a program prints that is to be read whole, and no more than
 /// this process can hold. `run` has no such bound, as it reads nothing of what the program prints, nor has `Running`.
 ///
 /// A text takes as much of this process's memory as it has bytes in its file, and is held once also as it is read. But a byte that
-/// is no UTF-8 is given as the three bytes of U+FFFD in the `errors` of `attempt` and in the `log` of `attemptInOneLog`, so each of
-/// these may take up to three times the bound. An `attempt` may take four times its bound then, one of them for its `output`; an
-/// `attemptInOneLog` three times; and an `answer` once, as it gives no errors. An output that is no UTF-8 is read no further than
-/// its first such byte, for which it is refused.
+/// is no UTF-8 is given as the three bytes of U+FFFD in the `errors` of `attempt` and `attemptInBytes` and in the `log` of
+/// `attemptInOneLog`, so each of these may take up to three times the bound. An `attempt` may take four times its bound then, one of
+/// them for its `output`; an `attemptInBytes` as much, as its `output` is held once too, whatever the bytes are; an `attemptInOneLog`
+/// three times; and an `answer` once, as it gives no errors. An output that is no UTF-8 is read by `attempt` and `answer` no further
+/// than its first such byte, for which they refuse it.
 public let programOutputBound = 64 << 20
 
 @available(

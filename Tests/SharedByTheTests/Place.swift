@@ -89,6 +89,7 @@ public enum Place: Codable, Sendable {
   case runningInTheCleanup(file: String)
   case runInTheCleanup(file: String)
   case attemptInTheCleanup(file: String)
+  case attemptInBytesInTheCleanup(file: String)
   case answerInTheCleanup(file: String)
   case readmesCleanup(folder: String)
   case askedHowTheCleanupsProgramEnded(file: String)
@@ -253,7 +254,8 @@ public enum Place: Codable, Sendable {
     case .betweenPrograms, .runningRefusedAfterASignal, .runRefusedAfterASignal,
       .attemptRefusedAfterASignal, .answerRefusedAfterASignal, .manyWordsRefusedAfterASignal,
       .noSuchProgramAfterASignal, .runningInTheCleanup, .runInTheCleanup, .attemptInTheCleanup,
-      .answerInTheCleanup, .readmesCleanup, .askedHowTheCleanupsProgramEnded,
+      .attemptInBytesInTheCleanup, .answerInTheCleanup, .readmesCleanup,
+      .askedHowTheCleanupsProgramEnded,
       .cleanupLeavesAProgram:
       return [.term]
     // by the place that starts it: that sends it the one, and the library the other
@@ -392,23 +394,44 @@ public enum SignalWhoseDefaultLeavesNoCore: String, WordOfAFew {
 
 /// The calls that give what a program printed.
 public enum CallThatGivesText: String, WordOfAFew {
-  case attempt, attemptInOneLog, answer
+  case attempt, attemptInBytes, attemptInOneLog, answer
 
+  /// Bytes that are no UTF-8 have U+FFFD in their place.
   public func texts(
     of words: [String], outputUpTo bytes: Int = programOutputBound,
     stoppingAfter bound: Duration = timeThatOnlyAFaultTakes
   ) throws -> [String] {
+    try given(
+      of: words, outputUpTo: bytes, stoppingAfter: bound, text: { $0 },
+      bytes: { String(decoding: $0, as: UTF8.self) })
+  }
+
+  /// How many bytes each has. Nothing is copied for it, as a test of this process's memory calls it.
+  public func countsOfBytes(of words: [String]) throws -> [Int] {
+    try given(
+      of: words, outputUpTo: programOutputBound, stoppingAfter: timeThatOnlyAFaultTakes,
+      text: \.utf8.count, bytes: \.count)
+  }
+
+  private func given<Made>(
+    of words: [String], outputUpTo bound: Int, stoppingAfter time: Duration,
+    text: (String) -> Made, bytes: ([UInt8]) -> Made
+  ) throws -> [Made] {
     switch self {
     case .attempt:
       let (_, output, errors) = try ProcessRunner.attempt(
-        words, outputUpTo: bytes, stoppingAfter: bound)
-      return [output, errors]
+        words, outputUpTo: bound, stoppingAfter: time)
+      return [text(output), text(errors)]
+    case .attemptInBytes:
+      let (_, output, errors) = try ProcessRunner.attemptInBytes(
+        words, outputUpTo: bound, stoppingAfter: time)
+      return [bytes(output), text(errors)]
     case .attemptInOneLog:
       return [
-        try ProcessRunner.attemptInOneLog(words, outputUpTo: bytes, stoppingAfter: bound).log
+        text(try ProcessRunner.attemptInOneLog(words, outputUpTo: bound, stoppingAfter: time).log)
       ]
     case .answer:
-      return [try ProcessRunner.answer(words, outputUpTo: bytes, stoppingAfter: bound)]
+      return [text(try ProcessRunner.answer(words, outputUpTo: bound, stoppingAfter: time))]
     }
   }
 }
@@ -432,7 +455,7 @@ public enum CallThatThrowsForNoSignal: String, WordOfAFew {
 }
 
 public enum CallThatEndsPastABoundOrAtOnce: String, WordOfAFew {
-  case killThenEndWhatItStarted, wait, run, attempt, attemptInOneLog, answer
+  case killThenEndWhatItStarted, wait, run, attempt, attemptInBytes, attemptInOneLog, answer
 }
 
 /// No file is left to open from then on.

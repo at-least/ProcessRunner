@@ -605,8 +605,7 @@ func sayThePeakOfMemory(
     "\(mebibytesOfOutput)", "\(mebibytesOfErrors)", "\(status)", "\(byte)",
   ]
   do {
-    let given = try call.texts(of: itsWords)
-    print("it gave \(given.map(\.utf8.count)) bytes")
+    print("it gave \(try call.countsOfBytes(of: itsWords)) bytes")
   } catch { print("refused: \(error)") }
   print("the peak of its memory was \(try peakOfMemory()) KiB")
 }
@@ -729,8 +728,7 @@ func sayWhat(_ call: CallThatGivesText, givesOfOnePastItsBoundThatHasEndedWith s
         select undef, undef, undef, 0.001;
       }
       """#
-    let given = try call.texts(of: ["perl", "-e", script, file])
-    print("it gave \(given.map(\.utf8.count)) bytes")
+    print("it gave \(try call.countsOfBytes(of: ["perl", "-e", script, file])) bytes")
   }
 #endif
 
@@ -1688,6 +1686,11 @@ func work() throws {
     raiseSignal(.term)
     _ = try attempt(
       writing(to: file), stoppingAfter: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
+  case .attemptInBytesInTheCleanup(let file):
+    try handleSignals()
+    raiseSignal(.term)
+    _ = try attemptInBytes(
+      writing(to: file), stoppingAfter: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case .answerInTheCleanup(let file):
     try handleSignals()
     raiseSignal(.term)
@@ -2279,6 +2282,10 @@ func work() throws {
         case .attempt:
           try withNoFileLeftToOpen(but: 2) {
             say(try attempt(sleeping, stoppingAfter: .seconds(1)).end)
+          }
+        case .attemptInBytes:
+          try withNoFileLeftToOpen(but: 2) {
+            say(try attemptInBytes(sleeping, stoppingAfter: .seconds(1)).end)
           }
         case .attemptInOneLog:
           try withNoFileLeftToOpen(but: 1) {

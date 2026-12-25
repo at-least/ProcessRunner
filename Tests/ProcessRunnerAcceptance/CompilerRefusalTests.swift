@@ -101,6 +101,8 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
     "try run([\"true\"], \(dictionary), \(toFiles), \(marked))",
     "try attempt([\"true\"], \(dictionary))",
     "try attempt([\"true\"], \(dictionary), \(marked))",
+    "try attemptInBytes([\"true\"], \(dictionary))",
+    "try attemptInBytes([\"true\"], \(dictionary), \(marked))",
     "try attemptInOneLog([\"true\"], \(dictionary))",
     "try attemptInOneLog([\"true\"], \(dictionary), \(marked))",
     "try answer([\"true\"], \(dictionary))",
@@ -129,6 +131,7 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
     [
       "try run([\"true\"], \(toFiles), atASignal: \(mark))",
       "try attempt([\"true\"], atASignal: \(mark))",
+      "try attemptInBytes([\"true\"], atASignal: \(mark))",
       "try attemptInOneLog([\"true\"], atASignal: \(mark))",
       "try answer([\"true\"], atASignal: \(mark))",
     ]
@@ -282,7 +285,8 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
   let hour = " = programTimeBound"
   #expect(
     bounds == [
-      "run": hour, "attempt": hour, "attemptInOneLog": hour, "answer": hour, "wait": " of none",
+      "run": hour, "attempt": hour, "attemptInBytes": hour, "attemptInOneLog": hour, "answer": hour,
+      "wait": " of none",
     ])
 }
 
@@ -295,7 +299,7 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
   let bounded = declarations.filter {
     $0.output.2.contains("outputUpTo bytes: Int = programOutputBound, stoppingAfter ")
   }
-  let names = ["attempt", "attempt", "attemptInOneLog", "attemptInOneLog", "answer", "answer"]
+  let names = ["attempt", "attemptInBytes", "attemptInOneLog", "answer"].flatMap { [$0, $0] }
   #expect(bounded.map { String($0.output.1) } == names)
   #expect(declarations.filter { $0.output.1 != "run" }.count == names.count)
   #expect(programOutputBound == 64 * 1024 * 1024)
@@ -328,8 +332,8 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
     }
   }
   #expect(
-    originals.count == 10,
-    "Running, programOnPath and the two forms of run, attempt, attemptInOneLog and answer take one: found \(originals)"
+    originals.count == 12,
+    "Running, programOnPath and the two forms of run, attempt, attemptInBytes, attemptInOneLog and answer take one: found \(originals)"
   )
   #expect(
     originals == copies,

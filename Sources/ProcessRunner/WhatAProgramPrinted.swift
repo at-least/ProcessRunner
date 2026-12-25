@@ -54,15 +54,20 @@ final class PrintedFile: Sendable {
     return Int(found.st_size)
   }
 
+  /// The most that one read asks for. This process answers no signal, a SIGSTOP neither, until a read of a file is over: one of a whole
+  /// output would hold it off for as long as the disk takes for all of that.
+  private static let bytesOfARead = 65_536
+
   /// All of them, as a part would be taken for the whole.
-  private func bytes(_ places: Range<Int>) throws(BytesNotGiven) -> [UInt8] {
+  func bytes(_ places: Range<Int>) throws(BytesNotGiven) -> [UInt8] {
     var bytes = [UInt8](repeating: 0, count: places.count)
     var count = 0
     while count < places.count {
       let read = bytes.withUnsafeMutableBytes {
         let rest = unsafe UnsafeMutableRawBufferPointer(rebasing: $0[count...])
         return unsafe pread(
-          descriptor, rest.baseAddress, rest.count, off_t(places.lowerBound + count))
+          descriptor, rest.baseAddress, min(rest.count, Self.bytesOfARead),
+          off_t(places.lowerBound + count))
       }
       if read < 0 {
         if errno == EINTR { continue }
@@ -86,7 +91,7 @@ final class PrintedFile: Sendable {
     // whether what stands behind `end` is a "\n", whose "\r" is a part of it
     var isBeforeALineFeed = false
     while end > 0 {
-      let start = max(0, end - 65_536)
+      let start = max(0, end - Self.bytesOfARead)
       for byte in try bytes(start..<end).reversed() {
         guard byte == UInt8(ascii: "\n") || (byte == UInt8(ascii: "\r") && isBeforeALineFeed) else {
           return end
@@ -111,7 +116,7 @@ final class PrintedFile: Sendable {
     var hasRoomForEachSign = false
     var start = 0
     while start < size {
-      var part = try bytes(start..<min(start + 65_536, size))
+      var part = try bytes(start..<min(start + Self.bytesOfARead, size))
       // what may be a character's first bytes alone is read again with the rest of it
       if start + part.count < size,
         let last = part.indices.suffix(3).last(where: { part[$0] >= 0xC0 }),

@@ -1582,6 +1582,7 @@ func theCommandThatEndsAGroupOfAnotherUserIsOneThatEachShellTakes(shell: String)
       refusal { try run(sleeping, output: nowhere, errors: nowhere, stoppingAfter: bound) }
         == notStarted)
     #expect(refusal { _ = try attempt(sleeping, stoppingAfter: bound) } == notStarted)
+    #expect(refusal { _ = try attemptInBytes(sleeping, stoppingAfter: bound) } == notStarted)
     #expect(refusal { _ = try answer(sleeping, stoppingAfter: bound) } == notStarted)
   }
   #expect(
@@ -1679,8 +1680,8 @@ func whetherAProgramWasKilledIsToldByEachCallThatEndsIt(call: String) throws {
 }
 
 /// The file says that it had printed by the time it was stopped.
-@Test(arguments: [true, false])
-func anAttemptGivesWhatAProgramStoppedPastItsBoundPrinted(isInOneLog: Bool) throws {
+@Test(arguments: [CallThatGivesText.attempt, .attemptInBytes, .attemptInOneLog])
+func anAttemptGivesWhatAProgramStoppedPastItsBoundPrinted(call: CallThatGivesText) throws {
   try inFolder { folder in
     let printed = "\(folder)/printed"
     let words = [
@@ -1692,10 +1693,16 @@ func anAttemptGivesWhatAProgramStoppedPastItsBoundPrinted(isInOneLog: Bool) thro
       let began = ContinuousClock.now
       let end: End
       let texts: [String]
-      if isInOneLog {
+      switch call {
+      case .attemptInOneLog:
         let attempted = try attemptInOneLog(words, stoppingAfter: bound)
         (end, texts) = (attempted.end, [attempted.log])
-      } else {
+      case .attemptInBytes:
+        let attempted = try attemptInBytes(words, stoppingAfter: bound)
+        (end, texts) = (
+          attempted.end, [String(decoding: attempted.output, as: UTF8.self), attempted.errors]
+        )
+      case .attempt, .answer:
         let attempted = try attempt(words, stoppingAfter: bound)
         (end, texts) = (attempted.end, [attempted.output, attempted.errors])
       }
@@ -1703,7 +1710,13 @@ func anAttemptGivesWhatAProgramStoppedPastItsBoundPrinted(isInOneLog: Bool) thro
       #expect(boundThatStopped(end) == bound)
       return FileManager.default.fileExists(atPath: printed) ? texts : nil
     }
-    #expect(texts == (isInOneLog ? ["before\nwarning"] : ["before", "warning"]))
+    let wanted =
+      switch call {
+      case .attemptInOneLog: ["before\nwarning"]
+      case .attemptInBytes: ["before\n", "warning"]
+      case .attempt, .answer: ["before", "warning"]
+      }
+    #expect(texts == wanted)
   }
 }
 
@@ -1826,7 +1839,7 @@ func anAnswersRefusalHoldsTheEndOfALineWithNoEndFromAWholeCharacterOn(
 /// As a refusal names it: `run` compiles with neither of the two left out.
 private let theCallOfRun = "call run with output: .file(…) and errors: .file(…)"
 
-/// The three calls that give what a program prints, as a text for each file it prints into.
+/// The calls that give what a program prints, as a text for each file it prints into.
 extension CallThatGivesText {
   /// What a refusal for more than `bound` says behind the end.
   func saidOfMore(_ stream: String, held: Int, than bound: Int) -> String {
@@ -1837,7 +1850,7 @@ extension CallThatGivesText {
           "its output and its errors held \(held) bytes together",
           "\(theCallOfRun) of one path, which throws unless the program ends with exit status 0, and leaves the file as it was "
         )
-      case .attempt, .answer:
+      case .attempt, .attemptInBytes, .answer:
         (
           "its \(stream) held \(held) bytes",
           "\(theCallOfRun), which throws unless the program ends with exit status 0, and leaves the files as they were "
@@ -1983,9 +1996,11 @@ private func saidWithFewFilesLeft(_ left: Int, to call: CallThatGivesText, file:
     of: try testProgram(in: .printsWithFewFilesLeftToOpen(file: file, call: call, left: left)))
 }
 
-/// So that nothing of what a program printed is lost for it. With one file left, `attempt` and `answer` have none for the errors.
+/// So that nothing of what a program printed is lost for it. With one file left all but `attemptInOneLog` have none for the
+/// errors.
 @Test(arguments: [
-  (CallThatGivesText.attempt, 0), (.attempt, 1), (.attemptInOneLog, 0), (.answer, 0), (.answer, 1),
+  (CallThatGivesText.attempt, 0), (.attempt, 1), (.attemptInBytes, 0), (.attemptInBytes, 1),
+  (.attemptInOneLog, 0), (.answer, 0), (.answer, 1),
 ])
 func aCallWithNoFileLeftForWhatItsProgramPrintsIsRefusedBeforeTheStart(
   call: CallThatGivesText, left: Int
@@ -2017,7 +2032,7 @@ func noRefusalOfACallThatGivesATextHasExitStatus0AsItsEnd(call: CallThatGivesTex
     ),
     "\(text)")
   let noUTF8 = Result { try call.texts(of: ["perl", "-e", #"print "\xff""#]) }
-  if call != .attemptInOneLog {
+  if call == .attempt || call == .answer {
     let refused = #expect(throws: Refused.self) { try noUTF8.get() }
     #expect(refused?.end == nil)
   }
@@ -2095,8 +2110,9 @@ func anOutputThatIsNoUTF8IsRefusedWithThePlaceOfItsFirstSuchByte(
   #expect(
     refused?.description
       == "\(Running.firstWords(of: words)) ended with exit status 0, but its output is no UTF-8: the first byte that is of no "
-      + "character is byte \(printed.place) of \(printed.count), 0x\(printed.byte): \(theCallOfRun), which throws unless the program ends "
-      + "with exit status 0, and leaves the files as they were written also then")
+      + "character is byte \(printed.place) of \(printed.count), 0x\(printed.byte): call attemptInBytes, which gives the output as the bytes "
+      + "that the program wrote, with its end and its errors, and throws for no end: look at the end that it gives"
+  )
   // it is not the cause
   #expect(refused?.end == nil)
 }
@@ -2123,6 +2139,18 @@ func anOutputThatIsNoUTF8IsRefusedWithThePlaceOfItsFirstSuchByte(
   }
 }
 
+/// It failed, and its end and its errors are given beside them: these are for a reader, with no line end at their end.
+@Test func theBytesOfAnOutputAreGivenAsTheProgramWroteThemWhateverItsEnd() throws {
+  let (end, output, errors) = try attemptInBytes([
+    "perl", "-e", #"print "\xff\x00a\r\n\n"; print STDERR "b\xffc\n"; exit 3"#,
+  ])
+  #expect(end == .exited(3))
+  #expect(output == [0xFF, 0x00, 0x61, 0x0D, 0x0A, 0x0A])
+  #expect(errors == "b\u{FFFD}c")
+  let ofNone = try attemptInBytes(["true"])
+  #expect(ofNone == (.exited(0), [], ""))
+}
+
 @Test func whatIsShownToAReaderHasTheSignOfWhatIsNoUTF8InItsPlace() throws {
   let words = ["perl", "-e", #"print STDERR "a\xffb"; exit 3"#]
   let (end, output, errors) = try attempt(words)
@@ -2138,7 +2166,10 @@ func anOutputThatIsNoUTF8IsRefusedWithThePlaceOfItsFirstSuchByte(
 @Test(arguments: CallThatGivesText.allCases)
 func theLineEndsAtTheEndOfATextAloneAreLeftOut(call: CallThatGivesText) throws {
   let given = try call.texts(of: ["perl", "-e", #"print "a\n\x0c\r\r\n\n\r\n""#])
-  #expect(given.first.map { Array($0.utf8) } == Array("a\n\u{c}\r".utf8))
+  let text = "a\n\u{c}\r"
+  // bytes are no text: nothing of them is left out
+  let wanted = call == .attemptInBytes ? "\(text)\r\n\n\r\n" : text
+  #expect(given.first.map { Array($0.utf8) } == Array(wanted.utf8))
 }
 
 @Test(arguments: CallThatGivesText.allCases, [0, -1])
@@ -2183,14 +2214,15 @@ func theMemoryOfACallDoesNotFollowWhatTheProgramPrints(call: CallThatGivesText) 
 }
 
 /// It is of 60 MiB: a process that held it twice would have more than 120.
-@Test func aTextWithinTheBoundIsHeldInMemoryOnce() throws {
+@Test(arguments: [(CallThatGivesText.answer, "[62914559]"), (.attemptInBytes, "[62914560, 0]")])
+func whatIsWithinTheBoundIsHeldInMemoryOnce(call: CallThatGivesText, given: String) throws {
   let (peak, said) = try peakOfMemory(
-    of: .answer, mebibytesOfOutput: 60, mebibytesOfErrors: 0, status: 0)
-  #expect(said == "it gave [62914559] bytes")
+    of: call, mebibytesOfOutput: 60, mebibytesOfErrors: 0, status: 0)
+  #expect(said == "it gave \(given) bytes")
   #expect(peak < 110 * 1024)
 }
 
-/// The call that the refusals of the three name, for one that failed too: its bytes are in the files.
+/// The call that the refusals for more than `outputUpTo:` name, for one that failed too: its bytes are in the files.
 @Test func theCallOfRunThatARefusalNamesLeavesWhatWasWrittenAlsoOfAProgramThatFailed() throws {
   try inFolder { (folder) throws in
     let (output, errors) = ("\(folder)/output", "\(folder)/errors")
@@ -2755,7 +2787,7 @@ func aProgramThatEndsAsItIsAskedToLeavesWhatItStartedRunning(whyItStays: String)
 
 private enum CallThatGivesTheEnd: CaseIterable {
   case wait, waitUpTo, waitWithNoBound, howItEndedAndThenAWaitOfNoTime, run, attempt,
-    attemptInOneLog, answer
+    attemptInBytes, attemptInOneLog, answer
 }
 
 /// With no signal come, and the program asked nothing. What it started writes nowhere, as the files it would write into are
@@ -2795,6 +2827,9 @@ private func aCallThatGivesTheEndOfAProgramLeavesRunningWhatThatStarted(
     case .run: try run(words, output: nowhere, errors: nowhere, stoppingAfter: bound)
     case .attempt:
       let itsEnd = try attempt(words, stoppingAfter: bound).end
+      #expect(itsEnd == .exited(0))
+    case .attemptInBytes:
+      let itsEnd = try attemptInBytes(words, stoppingAfter: bound).end
       #expect(itsEnd == .exited(0))
     case .attemptInOneLog:
       let itsEnd = try attemptInOneLog(words, stoppingAfter: bound).end
@@ -3221,7 +3256,9 @@ private let runningInAGroupOfItsOwn =
   }
 
   /// The calls that give what a program printed have opened its files before the start, and give it all the same.
-  @Test(arguments: [CallThatEndsPastABoundOrAtOnce.run, .attempt, .attemptInOneLog, .answer])
+  @Test(arguments: [
+    CallThatEndsPastABoundOrAtOnce.run, .attempt, .attemptInBytes, .attemptInOneLog, .answer,
+  ])
   func eachWayOfRunningAProgramSaysWhereWhatItStartedCouldNotBeLookedForPastTheBound(
     call: CallThatEndsPastABoundOrAtOnce
   ) throws {
@@ -3234,7 +3271,7 @@ private let runningInAGroupOfItsOwn =
     let printedNothing = call == .answer ? ". It printed no text" : ""
     #expect(
       text
-        == (call == .attempt || call == .attemptInOneLog
+        == (call == .attempt || call == .attemptInBytes || call == .attemptInOneLog
           ? "\(causeGiven)\nit ended with \(end)\nthe work went on\ncleaned up"
           : "its end is given: \(end)\n\(causeGiven)\nrefused: sleep \(secondsThatAProgramRuns) ended with \(end)\(printedNothing)\ncleaned up")
     )
@@ -3251,13 +3288,20 @@ private let runningInAGroupOfItsOwn =
     }
   }
 
-  /// `attempt` and `answer` hold two files open while their program runs, and `attemptInOneLog` one: nothing more is needed. Not
+  /// `attemptInOneLog` holds one file open while its program runs, and the others two: nothing more is needed. Not
   /// on macOS, where a start may open the program's files beside those that this process holds.
-  @Test(arguments: [(CallThatGivesText.attempt, 2), (.attemptInOneLog, 1), (.answer, 2)])
+  @Test(arguments: [
+    (CallThatGivesText.attempt, 2), (.attemptInBytes, 2), (.attemptInOneLog, 1), (.answer, 2),
+  ])
   func aCallHasEnoughWithTheFilesThatItReads(call: CallThatGivesText, left: Int) throws {
     try inFolder { folder in
       let text = try saidWithFewFilesLeft(left, to: call, file: "\(folder)/file")
-      let given = call == .attempt ? #"["printed", ""]"# : #"["printed"]"#
+      let given =
+        switch call {
+        case .attempt: #"["printed", ""]"#
+        case .attemptInBytes: #"["printed\n", ""]"#
+        case .attemptInOneLog, .answer: #"["printed"]"#
+        }
       #expect(text == "it gave \(given)\nthe work went on\ncleaned up")
     }
   }

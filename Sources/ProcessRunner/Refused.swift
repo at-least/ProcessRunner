@@ -15,16 +15,16 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// else is wrong too. No refusal has it that is of a signal which asked this process to end, or of an end that this process took
   /// by another way, as by a wait for any child.
   ///
-  /// `attempt` and `attemptInOneLog` throw for no end, but where they cannot give what the program printed: it is more than
-  /// `outputUpTo:` allows, it was made shorter after the program's end, it could not be read, its folder could not be removed, or,
-  /// of `attempt` alone, the output is no UTF-8. For each of these this is the `.stoppedByThisProcess` of a program that was ended,
-  /// for its time or for what it printed, as nothing else gives it then; and nil where the program ended by itself, however it
-  /// did, which the description says. What `answer` throws for one of these has nil too where the program ended with exit
-  /// status 0. So `.exited(0)` is never the end of what `run` or one of these three throws: it says that all went well, and what
-  /// is wrong is another thing.
+  /// `attempt`, `attemptInBytes` and `attemptInOneLog` throw for no end, but where they cannot give what the program printed: it is
+  /// more than `outputUpTo:` allows, it was made shorter after the program's end, it could not be read, its folder could not be
+  /// removed, or, of `attempt` alone, the output is no UTF-8. For each of these this is the `.stoppedByThisProcess` of a program that
+  /// was ended, for its time or for what it printed, as nothing else gives it then; and nil where the program ended by itself, however
+  /// it did, which the description says. What `answer` throws for one of these has nil too where the program ended with exit status 0.
+  /// So `.exited(0)` is never the end of what `run` or one of these four throws: it says that all went well, and what is wrong is
+  /// another thing.
   ///
   /// The one exception to all of this is a start that is refused though its program ran, as this process could not be given back its
-  /// score for the kernel's choice out of memory: what `Running(…)`, `run` and these three throw for that has the program's end,
+  /// score for the kernel's choice out of memory: what `Running(…)`, `run` and these four throw for that has the program's end,
   /// however it ended, `.exited(0)` too. No other refusal of a start has an `end`. See the start of `Running`.
   ///
   /// What `Running`'s `end()` throws, and the two calls beside it, may have it: that tells how the
@@ -33,9 +33,9 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// What may still run of what was to be ended, whose words the description holds too, but in the refusal of a signal: that leaves
   /// out what mends that the processes could not be read, which `NotKnown.mend` has here. That of `end` where that is a
   /// `.stoppedByThisProcess`; and beside a signal as the cause, or beside an `end` of the program's own, what was ended with
-  /// it. So too where the cause is another and a program was ended: the output or the folder of `attempt` or `attemptInOneLog`
-  /// past its bound, or a start that left this process with a score that is not its own. And where this process took the
-  /// program's end by another way: what that left is sent nothing any more.
+  /// it. So too where the cause is another and a program was ended: the output or the folder of `attempt`, `attemptInBytes` or
+  /// `attemptInOneLog` past its bound, or a start that left this process with a score that is not its own. And where this process took
+  /// the program's end by another way: what that left is sent nothing any more.
   ///
   /// For a caller that knows of the signal already and says nothing of the refusal: it says this.
   public let mayStillRun: MayStillRun?

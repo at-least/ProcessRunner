@@ -58,6 +58,30 @@ public func attempt(
     .ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone
     """
 )
+public func attemptInBytes(
+  _ words: [String], in folder: String? = nil, environment: [String: String],
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
+) throws -> (end: End, output: [UInt8], errors: String) { fatalError("unavailable") }
+
+@available(
+  *, unavailable,
+  message: """
+    a dictionary does not say whether the program has this process's other variables too: write environment: \
+    .ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone
+    """
+)
+public func attemptInBytes(
+  _ words: [String], in folder: String? = nil, environment: [String: String],
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
+) throws -> (end: End, output: [UInt8], errors: String) { fatalError("unavailable") }
+
+@available(
+  *, unavailable,
+  message: """
+    a dictionary does not say whether the program has this process's other variables too: write environment: \
+    .ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone
+    """
+)
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: [String: String],
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound

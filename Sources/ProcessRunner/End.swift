@@ -89,8 +89,8 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
   /// The bound that it ran past, counted from the wait that was given it. Nil where the caller ended the program and no bound did,
   /// as by `Running.end()`, and where it was ended for what it had printed.
   public var after: Duration?
-  /// The bytes that its output or its errors were to have at the most, `outputUpTo:` of `attempt`, `attemptInOneLog` or `answer`,
-  /// where it was ended as it had printed more. Nil where that did not end it.
+  /// The bytes that its output or its errors were to have at the most, `outputUpTo:` of `attempt`, `attemptInBytes`, `attemptInOneLog`
+  /// or `answer`, where it was ended as it had printed more. Nil where that did not end it.
   public var outputBoundPassed: Int?
   /// The program, or a process of its group, was killed, with its cleanup undone: what that was to remove or to end may be left.
   /// A process that the program started in a group of its own may be killed too where it does not end as it is asked, which this

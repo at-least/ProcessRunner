@@ -7,7 +7,8 @@ import Foundation
 /// first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, which another form
 /// of this takes as `atASignal:`.
 ///
-/// A `stoppingAfter:` of 0 or less is refused before the program is started, here and at `attempt`, `attemptInOneLog` and `answer`.
+/// A `stoppingAfter:` of 0 or less is refused before the program is started, here and at `attempt`, `attemptInBytes`, `attemptInOneLog`
+/// and `answer`.
 /// `Running.wait(stoppingAfter:)` refuses it too, but of a program that runs, which it ends.
 ///
 /// Where the start is refused, the files of `output` and `errors` are as they were if this library refused it, as for a
@@ -77,12 +78,11 @@ private func whereItsWordsAre(output: OutputDestination, errors: OutputDestinati
 /// output, as a warning stands in `errors`, of a program that ended with exit status 0 too, and is no part of `output`. In which
 /// order the two were written is not told: `attemptInOneLog` keeps it, for whoever shows both to a reader.
 ///
-/// Of either text each "\n" and each "\r\n" that stands at its end is left out, and nothing else: whoever needs those has `run`
-/// write the output to a file. `output` is what the program wrote and no other character: where that is no UTF-8, also as a stop
-/// cut the program short within a character, the call is refused, with the place of the first such byte, how the program ended,
-/// and the way to the bytes, which is `run` with `output: .file(…)` and `errors: .file(…)`: it throws unless the program ends
-/// with exit status 0, and leaves the files as they were written also then. `errors` are for a reader, and have U+FFFD in place
-/// of such bytes.
+/// Of either text each "\n" and each "\r\n" that stands at its end is left out, and nothing else: `attemptInBytes` gives those of the
+/// output too. `output` is what the program wrote and no other character: where that is no UTF-8, also as a stop cut the program short
+/// within a character, the call is refused, with the place of the first such byte, how the program ended, and the way to the bytes,
+/// which is `attemptInBytes`. So that is the call for an output that may hold any byte, as names of files and what a git repository
+/// holds. `errors` are for a reader, and have U+FFFD in place of such bytes.
 ///
 /// What runs on after the program's end, and what is ended past `bound`: see `Running.wait(stoppingAfter:)`. Of a program ended so
 /// `output` and `errors` are what it had printed by then.
@@ -130,6 +130,45 @@ public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, output: String, errors: String) {
+  try attemptApart(
+    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    atASignal: atASignal, reading: { try $0.text(of: .output) })
+}
+
+/// As `attempt(_:in:environment:outputUpTo:stoppingAfter:)`, with `output` as every byte that the program wrote there, the line ends at
+/// its end too, whatever they are: for data that may be no UTF-8, as names of files and what a git repository holds, which `attempt`
+/// refuses. Whoever wants a text of it for a reader writes `String(decoding: output, as: UTF8.self)`, which has U+FFFD in place of
+/// bytes that are no UTF-8.
+///
+/// `errors` are a text for a reader, as at `attempt`, and all else is as there: the bounds, what is refused, and the signals.
+///
+/// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
+public func attemptInBytes(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
+) throws -> (end: End, output: [UInt8], errors: String) {
+  try attemptInBytes(
+    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    atASignal: .endsAsWork)
+}
+
+/// As `attemptInBytes(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which
+/// tells too why the bound is to be named.
+public func attemptInBytes(
+  _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
+) throws -> (end: End, output: [UInt8], errors: String) {
+  try attemptApart(
+    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    atASignal: atASignal, reading: { try $0.allBytes(of: .output) })
+}
+
+/// What `attempt` and `attemptInBytes` are but for what each gives of the output.
+private func attemptApart<Output>(
+  _ words: [String], in folder: String?, environment: ProgramEnvironment,
+  outputUpTo bytes: Int, stoppingAfter bound: Duration, atASignal: AtASignal,
+  reading output: (Printed) throws -> Output
+) throws -> (end: End, output: Output, errors: String) {
   try refuseNoTime(bound, for: words)
   try refuseNoOutput(bytes, for: words)
   return try inScratch(of: words) { scratch in
@@ -138,7 +177,7 @@ public func attempt(
       isRefusedForItsFailure: false, outputUpTo: bytes,
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     try printed.refuseWhatIsPastItsBound()
-    let (output, errors) = (try printed.text(of: .output), try printed.textToShow(of: .errors))
+    let (output, errors) = (try output(printed), try printed.textToShow(of: .errors))
     return (made: (printed.end, output, errors), endToSay: printed.end)
   }
 }
@@ -230,7 +269,7 @@ public func attempt(
 
 /// What a program printed to its output, up to its end, and nothing of its errors: what one that ended with exit status 0 wrote
 /// there, as a warning, is not told, and `attempt` gives it. Each "\n" and each "\r\n" that stands at the end of the text is left
-/// out, and nothing else: whoever needs those has `run` write the output to a file, as said at `attempt`.
+/// out, and nothing else: `attemptInBytes` gives those too.
 ///
 /// Refused where the program ended otherwise than with exit status 0, with the last lines of its errors before the end's
 /// whole words, and with that end as `end`. Where it wrote no error they are the last of its output, and none where that is
@@ -243,7 +282,8 @@ public func attempt(
 /// `outputUpTo` is as at `attempt(_:in:environment:outputUpTo:stoppingAfter:)`: the bound of the output, and of the errors by
 /// themselves, though they are not given. The `end` of the refusal is the `.stoppedByThisProcess` of a program that was ended for
 /// it, the program's own end where it had ended by itself first otherwise than with exit status 0, and nil where that was exit
-/// status 0. Refused, as there, where the output is no UTF-8.
+/// status 0. Refused, as there, where the output is no UTF-8, with `attemptInBytes` as the way to the bytes: that throws for no end,
+/// so its caller looks at the `end`.
 ///
 /// This process has the two files open, as at `attempt`, and the output is refused as there where something made it shorter
 /// after the program's end. Of the errors of a program that failed what is there is shown then, and the output where nothing of
@@ -414,20 +454,33 @@ struct Printed {
     let said =
       "\(use.rawValue) is no UTF-8: the first byte that is of no character is byte \(first.place + 1) of "
       + "\(printed(as: use).size), 0x\(String(first.byte, radix: 16)): "
-      + callingRun(intoOneFile: false)
+      + "call attemptInBytes, which gives the output as the bytes that the program wrote, with its end and its errors, and throws for "
+      + "no end: look at the end that it gives"
     throw Refused(
       "\(Running.firstWords(of: words)) ended with "
         + end.followed(by: ", but its \(said)", or: "Its \(said)"),
       end: endOfARefusal)
   }
 
+  /// For whoever reads data that may be of any bytes: all that the program wrote, the line ends at its end too.
+  func allBytes(of use: FileOfAStart.Use) throws -> [UInt8] {
+    try whatItHeld(as: use) { file, size throws(BytesNotGiven) in try file.bytes(0..<size) }
+  }
+
   private func textAndFirstOfNoUTF8(of use: FileOfAStart.Use, isToShow: Bool) throws -> (
     text: String, firstOfNoUTF8: ByteOfNoUTF8?
   ) {
+    try whatItHeld(as: use) { file, size throws(BytesNotGiven) in
+      try file.text(upTo: size, isToShow: isToShow)
+    }
+  }
+
+  /// Read by `read`, which is given the file and what that held at the program's end: refused where that is not all given.
+  private func whatItHeld<Held>(
+    as use: FileOfAStart.Use, _ read: (PrintedFile, Int) throws(BytesNotGiven) -> Held
+  ) throws -> Held {
     let (file, size) = printed(as: use)
-    do {
-      return try file.text(upTo: size, isToShow: isToShow)
-    } catch {
+    do { return try read(file, size) } catch {
       switch error {
       case .notRead(let notRead):
         throw NotReadBack(

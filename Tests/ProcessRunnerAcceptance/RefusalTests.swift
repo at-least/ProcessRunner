@@ -903,7 +903,13 @@ func whatAProgramPrintsIsGivenWhateverItDoesToTheNameOfItsFile(
       + #"$file =~ s/errors$/output/; syswrite STDOUT, "before\n"; \#(hiding) or die "$!"; syswrite STDOUT, "after\n""#,
   ]
   let given = try call.texts(of: words)
-  #expect(given == ["before\nafter"] + (call == .attempt ? [""] : []))
+  let wanted =
+    switch call {
+    case .attempt: ["before\nafter", ""]
+    case .attemptInBytes: ["before\nafter\n", ""]
+    case .attemptInOneLog, .answer: ["before\nafter"]
+    }
+  #expect(given == wanted)
 }
 
 /// By a descriptor that is open for writing alone, or by one that is closed, whose size is not had either: no disk at hand
@@ -913,6 +919,7 @@ func whatAProgramPrintsIsGivenWhateverItDoesToTheNameOfItsFile(
     call: CallThatGivesText.attempt, status: 0, file: FileOfAText.errors,
     descriptor: DescriptorThatIsNotRead.forWriting
   ),
+  (call: .attemptInBytes, status: 0, file: .errors, descriptor: .forWriting),
   (call: .attemptInOneLog, status: 0, file: .output, descriptor: .forWriting),
   (call: .answer, status: 1, file: .errors, descriptor: .forWriting),
   (call: .attempt, status: 3, file: .errors, descriptor: .closed),

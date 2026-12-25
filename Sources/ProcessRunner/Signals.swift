@@ -36,7 +36,8 @@ public enum AtASignal: Sendable {
   /// After the signal the start throws, and starts nothing: its refusal names the signal and the program that was not
   /// started. That is as it should be for a program of the work's. Where the refusal names a program of the cleanup's,
   /// what that was to do is left undone, as its start did not say whose it is: give that start
-  /// `atASignal: .runsAsCleanup`, and where it is `run`, `attempt`, `attemptInOneLog` or `answer` its `stoppingAfter:` with it.
+  /// `atASignal: .runsAsCleanup`, and where it is `run`, `attempt`, `attemptInBytes`, `attemptInOneLog` or `answer` its
+  /// `stoppingAfter:` with it.
   case endsAsWork
   /// The program is the cleanup's, and runs to its end: it is started after the signal too, it is sent nothing for the
   /// signal, no wait for it and no `howItEnded()` throws for that, a wait that gives its end leaves what it left running,
@@ -45,7 +46,7 @@ public enum AtASignal: Sendable {
   ///
   /// For a start of the cleanup's alone. One that hangs is not ended by the first signal, and where nobody sends a second
   /// SIGINT or SIGTERM it runs until the bound of its wait, and without end where that is `Running.waitWithNoBound()`. So
-  /// `run`, `attempt`, `attemptInOneLog` and `answer` take the mark only together with a bound, as
+  /// `run`, `attempt`, `attemptInBytes`, `attemptInOneLog` and `answer` take the mark only together with a bound, as
   /// `Running.wait(stoppingAfter:)` always does. Its wait does not stop the work either, where one is made in the midst of
   /// that: the next start of the work's does, or `refuseIfInterrupted()`.
   ///
@@ -56,7 +57,7 @@ public enum AtASignal: Sendable {
   /// One that writes where the reader is gone, as to this process's own output or errors after a SIGPIPE, is ended by a
   /// SIGPIPE of its own, unless this process was started with that signal ignored (on a closed terminal its write fails
   /// and no signal ends it): give one that prints a `.file` for both, as `.file("/dev/null")`, or start it by `attempt`,
-  /// `attemptInOneLog` or `answer`, which have it write into files.
+  /// `attemptInBytes`, `attemptInOneLog` or `answer`, which have it write into files.
   ///
   /// Its start and its waits do not hold for a handler that another thread is still in. A process that exits right after
   /// its cleanup, while other threads still run programs of the work's, may so be gone before those were asked to end,
@@ -224,7 +225,7 @@ func tell(of program: EndedProgram) {
 /// whichever signal came, a SIGINT too.
 ///
 /// A SIGINT or a SIGTERM after the first signal, whichever that was, kills the programs, the cleanup's too, and ends this
-/// process at once, with its cleanup undone. A folder of `attempt`, `attemptInOneLog` or `answer` stays then, with what the
+/// process at once, with its cleanup undone. A folder of `attempt`, `attemptInBytes`, `attemptInOneLog` or `answer` stays then, with what the
 /// program printed: it is process-runner-…, in the temporary folder, and open to this user alone. Where another thread than the
 /// one that this signal comes on waits or cleans up, that thread may see its programs end before the signal has ended this
 /// process, go on, and end the process by itself, with the status that it gives and the cleanup done in part or whole. What the

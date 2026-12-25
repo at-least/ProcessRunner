@@ -54,9 +54,9 @@ A program that cleans up when it is asked to end may need longer than that, as o
 what it started and waits for it. It is killed in the midst of its cleanup then. Give it its time at its start, by `Running`'s
 `endingWithin: .seconds(60)`.
 
-A program that ends by itself is another case. `run`, `answer`, `attempt`, `attemptInOneLog` and each wait that gives its end leave
-running what it started, a server that a script put in the background too. A program that has ended and is let go of with no such
-wait takes with it what it left in its group.
+A program that ends by itself is another case. `run`, `answer`, `attempt`, `attemptInBytes`, `attemptInOneLog` and each wait that gives
+its end leave running what it started, a server that a script put in the background too. A program that has ended and is let go of with
+no such wait takes with it what it left in its group.
 
 ## The calls
 
@@ -70,20 +70,24 @@ wait takes with it what it left in its group.
   status 0. What a program that succeeds wrote to its errors, as a warning, `answer` leaves out: `attempt` gives that.
 - `attempt` gives how a program ended, whatever the end, and what it printed to its output and to its errors, the two apart. It is
   for whoever reads the output, as a program that succeeds may write a warning to its errors.
+- `attemptInBytes` is `attempt` for an output that may hold any byte, as names of files and what a git repository holds: it gives the
+  output as an array of the bytes that the program wrote, the line ends at its end too. For a reader
+  `String(decoding: output, as: UTF8.self)` is a text of it.
 - `attemptInOneLog` gives how it ended and both in one text, in the order they were written, for whoever shows that to a
   reader. No data is to be read from it, as nothing tells a warning in it from the output.
-- `Running` is a program under way, for all that the four above do not do.
+- `Running` is a program under way, for all that the five above do not do.
 
-### The text that three of them give
+### What four of them give of what a program printed
 
-`answer`, `attempt` and `attemptInOneLog` give what a program printed as a text in your process's memory, so each bounds it: 64 MiB for
-the output and as many for the errors, `programOutputBound`, unless the call has another in `outputUpTo:`. A program that prints more is
-ended, and the call throws: a part is never given as the whole.
+`answer`, `attempt`, `attemptInBytes` and `attemptInOneLog` give what a program printed in your process's memory, so each bounds it: 64
+MiB for the output and as many for the errors, `programOutputBound`, unless the call has another in `outputUpTo:`. A program that prints
+more is ended, and the call throws: a part is never given as the whole.
 
-An output that is no UTF-8 is refused too. A log is not: it shows U+FFFD in place of such bytes, and so do the errors of `attempt`.
+An output that is no UTF-8 is refused too by `answer` and `attempt`, whose refusal names `attemptInBytes`, which gives it. A log is not
+refused: it shows U+FFFD in place of such bytes, and so do the errors of `attempt` and `attemptInBytes`.
 
-A larger output, or one of other bytes, is one for `run` with `output: .file(path)` and `errors: .file(another)`. It throws unless the
-program ends with exit status 0. The files are left as they were written also then, for you to read in parts.
+A larger output is one for `run` with `output: .file(path)` and `errors: .file(another)`. It throws unless the program ends with exit
+status 0. The files are left as they were written also then, for you to read in parts.
 
 ### A program under way
 
@@ -91,8 +95,8 @@ The start of `Running` takes `output:` and `errors:` as `run` does, and `input:`
 the program reads nothing.
 
 - `wait(upTo:)` gives its end, or gives the program back where it still runs after that time.
-- `wait(stoppingAfter: programTimeBound)` ends a program that runs past the bound, here the hour that `run` and the three calls above
-  give a program unless they are told another.
+- `wait(stoppingAfter: programTimeBound)` ends a program that runs past the bound, here the hour that `run` and the four calls
+  beside it give a program unless they are told another.
 - `waitWithNoBound()` gives its end however long it runs. It is for a server of the work's that is to run until a signal ends your
   process, and for a program whose words your own caller gave, where a bound is that caller's to set.
 - `howItEnded()` gives its end, or nil while it runs, and waits for nothing, for a caller that looks at several programs.
@@ -146,15 +150,15 @@ of memory.
 
 `run` and `answer` throw a `Refused` for each end but exit status 0, with the same words as the end's and with the `end` itself.
 
-`attempt`, `attemptInOneLog` and `answer` throw too for what the program printed, as for more than its bound. The `end` is there then where
-the program was stopped, and of `answer` also where it failed by itself. It is never `.exited(0)`, but in the rare case above: a program that
-ended so did what it was to do, and what is wrong is another thing.
+`attempt`, `attemptInBytes`, `attemptInOneLog` and `answer` throw too for what the program printed, as for more than its bound. The
+`end` is there then where the program was stopped, and of `answer` also where it failed by itself. It is never `.exited(0)`, but in the
+rare case above: a program that ended so did what it was to do, and what is wrong is another thing.
 
 A wait throws in three cases:
 
 - a signal ended it (see [Signals](#signals));
 - it was given a time that it refuses, `wait(stoppingAfter:)` one of 0 or less and `wait(upTo:)` one below 0: the program is ended then.
-  `run`, `attempt`, `attemptInOneLog` and `answer` refuse a bound of 0 or less before they start the program;
+  `run`, `attempt`, `attemptInBytes`, `attemptInOneLog` and `answer` refuse a bound of 0 or less before they start the program;
 - your process took the program's end by another way, as by a wait for any child (see [Rare failures](#rare-failures)).
 
 `end()`, `endWhatItStartedThenItself()` and `killThenEndWhatItStarted()` throw too where the program had ended by itself and something of what
@@ -189,9 +193,9 @@ then too.
 ### The cleanup
 
 What has to be done all the same is your cleanup: what removes, ends or gives back what the work made. Give each such
-start `atASignal: .runsAsCleanup`. `run`, `attempt`, `attemptInOneLog` and `answer` take it only together with a bound,
-`stoppingAfter:`. The program is sent nothing at the first signal, whether that comes before the start, during it or
-while the program runs. No wait for it throws for the signal. A start of the cleanup's in a `defer`:
+start `atASignal: .runsAsCleanup`. `run`, `attempt`, `attemptInBytes`, `attemptInOneLog` and `answer` take it only together with a
+bound, `stoppingAfter:`. The program is sent nothing at the first signal, whether that comes before the start, during it or while the
+program runs. No wait for it throws for the signal. A start of the cleanup's in a `defer`:
 
 ```swift
 import ProcessRunner
