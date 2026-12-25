@@ -809,13 +809,20 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     defer { letItEnd() }
     if which == .afterASignal { raiseSignal(.int) }
     if endingByItself != nil { try holdUntilItHasEnded(program.pid) }
+    let began = ContinuousClock.now
+    func sayWhetherItWasGivenItsTimes() {
+      let isGiven = ContinuousClock.now - began >= .seconds(secondsToEnd) + .seconds(10)
+      print("it was given its time to end and 10 seconds to be over: \(isGiven)")
+    }
     do {
       let end =
         endingByItself != nil
         ? try program.end() : try program.wait(stoppingAfter: .milliseconds(100))
+      sayWhetherItWasGivenItsTimes()
       if case .stoppedByThisProcess(let stop) = end { sayTheGroups(of: stop.mayStillRun) }
       print("it ended with \(end)")
     } catch let refused as Refused {
+      sayWhetherItWasGivenItsTimes()
       sayTheGroups(of: refused.mayStillRun)
       sayTheEnd(of: refused)
       throw refused

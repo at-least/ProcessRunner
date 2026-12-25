@@ -3291,11 +3291,12 @@ private let runningInAGroupOfItsOwn =
   }
 
   /// The process is held at its end as the SIGKILL reaches it, or its group is refused each signal, as another user's is. The library
-  /// waits 10 seconds for it and goes on. Side by side, as each takes that long.
+  /// waits 10 seconds for it and goes on, however short the time to end is. Those are held by the least that the call takes alone, which a
+  /// machine that is held only makes longer. Side by side, as each takes that long.
   @Test(arguments: ProcessThatCannotBeEnded.allCases)
-  func aGroupThatIsStillThereAfterTheSIGKILLIsToldByItsNumber(which: ProcessThatCannotBeEnded)
-    throws
-  {
+  func aGroupThatIsStillThere10SecondsAfterTheSIGKILLIsToldByItsNumber(
+    which: ProcessThatCannotBeEnded
+  ) throws {
     try inFolder { folder in
       func text(givenToEnd seconds: Int) throws -> String {
         try textInOneLog(
@@ -3343,7 +3344,7 @@ private let runningInAGroupOfItsOwn =
           "it ended with \(past)\(isAskedAlone)\(saidOfItsBound). \(mayStillRun)\nthe work went on"
         }
       let given =
-        "its groups are \(group)\(isAnotherUsers ? " of another user" : ""), and more is known not to be: true\n"
+        "it was given its time to end and 10 seconds to be over: true\nits groups are \(group)\(isAnotherUsers ? " of another user" : ""), and more is known not to be: true\n"
       // the program's words are a script of its own
       #expect(
         text.replacing(/sh -c .+?(?= had ended with|, or a process)/, with: "PROGRAM")

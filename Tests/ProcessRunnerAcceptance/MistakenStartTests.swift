@@ -13,11 +13,18 @@ import Testing
   }
 #endif
 
+/// Those by which the start sees a program's own input, as the words at `Running.init` say. macOS has no /proc.
+#if os(Linux)
+  private let namesOfTheProgramsInput = ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"]
+#else
+  private let namesOfTheProgramsInput = ["/dev/stdin", "/dev/fd/0"]
+#endif
+
 /// The system would empty the file as it opens it for the output, after it was opened as the input and before the program
 /// reads it. By either link the path is another than the input's, and by its descriptor it is the input's in the program
 /// alone: macOS empties nothing by that, and refuses to open it.
 @Test(
-  arguments: ["its own path", "a link", "a hard link", "/dev/stdin", "/dev/fd/0"],
+  arguments: ["its own path", "a link", "a hard link"] + namesOfTheProgramsInput,
   [["output"], ["errors"], ["output", "errors"]])
 func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String, uses: [String])
   throws
@@ -46,7 +53,7 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
     let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
     #expect(textOfNames == "b\na\n")
     #if canImport(Darwin)
-      if path.hasPrefix("/dev/") {
+      if namesOfTheProgramsInput.contains(path) {
         #expect(refused == refusalOfTheInputsDescriptor(path, as: uses[0]))
         return
       }
