@@ -69,6 +69,20 @@ private func asTheLibraryWritesIt(_ itsFolder: String) -> String {
     (try? attempt([
       "unshare", "--user", "--map-root-user", "--mount", "mount", "-t", "tmpfs", "none", "/dev",
     ]).end) == .exited(0)
+
+  /// In a system of its own whose process 1 is of another user namespace than the words, where /proc says of a process to those alone
+  /// who may debug it: the system refuses them each file of that one, as it does each user those of another's processes there.
+  private func besideAProcessThatMayNotBeRead(_ words: [String]) -> [String] {
+    [
+      "unshare", "--user", "--map-root-user", "--mount", "--pid", "--fork", "sh", "-c",
+      // a last command may be run in the place of the shell, which is to stay as process 1
+      #"mount -t proc -o hidepid=1 proc /proc && unshare --user --map-root-user "$@"; exit $?"#,
+      "sh",
+    ] + words
+  }
+
+  private let mayMountAProcOfItsOwn =
+    (try? attempt(besideAProcessThatMayNotBeRead(["true"])).end) == .exited(0)
 #endif
 
 /// As an array holds no value that cannot be copied. The program is let go of with it.
@@ -526,6 +540,23 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
         + "system's processes could not be read (/proc held no process): look for it with ps -eo pid,ppid,pgid,args\(mend)\n"
         + "\(given)\nit ended with its stop by its caller: \(isKilled). \(notKnown)\(mend)\n\(ofAnAttempt)the work went on\ncleaned up"
     )
+  }
+
+  /// With hidepid=1 the system's error is EPERM, where a file whose rights keep its reader from it gives EACCES, which
+  /// `aProcessWhoseFileThisUserHasNoRightToReadIsLeftOut` holds. Were it an error of the whole look, no program could be ended there
+  /// with what it had started.
+  @Test(
+    .enabled(
+      if: mayMountAProcOfItsOwn,
+      "it takes the right to user namespaces (unshare) and to mount a /proc in one"))
+  func aProcessThatProcIsMountedToHideFromThisUserIsLeftOutOfTheLook() throws {
+    let text = try textInOneLog(
+      of: besideAProcessThatMayNotBeRead(
+        try testProgram(in: .looksAtTheProcessesBesideOneThatItMayNotRead)))
+    #expect(
+      text
+        == "the file of process 1 is refused with Operation not permitted\nthe program is found, and it alone: true\n"
+        + "the work went on\ncleaned up")
   }
 
   /// The system refuses to open it for as long as it runs, whatever its rights are by then.

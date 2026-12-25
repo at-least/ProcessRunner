@@ -299,9 +299,10 @@ private func running(_ pid: Int32) -> ProcessRow {
     #expect(error == 0)
   }
 
-  /// As that of another user's process is, where /proc is mounted with hidepid.
+  /// With EACCES, as a file is refused whose rights keep this user from it. A /proc that is mounted with hidepid refuses the processes of
+  /// others with another error, which `aProcessThatProcIsMountedToHideFromThisUserIsLeftOutOfTheLook` holds.
   @Test(.enabled(if: geteuid() != 0, "the rights of files hold for no root"))
-  func aProcessThatThisOneMayNotReadIsLeftOut() throws {
+  func aProcessWhoseFileThisUserHasNoRightToReadIsLeftOut() throws {
     let (found, error) = try processes(besideOneMadeBy: { file in
       try Data().write(to: URL(fileURLWithPath: file))
       try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)

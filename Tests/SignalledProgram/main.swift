@@ -2255,6 +2255,13 @@ func work() throws {
         print("it printed \(text)")
         say(end)
       }
+    case .looksAtTheProcessesBesideOneThatItMayNotRead:
+      let opened = unsafe open("/proc/1/stat", O_RDONLY)
+      let error = opened == -1 ? errno : 0
+      print("the file of process 1 is refused with \(unsafe String(cString: strerror(error)))")
+      let program = try Running(sleeping, output: .ofThisProcess, errors: .ofThisProcess)
+      let isAlone = try program.processes() == [program.pid]
+      print("the program is found, and it alone: \(isAlone)")
     case .asksOneToEndWithNoFileLeftToOpen:
       var program = try Running(
         ["sh", "-c", "sleep \(secondsThatAProgramRuns) & wait"], output: .ofThisProcess,

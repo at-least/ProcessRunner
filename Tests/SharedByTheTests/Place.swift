@@ -167,6 +167,8 @@ public enum Place: Codable, Sendable {
     /// `newRoot` is an empty folder, where no /proc is. With none an empty /proc is mounted, and the process is to have the
     /// right to that.
     case endsOneWhereProcHoldsNoProcess(newRoot: String?)
+    /// Process 1 of its /proc is to be one that this process may read nothing of.
+    case looksAtTheProcessesBesideOneThatItMayNotRead
     /// It writes its own number to the file, once its main thread has ended.
     case runsOnAsItsMainThreadHasEnded(file: String)
   #endif
@@ -296,7 +298,8 @@ public enum Place: Codable, Sendable {
         .asksOneWithNoFileLeftToOpenAndEndsItOnceThereIs, .asksOneAgainOnceFilesCanBeOpened,
         .attemptsTwoAtOnceWithFewFilesLeftToOpen, .startsOneAsAnotherThreadTakesTheLastFiles,
         .letsGoOfOneThatLeavesWhatNobodyWaitsFor, .endsOneWhereProcHoldsNoProcess,
-        .runsOnAsItsMainThreadHasEnded, .givesATextThatIsMadeShorterAsItIsRead,
+        .looksAtTheProcessesBesideOneThatItMayNotRead, .runsOnAsItsMainThreadHasEnded,
+        .givesATextThatIsMadeShorterAsItIsRead,
         .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed,
         .startsOneWhoseScoreCannotBeWrittenBack:
         return []
