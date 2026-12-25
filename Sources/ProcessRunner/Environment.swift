@@ -41,6 +41,13 @@ public enum ProgramEnvironment: Equatable, Sendable {
     }
   }
 
+  /// Of variables that hold no PATH: whether that is so as this process has none, and not as the caller of the start left it out or
+  /// named each that there is.
+  var hasNoPATHAsThisProcessHasNone: Bool {
+    guard case .ofThisProcess(_, let leftOut) = self else { return false }
+    return !leftOut.contains { $0.bytesAre("PATH") }
+  }
+
   /// This process's are read anew at each start, so that a variable it sets or unsets reaches the programs started after.
   /// Sorted, as a dictionary has another order in each process: a program that goes by the order of its variables does the
   /// same at each run. By the bytes of their names, and those of one name in the order that this process has them in, as the

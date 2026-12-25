@@ -2484,13 +2484,31 @@ func aProgramNamedWithoutAPathIsRefusedWhereTheVariablesItStartsWithHoldNoPATH(
 @Test func aProgramLookedForInAProcessWithNoPATHIsRefusedUnlessThePATHIsGiven() async {
   await #expect(processExitsWith: .success) {
     unsafe unsetenv("PATH")
-    let refused = #expect(throws: Refused.self) { try programOnPath("sh") }
-    #expect(refused?.notOnThePath == nil)
-    #expect(
-      refused?.description
-        == "the variables it starts with hold no PATH to look for sh on: add one, as \"PATH\": "
-        + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and do not name it in "
-        + "leavingOut:, or name the program by its path from the root")
+    let itHasNone =
+      "this process has no PATH, so there is none to look for sh on: start this process with one, as "
+      + "PATH=/usr/local/bin:/usr/bin:/bin; or, in the code of this call, add one by environment: .ofThisProcess(adding: "
+      + "[\"PATH\": \"/usr/local/bin:/usr/bin:/bin\"]), or name the program by its path from the root"
+    let itIsGivenNone =
+      "the variables it starts with hold no PATH to look for sh on: add one, as \"PATH\": \"/usr/local/bin:/usr/bin:/bin\" in "
+      + "environment: .only([…]) or .ofThisProcess(adding: […]), and do not name it in leavingOut:, or name the program by its "
+      + "path from the root"
+    // whose call says that it is to have none is told of the call
+    for (environment, wanted) in [
+      (ProgramEnvironment.ofThisProcess(), itHasNone),
+      (.ofThisProcess(adding: ["A": "1"], leavingOut: ["HOME"]), itHasNone),
+      (.ofThisProcess(leavingOut: ["PATH"]), itIsGivenNone),
+      (.ofThisProcess(adding: ["PATH": "/bin"], leavingOut: ["PATH"]), itIsGivenNone),
+      (.only(["A": "1"]), itIsGivenNone),
+    ] {
+      let refused = #expect(throws: Refused.self) {
+        try programOnPath("sh", environment: environment)
+      }
+      #expect(refused?.notOnThePath == nil)
+      #expect(refused?.description == wanted)
+      #expect(
+        refusal { try run(["sh"], environment: environment, output: nowhere, errors: nowhere) }
+          == "cannot start sh: \(wanted)")
+    }
     let onThePathGiven = try programOnPath("sh", environment: .only(["PATH": "/bin"]))
     #expect(onThePathGiven == "/bin/sh")
     let byItsPath = try programOnPath("/bin/sh")

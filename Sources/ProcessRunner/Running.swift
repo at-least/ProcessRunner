@@ -411,7 +411,7 @@ public struct Running: ~Copyable, Sendable {
     }
     let program: String
     do {
-      program = try fileThatStarts(for: first, in: folder, with: variables)
+      program = try fileThatStarts(for: first, in: folder, with: variables, of: environment)
     } catch {
       throw error.replacingDescription(
         with: "cannot start \(Self.firstWords(of: words)): \(error)")
@@ -1204,14 +1204,23 @@ func candidates(_ program: String, on path: String) -> [String] {
   }
 }
 
-/// The file that a start of a program of that name in `folder` runs, with these variables: what `Running` starts and what
+/// The file that a start of a program of that name in `folder` runs, with the `variables` that `environment` gives it: what `Running` starts and what
 /// `programOnPath` says. The path is as the system reads it in that folder.
 private func fileThatStarts(
-  for program: String, in folder: String?, with variables: [Variable]
+  for program: String, in folder: String?, with variables: [Variable],
+  of environment: ProgramEnvironment
 ) throws(Refused) -> String {
   if let folder { try refuseWhereThatIsNoFolder(folder) }
   // one named with a "/" is looked for on no PATH
   guard let path = program.bytesHold("/") ? "" : variables.value(of: "PATH") else {
+    // whoever runs a tool that is built on this library has no call to change
+    if environment.hasNoPATHAsThisProcessHasNone {
+      throw Refused(
+        "this process has no PATH, so there is none to look for \(Running.firstWords(of: [program])) on: start this process with "
+          + "one, as PATH=/usr/local/bin:/usr/bin:/bin; or, in the code of this call, add one by environment: "
+          + ".ofThisProcess(adding: [\"PATH\": \"/usr/local/bin:/usr/bin:/bin\"]), or name the program by its path from the root"
+      )
+    }
     throw Refused(
       "the variables it starts with hold no PATH to look for \(Running.firstWords(of: [program])) on: add one, as \"PATH\": "
         + "\"/usr/local/bin:/usr/bin:/bin\" in environment: .only([…]) or .ofThisProcess(adding: […]), and do not "
@@ -1339,7 +1348,8 @@ public func programOnPath(
     words: [program], steps: folder.map { [.enters(folder: $0)] } ?? [],
     environment: environment)
   return fromTheRoot(
-    try fileThatStarts(for: program, in: folder, with: environment.variables), in: folder)
+    try fileThatStarts(for: program, in: folder, with: environment.variables, of: environment),
+    in: folder)
 }
 
 @available(
