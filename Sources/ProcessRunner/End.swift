@@ -18,6 +18,19 @@ public enum End: Equatable, Sendable, CustomStringConvertible {
     }
   }
 
+  /// The description where the program ended by itself, and of a stop `Stop.whatHappened`: how it was stopped and all that may still run,
+  /// without the advice that names arguments of this library's calls.
+  ///
+  /// For a library or a tool that starts programs for its own callers: they have no `stoppingAfter:` or `endingWithin:` to give, and it
+  /// puts behind this what they can do. It follows "ended with" too, and ends without a full stop. Of what `run` and `answer` throw for an
+  /// end it is `refused.end?.whatHappened`.
+  public var whatHappened: String {
+    switch self {
+    case .stoppedByThisProcess(let stop): stop.whatHappened
+    case .exited, .signaled: description
+    }
+  }
+
   /// As each refusal says it, with what that says behind it. The words of a stop are several sentences: behind those stands
   /// `itsOwnSentence`, where there is one. Of a SIGKILL it says last where that may come from, which `description` leaves out: a
   /// `SignalReport` is given such an end of a program that this library itself has killed too.
@@ -127,10 +140,7 @@ public struct Stop: Equatable, Sendable, CustomStringConvertible {
 
   /// The bound that it ran past or that its caller ended it, whether it was killed, and all that `mayStillRun` says, with what that one
   /// advises. Of `description` this alone is left out: the advice to end what the program waited for, and which arguments of this
-  /// library's calls give it longer.
-  ///
-  /// For a library or a tool that starts programs for its own callers: they have no `stoppingAfter:` or `endingWithin:` to give, and it
-  /// puts behind this what they can do. It follows "ended with" too, and ends without a full stop.
+  /// library's calls give it longer. `End.whatHappened` gives this of an end, and says for whom it is.
   public var whatHappened: String { inWords(withTheAdvice: []) }
 
   /// What may still run stands last, behind the advice.

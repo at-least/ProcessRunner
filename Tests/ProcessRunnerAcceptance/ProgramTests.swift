@@ -1522,6 +1522,17 @@ func whatHappenedToAStoppedProgramNamesNoArgumentAndHoldsWhatMayStillRun(stop: S
     "it, or a process of its group, was killed with its cleanup undone, so what that was to remove or to end may be left"
   )
   #expect(happened == its + (stop.isKilled ? killed : isAskedAlone))
+  #expect(End.stoppedByThisProcess(stop).whatHappened == said)
+}
+
+/// Nothing of the words of such an end advises. The first is had of what `run` throws, as README.md says.
+@Test func whatHappenedToAProgramThatEndedByItselfIsItsEndsDescription() throws {
+  let refused = #expect(throws: Refused.self) {
+    try run(["sh", "-c", "exit 3"], output: nowhere, errors: nowhere)
+  }
+  #expect(refused?.end?.whatHappened == "exit status 3")
+  #expect(End.exited(0).whatHappened == "exit status 0")
+  #expect(End.signaled(SIGKILL).whatHappened == "signal 9 (SIGKILL)")
 }
 
 /// For a caller that throws one of its own, whose reader looks at `mayStillRun` alone: nothing that the stop says of it is lost.

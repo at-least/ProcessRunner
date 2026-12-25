@@ -142,8 +142,8 @@ Print the end, as by `"\(end)"`, and all of that is said, with how to look for w
 of its own leaves it out, unless it reads `mayStillRun`. So does `_ = try program.end()`: `print(try program.end())` says it.
 
 The end's words advise too: to end what the program waited for, and which arguments of the calls here give it longer, as `stoppingAfter:`. A
-library that starts programs for its own callers, who have no such argument to give, prints the `whatHappened` of the `Stop`: the same words,
-and what may still run, without either advice.
+library or a tool that starts programs for its own callers, who have no such argument to give, prints the `whatHappened` of the `End`: the
+same words, and what may still run, without either advice. Of what `run` and `answer` throw it is `refused.end?.whatHappened`.
 
 ### What is thrown
 
