@@ -330,9 +330,9 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// A start is refused before its files are emptied too where the system keeps the end of no program: where this process
   /// ignored SIGCHLD itself or handles it with SA_NOCLDWAIT, and on Linux also where it was started with SIGCHLD ignored. On
-  /// macOS one that was started so, and does nothing of its own about it, runs its programs and has their ends.
-  /// `signal(SIGCHLD, SIG_DFL)` before the start and after whatever ignores SIGCHLD mends that, and so does a handler
-  /// without SA_NOCLDWAIT; on Linux also to have this process started by one that does not ignore SIGCHLD.
+  /// macOS one that was started so, and does nothing of its own about it, runs its programs and has their ends. What mends it: call
+  /// signal(SIGCHLD, SIG_DFL) before this start and after whatever ignores SIGCHLD; or, where this process is to handle SIGCHLD, give it a
+  /// handler without SA_NOCLDWAIT; or, on Linux, have this process started by one that does not ignore SIGCHLD.
   public init(
     _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
     input: String = "/dev/null",
@@ -1109,12 +1109,21 @@ private func endGroups(
     "ignores SIGCHLD, by itself or as it was started so, or has it handled with SA_NOCLDWAIT"
   // for who runs a tool that is built on this library, and cannot change its code
   private let havingTheEndsOfProgramsKept =
-    "\(keepingTheEndsOfProgramsInItsCode); or have this process started by one that does not ignore SIGCHLD"
+    "\(keepingTheEndsOfProgramsInItsCode); or \(havingAnotherStartThisProcess)"
 #endif
 
 private let keepingTheEndsOfProgramsInItsCode =
-  "call signal(SIGCHLD, SIG_DFL) before this start and after whatever ignores SIGCHLD; or, where this process is to "
-  + "handle SIGCHLD, give it a handler without SA_NOCLDWAIT"
+  "\(leavingSIGCHLDAtItsDefault); or, \(handlingSIGCHLDAndKeepingTheEnds)"
+
+// README.md and the words at the start of `Running` give each of the three too, which
+// `theTextsGiveTheMendsOfAStartRefusedForSIGCHLDThatTheRefusalGives` compares with these
+let leavingSIGCHLDAtItsDefault =
+  "call signal(SIGCHLD, SIG_DFL) before this start and after whatever ignores SIGCHLD"
+let handlingSIGCHLDAndKeepingTheEnds =
+  "where this process is to handle SIGCHLD, give it a handler without SA_NOCLDWAIT"
+/// On Linux alone, as a process that was started with SIGCHLD ignored has its programs' ends on macOS.
+let havingAnotherStartThisProcess =
+  "have this process started by one that does not ignore SIGCHLD"
 
 private var programs: UnsafeMutablePointer<ProgramSlot> {
   unsafe sharedWithTheHandler.pointee.programs.block

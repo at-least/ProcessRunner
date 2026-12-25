@@ -42,6 +42,36 @@ import Testing
     "answer does not say PrintedFile.linesShown and bytesShown: write \(lines)")
 }
 
+/// By hand in both, and a reader does what stands there: one that is told to call signal(SIGCHLD, SIG_IGN) has every start refused.
+@Test func theTextsGiveTheMendsOfAStartRefusedForSIGCHLDThatTheRefusalGives() throws {
+  let running = "Sources/ProcessRunner/Running.swift"
+  let atTheStart =
+    "What mends it: \(leavingSIGCHLDAtItsDefault); or, \(handlingSIGCHLDAndKeepingTheEnds); or, on Linux, "
+    + "\(havingAnotherStartThisProcess)."
+  #expect(
+    try inOneLine(running).contains(atTheStart),
+    "the start of Running does not give the mends of its refusal: write \(atTheStart)")
+
+  // README.md says "your process" and "the start" of what a refusal calls this one, and has the call as code
+  let wanted = [
+    leavingSIGCHLDAtItsDefault, handlingSIGCHLDAndKeepingTheEnds,
+    "on Linux, \(havingAnotherStartThisProcess)",
+  ].map { mend in
+    let said = mend.replacing("this process", with: "your process")
+      .replacing("this start", with: "the start")
+      .replacing(/signal\(.+?\)/) { "`\($0.output)`" }
+    return "- \(said.prefix(1).uppercased())\(said.dropFirst())."
+  }.joined(separator: " ")
+  let readme = try inOneLine("README.md")
+  let given = try #require(
+    readme.firstMatch(of: /One of these mends it:\s+(.+?)\s+##/)?.output.1,
+    "README.md has no list behind \"One of these mends it:\", up to the next heading: write there \(wanted)"
+  )
+  #expect(
+    given == wanted,
+    "README.md gives other mends of a start refused for SIGCHLD than the refusal: write \(wanted)")
+}
+
 /// A line of the file may end between two words.
 private func inOneLine(_ file: String) throws -> String {
   let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
