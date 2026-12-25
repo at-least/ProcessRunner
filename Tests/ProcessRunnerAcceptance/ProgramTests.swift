@@ -3291,8 +3291,8 @@ private let runningInAGroupOfItsOwn =
   }
 
   /// The process is held at its end as the SIGKILL reaches it, or its group is refused each signal, as another user's is. The library
-  /// waits 10 seconds for it and goes on, however short the time to end is. Those are held by the least that the call takes alone, which a
-  /// machine that is held only makes longer. Side by side, as each takes that long.
+  /// waits 10 seconds for it and goes on, however short the time to end is. The place says whether its call took no less than both times: a
+  /// machine that is held makes it take longer, so no upper bound is looked at. Side by side, as each takes that long.
   @Test(arguments: ProcessThatCannotBeEnded.allCases)
   func aGroupThatIsStillThere10SecondsAfterTheSIGKILLIsToldByItsNumber(
     which: ProcessThatCannotBeEnded
