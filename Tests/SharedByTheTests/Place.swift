@@ -467,5 +467,5 @@ public enum DescriptorThatIsNotRead: String, WordOfAFew { case forWriting, close
 public enum ProgramOfAScore: String, WordOfAFew { case starts, isRefused }
 
 public enum ChangeOfItsVariables: String, WordOfAFew {
-  case none, addsTWICE, leavesTWICEOut, leavesLATINOut
+  case none, addsTWICE, leavesTWICEOut, leavesLATINOut, leavesTheOneOfNoNameOut
 }

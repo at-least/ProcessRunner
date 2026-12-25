@@ -278,7 +278,9 @@ public struct Running: ~Copyable, Sendable {
   /// holds a NUL, a byte of 0: the system ends each at that, and would start the program with less than was given, as
   /// `rm -rf /data/` for "/data/\0old". So is it where `environment` is given a variable whose name is empty or holds
   /// "=", at which the system ends a name: "A=B" would become the variable "A". One of no name that this process was itself
-  /// started with refuses no start, and the program has it too, also where `.only` hands on this process's variables.
+  /// started with refuses no start, and the program has it too, also where `.only` hands on this process's variables. And so is it where a
+  /// name in `leavingOut:` holds "=" or a NUL, as "TOKEN=…" does: no variable has such a name, and the program would be given the one that
+  /// was to be kept from it.
   ///
   /// A start is refused too, before any file is emptied, where its output or its errors would go to the file of the
   /// program itself, or to that of its input, by a link too: the system would empty that one before the program reads it.
@@ -362,7 +364,7 @@ public struct Running: ~Copyable, Sendable {
     }
     let steps = StepOfAStart.all(
       input: input, output: output, errors: errors, folder: folder, scratch: scratch)
-    try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, variables: environment.given)
+    try refuseWhatTheSystemReadsAsAnother(words: words, steps: steps, environment: environment)
     let variables = environment.variables
     var actions = unsafe emptyFileActions()
     var results = unsafe [prepare(&actions, toDo: steps)]
@@ -1286,8 +1288,8 @@ private func found(
 }
 
 /// The path from the root of the file that `Running` starts for a program of that name with the same `in:` and `environment:`,
-/// looked for as a start looks for it: refused where that start would be, for the folder, the name, the variables or as no
-/// folder of their PATH holds the program. Nothing is started by it, and what else a start is refused for is not looked at, as a
+/// looked for as a start looks for it: refused where that start would be, for the folder, the name, the variables, a name in
+/// `leavingOut:` too, or as no folder of their PATH holds the program. Nothing is started by it, and what else a start is refused for is not looked at, as a
 /// signal or the program's files.
 ///
 /// A path that is not from the root stays so where the system gives this process no path of its own folder, as that was removed,
@@ -1300,7 +1302,7 @@ public func programOnPath(
 ) throws(Refused) -> String {
   try refuseWhatTheSystemReadsAsAnother(
     words: [program], steps: folder.map { [.enters(folder: $0)] } ?? [],
-    variables: environment.given)
+    environment: environment)
   return fromTheRoot(
     try fileThatStarts(for: program, in: folder, with: environment.variables), in: folder)
 }

@@ -1953,6 +1953,7 @@ func work() throws {
     case .leavesTWICEOut: environment = .ofThisProcess(leavingOut: ["TWICE"])
     // the beginning of a name alone
     case .leavesLATINOut: environment = .ofThisProcess(leavingOut: ["LATIN"])
+    case .leavesTheOneOfNoNameOut: environment = .ofThisProcess(leavingOut: [""])
     }
     try run(
       ["/usr/bin/env"], environment: environment, output: .ofThisProcess, errors: .ofThisProcess)

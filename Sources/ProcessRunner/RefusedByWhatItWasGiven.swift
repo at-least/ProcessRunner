@@ -49,9 +49,9 @@ func refuseAnOutputThatIsTheInput(
 }
 
 /// The system ends each word, path and variable at a NUL, and would take what stands before it for the whole. It ends the
-/// name of a variable at its first "=" too, and knows none of no name. `variables` are those that the caller wrote.
+/// name of a variable at its first "=" too, and knows none of no name. Of the variables those are looked at that the caller wrote.
 func refuseWhatTheSystemReadsAsAnother(
-  words: [String], steps: [StepOfAStart], variables: [(name: String, value: String)]
+  words: [String], steps: [StepOfAStart], environment: ProgramEnvironment
 ) throws(Refused) {
   for (index, word) in words.enumerated() {
     if let read = word.bytesBeforeANUL {
@@ -77,7 +77,10 @@ func refuseWhatTheSystemReadsAsAnother(
         in: "\(which), \(counted(path)),", read: counted(read), whole: "path", before: words)
     }
   }
-  for (name, value) in variables {
+  for name in environment.leftOut {
+    if let refused = refusalOfANameThatLeavesNothingOut(name, before: words) { throw refused }
+  }
+  for (name, value) in environment.given {
     // who started this process may have given it one of no name, which `.only` hands on as Foundation gives it, and no start is
     // refused for what its caller did not write
     let isOfThisProcess =
@@ -138,6 +141,33 @@ private func refusalOfAName(_ name: String, givenWith value: String, before word
     "\(start) holds \"=\", at which the system ends a name: up to its first \"=\" it is \(counted(upToIt)), with "
       + "\(bytes(of: behindIt)) behind that, and it was given with a value of \(bytes(of: value)). What stands behind the \"=\" "
       + "and that value are not shown, as they may be secrets: \(mend)")
+}
+
+/// Nil for a name that a variable may have, also where this process has none of that name or the name is empty. What stands behind a "="
+/// is not shown, as who names a variable there mostly keeps a secret from the program.
+private func refusalOfANameThatLeavesNothingOut(_ name: String, before words: [String]) -> Refused?
+{
+  let start = "cannot start \(Running.firstWords(of: words)): a name given in leavingOut:"
+  let whatFollows =
+    "so nothing would have been left out by it, and the program would have been given the variable that was meant"
+  if let equals = name.utf8.firstIndex(of: UInt8(ascii: "=")) {
+    let upToIt = String(decoding: name.utf8[..<equals], as: UTF8.self)
+    let behindIt = String(decoding: name.utf8[equals...].dropFirst(), as: UTF8.self)
+    let mend =
+      upToIt.isEmpty
+      ? "give the name of the variable that is to be left out"
+      : "give \"\(PartOfAText(of: upToIt).shown)\" alone, without the \"=\" and what stands behind it"
+    return Refused(
+      "\(start) holds \"=\", at which the system ends a name: up to its first \"=\" it is \(counted(upToIt)), with "
+        + "\(bytes(of: behindIt)) behind that. What stands behind the \"=\" is not shown, as it may be a secret. No variable has such a name, "
+        + "\(whatFollows): \(mend)")
+  }
+  if name.bytesHold("\0") {
+    return Refused(
+      "\(start), \(counted(name)), holds a NUL, a byte of 0. No variable has such a name, \(whatFollows): split the text at its "
+        + "NULs, as where they divide a list of names, or give the name that was meant")
+  }
+  return nil
 }
 
 private func counted(_ text: String) -> String {

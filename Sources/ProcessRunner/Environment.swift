@@ -10,6 +10,9 @@ public enum ProgramEnvironment: Equatable, Sendable {
   /// that Unicode has in two spellings makes two. Each that neither names reaches the program byte for byte as this process
   /// has it, also one that is no UTF-8, one that stands there twice and an entry with no "=", which has no name.
   ///
+  /// A name in `leavingOut` that holds "=" or a NUL is one that no variable has, and refuses the start. One that is empty leaves out what
+  /// has no name before its "=", and one that no variable of this process has leaves out nothing.
+  ///
   /// A dictionary of Swift's holds one key for both spellings of a letter: of two such names in `adding` or in `.only` one is
   /// gone before this library sees them, and the other may have the value of the one that is gone. So it is with
   /// `.only(ProcessInfo.processInfo.environment)`, which also has those that are no UTF-8 as Foundation changed them:
@@ -28,6 +31,14 @@ public enum ProgramEnvironment: Equatable, Sendable {
     case .only(let variables): given = variables.map { ($0.key, $0.value) }
     }
     return given.sorted { $0.name.utf8.lexicographicallyPrecedes($1.name.utf8) }
+  }
+
+  /// The names that the caller of a start wrote to be left out.
+  var leftOut: [String] {
+    switch self {
+    case .ofThisProcess(_, let leftOut): leftOut
+    case .only: []
+    }
   }
 
   /// This process's are read anew at each start, so that a variable it sets or unsets reaches the programs started after.

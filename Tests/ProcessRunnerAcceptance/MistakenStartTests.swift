@@ -557,6 +557,60 @@ func aVariableWhoseNameHoldsAnEqualsSignIsRefusedWithAMendThatLosesNoPartOfItsVa
       + "of it: \(giveItAName)")
 }
 
+private let nothingIsLeftOut =
+  "No variable has such a name, so nothing would have been left out by it, and the program would have been given the variable that was meant"
+
+/// Who leaves a variable out mostly keeps a secret from the program, which would be started with it and no word of that. What stands behind
+/// the "=" may be that secret. The program, which is not to be started, would empty the file.
+@Test(arguments: [
+  (
+    "API_KEY=s\u{e9}cret",
+    " holds \"=\", at which the system ends a name: up to its first \"=\" it is \"API_KEY\" (7 bytes), with 7 bytes behind that. What "
+      + "stands behind the \"=\" is not shown, as it may be a secret. \(nothingIsLeftOut): give \"API_KEY\" alone, without the \"=\" and what stands behind it"
+  ),
+  (
+    "A=b\0c",
+    " holds \"=\", at which the system ends a name: up to its first \"=\" it is \"A\" (1 byte), with 3 bytes behind that. What stands "
+      + "behind the \"=\" is not shown, as it may be a secret. \(nothingIsLeftOut): give \"A\" alone, without the \"=\" and what stands behind it"
+  ),
+  (
+    "=b",
+    " holds \"=\", at which the system ends a name: up to its first \"=\" it is \"\" (0 bytes), with 1 byte behind that. What stands "
+      + "behind the \"=\" is not shown, as it may be a secret. \(nothingIsLeftOut): give the name of the variable that is to be left out"
+  ),
+  (
+    "HOME\0PATH",
+    ", \"HOME\\0PATH\" (9 bytes), holds a NUL, a byte of 0. \(nothingIsLeftOut): split the text at its NULs, as where they divide a list of "
+      + "names, or give the name that was meant"
+  ),
+])
+func aNameToLeaveOutThatNoVariableCanHaveIsRefusedAndNothingIsStarted(name: String, why: String)
+  throws
+{
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    try Data("before".utf8).write(to: URL(fileURLWithPath: file))
+    // the first alone is one that a variable may have
+    let environment = ProgramEnvironment.ofThisProcess(leavingOut: ["HOME", name])
+    let wanted = "cannot start true: a name given in leavingOut:\(why)"
+    #expect(
+      refusal {
+        try run(["true"], environment: environment, output: .file(file), errors: nowhere)
+      } == wanted)
+    #expect(refusal { _ = try programOnPath("true", environment: environment) } == wanted)
+    let textOfFile = try String(contentsOfFile: file, encoding: .utf8)
+    #expect(textOfFile == "before")
+  }
+}
+
+/// This process may have a variable of no name, which the empty one leaves out, and need not have each that a caller names.
+@Test func aNameToLeaveOutThatIsEmptyOrOfNoVariableOfThisProcessRefusesNoStart() throws {
+  let printed = try answer(
+    ["sh", "-c", #"echo "${A:-none}""#],
+    environment: .ofThisProcess(adding: ["A": "1"], leavingOut: ["", "NO_SUCH_NAME_OF_THE_TESTS"]))
+  #expect(printed == "1")
+}
+
 /// What a place of the test program prints, in a process that was started with these entries as its variables: no start of
 /// the library's gives one that is no UTF-8, that stands there twice or that has no "=". Whoever starts a process may.
 private func printed(by place: Place, startedWith entries: [[UInt8]]) throws -> [UInt8] {
@@ -609,6 +663,7 @@ private let entriesThatNoStringHolds: [[UInt8]] = [
   (change: .addsTWICE, given: ["TWICE=given"], leftOut: [1, 2]),
   (change: .leavesTWICEOut, given: [], leftOut: [1, 2]),
   (change: .leavesLATINOut, given: [], leftOut: []),
+  (change: .leavesTheOneOfNoNameOut, given: [], leftOut: [4]),
 ])
 func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
   change: ChangeOfItsVariables, given: [String], leftOut: [Int]
