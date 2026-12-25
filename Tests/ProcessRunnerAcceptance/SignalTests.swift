@@ -367,6 +367,46 @@ func aSignalEndsWhatTheProgramStartedInAnotherGroup(place: Place) throws {
   }
 }
 
+/// What the program started in a group of its own is sent, in a process that began with SIGTERM ignored or not. The group goes on at each
+/// signal and writes it, and is let end once it has written one.
+private func signalsSentToAnotherGroup(
+  whereSIGTERMWasIgnored: Bool, _ signal: SignalToEnd?, isOfTheCleanup: Bool = false
+) throws -> String {
+  try inFolder { folder in
+    let file = "\(folder)/file"
+    _ = try textInOneLog(
+      of: (whereSIGTERMWasIgnored ? ["sh", "-c", "trap '' TERM; exec \"$@\"", "sh"] : [])
+        + (try testProgram(
+          in: .otherGroupThatWritesItsSignals(
+            file: file, signal: signal, isOfTheCleanup: isOfTheCleanup))),
+      endingWith: .exited(signal.map { 128 + $0.number } ?? 0))
+    return try String(contentsOfFile: file, encoding: .utf8)
+  }
+}
+
+/// What a program starts has SIGTERM ignored too then, as the program has. One that does not take it by itself would be asked by
+/// nothing, and killed with its cleanup undone.
+@Test(arguments: [SignalToEnd.int, .hup, .pipe])
+func whereTheProcessBeganWithSIGTERMIgnoredWhatAProgramStartedInAnotherGroupIsSentTheSignalThatCame(
+  signal: SignalToEnd
+) throws {
+  let sent = try signalsSentToAnotherGroup(whereSIGTERMWasIgnored: true, signal)
+  #expect(sent == "\(signal.rawValue)\n")
+}
+
+/// Also at a SIGINT, which a shell without job control has ignored in what it runs by &: that would be asked by nothing. And in a process
+/// that began with SIGTERM ignored too where no signal asked the program to end: none came, or the program is the cleanup's.
+@Test(arguments: [
+  (false, SignalToEnd.int, false), (false, .hup, false), (true, nil, false), (true, .hup, true),
+])
+func whatAProgramStartedInAnotherGroupIsSentSIGTERMInEveryOtherCase(
+  whereSIGTERMWasIgnored: Bool, signal: SignalToEnd?, isOfTheCleanup: Bool
+) throws {
+  let sent = try signalsSentToAnotherGroup(
+    whereSIGTERMWasIgnored: whereSIGTERMWasIgnored, signal, isOfTheCleanup: isOfTheCleanup)
+  #expect(sent == "TERM\n")
+}
+
 /// The end that is no longer to be had is the signal's all the same.
 @Test(arguments: [
   Place.waitedForElsewhere, .waitedForElsewhereAndEndedAfterWhatItStarted,

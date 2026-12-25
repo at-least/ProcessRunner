@@ -150,7 +150,14 @@ struct SharedWithTheHandler: ~Copyable {
 /// ignored, as the handler took it, so a program starts with it at its default. What that costs: a program that takes
 /// SIGTERM by itself and not the signal that came ends at once there, with its cleanup undone.
 func signalThatAsksToEnd(atTheFirst signal: Int32) -> Int32 {
-  signal == SIGINT || signalWasIgnoredWhenTheProcessBegan(SIGTERM) == 1 ? signal : SIGTERM
+  signal == SIGINT ? signal : signalThatAsksAnotherGroupToEnd(atTheFirst: signal)
+}
+
+/// What each group that a program of the work's had started beside its own is sent once that program has ended. It is a SIGTERM at a
+/// SIGINT too, which what a shell runs by & ignores: this library has sent the group nothing before, so none is a second signal of its
+/// own. Where this process began with SIGTERM ignored the group ignores that as its program does, and is sent the signal that came.
+func signalThatAsksAnotherGroupToEnd(atTheFirst signal: Int32) -> Int32 {
+  signalWasIgnoredWhenTheProcessBegan(SIGTERM) == 1 ? signal : SIGTERM
 }
 
 /// The handler asks each program of the work's to end, as a signal sent to this process alone would leave them running. A slot is

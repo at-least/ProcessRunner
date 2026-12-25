@@ -264,8 +264,8 @@ start is refused then, and so is `handleSignals()`, as that handler would never 
 
 A signal your process was started with ignored stays ignored, as nohup and a shell mean it to: nohup ignores SIGHUP, a
 shell SIGINT for a program it starts in the background. Such a one of the four is not taken, and each program starts with it
-ignored too. Where SIGTERM is such a one, the programs of the work are asked to end by the signal that came, whichever
-that is.
+ignored too. Where SIGTERM is such a one, the programs of the work, and what they started in groups of their own, are asked
+to end by the signal that came, whichever that is.
 
 A signal that your process ignores itself is another case:
 

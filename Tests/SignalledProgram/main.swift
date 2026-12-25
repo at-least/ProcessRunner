@@ -276,6 +276,16 @@ let startingAnotherGroup = #"""
   exit 4;
   """#
 
+/// Runs the program of its first word, in perl, on the file of its second, in a group of its own, and ends at any signal, at a SIGTERM
+/// too where it began with that ignored.
+let startingAnotherGroupAndEndingAtASignal = #"""
+  my ($program, $file) = @ARGV;
+  defined(my $child = fork) or exit 5;
+  if ($child == 0) { setpgrp(0, 0); exec("perl", "-e", $program, $file) or exit 5 }
+  $SIG{TERM} = "DEFAULT";
+  sleep \#(secondsThatAProgramRuns);
+  """#
+
 /// Runs the program of its first word, in perl, on the file of its second, in the group of this one, which ends at any signal.
 let startingOneInItsGroup = #"""
   my ($program, $file) = @ARGV;
@@ -1226,6 +1236,15 @@ func work() throws {
       throw Refused("cannot wait for \(pid): \(errno)")
     }
     _ = try program.wait(stoppingAfter: programTimeBound)
+  case .otherGroupThatWritesItsSignals(let file, let signal, let isOfTheCleanup):
+    let program = try Running(
+      ["perl", "-e", startingAnotherGroupAndEndingAtASignal, writingItsSignals, file],
+      output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes,
+      atASignal: isOfTheCleanup ? .runsAsCleanup : .endsAsWork)
+    try untilReady(beside: file)
+    letItEndOnceItHoldsText(file)
+    if let signal { raiseSignal(signal) }
+    say(try program.end())
   case .startsInTheEndedOfItsReport, .startsInTheEndedOfItsReportAsCleanup:
     let program = try Running(
       sleeping, output: .ofThisProcess, errors: .ofThisProcess,

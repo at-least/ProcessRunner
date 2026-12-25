@@ -55,12 +55,12 @@ public enum OutputDestination: Equatable, Sendable {
 /// `.exited` or `.signaled` ends nothing: what the program started runs on, in its group and in groups of their own. One let go of is ended
 /// first, with every process it started, and the thread waits for that: its group is asked to end by SIGTERM, unless `askToEnd()` or, where
 /// it is the work's, a signal to this process had asked it before, and is killed once its time to end is over. Then each group of what it
-/// started is asked and killed the same way, with that time once more, all together. What was killed is waited for until it is over, but no
-/// longer than 10 seconds for the program's own group and 10 more for all the groups that it had started, however few or many. So the
-/// thread is held for two times the time to end and 20 seconds more at the most, beside the time that reading the system's processes takes,
-/// which may be long: that is where nothing ends as it is asked and something of each is still there after the kill. A program that is not
-/// over by then, as one that holds much memory may be, is waited for by a thread of its own, for which nothing else holds; where the system
-/// lets this process make no thread more, it stays a zombie until this process ends.
+/// started is asked, by SIGTERM but in the one case that `handleSignals()` names, and killed, with that time once more, all together. What
+/// was killed is waited for until it is over, but no longer than 10 seconds for the program's own group and 10 more for all the groups that
+/// it had started, however few or many. So the thread is held for two times the time to end and 20 seconds more at the most, beside the
+/// time that reading the system's processes takes, which may be long: that is where nothing ends as it is asked and something of each is
+/// still there after the kill. A program that is not over by then, as one that holds much memory may be, is waited for by a thread of its
+/// own, for which nothing else holds; where the system lets this process make no thread more, it stays a zombie until this process ends.
 ///
 /// Where this process has waited for the program by another way, as by a wait for any child, nothing is sent to its number, which
 /// may be another's: no call that ends a program does, nor a signal to this process, unless that is another child of this
@@ -166,7 +166,10 @@ public struct Running: ~Copyable, Sendable {
     }
     let group = endGroup(droppingThoseGoneFrom: &others.found)
     ended.isKilled = ended.isKilled || group.isKilled
-    let left = endGroups(others.found, within: grace)
+    // asked here, as a signal may have come while the program's own group was ended
+    let came = aSignalAskedItToEnd() ? interruptingSignal : nil
+    let left = endGroups(
+      others.found, askedBy: came.map(signalThatAsksAnotherGroupToEnd) ?? SIGTERM, within: grace)
     let notRead = others.notRead ?? group.notRead ?? left.notRead
     if notRead != nil || !group.known.isEmpty || !left.known.isEmpty {
       ended.mayStillRun = MayStillRun(
@@ -838,8 +841,8 @@ public struct Running: ~Copyable, Sendable {
         // `isEndedFirst` may take long. A program that handles signals as this library does asks what it started by the
         // signal, and a SIGTERM beside that would be a second one, which cuts the cleanup of such a one short
         if aSignalAskedItToEnd() { break }
-        // one that is still there is found again below, and said then
-        _ = endGroups(groups, within: grace)
+        // one that is still there is found again below, and said then. No signal had come by the look just before
+        _ = endGroups(groups, askedBy: SIGTERM, within: grace)
         limit = limit ?? ContinuousClock.now + grace
       }
     } catch {
@@ -1051,12 +1054,12 @@ private func waitOnAThreadOfItsOwn(for pid: pid_t) {
 /// that `endWhatItStartedThenItself` ends first: one that handles signals as this library does ends what it started itself, and
 /// a second signal would cut its cleanup short.
 private func endGroups(
-  _ groups: Set<pid_t>, within grace: Duration
+  _ groups: Set<pid_t>, askedBy asking: Int32, within grace: Duration
 ) -> (known: [MayStillRun.Group], notRead: ProcessesNotRead?) {
   var looks = LooksForGroupsEnded()
   // one that is gone is not asked for again: its number may be given to another group before the second signal
   var left = groups.filter(isThere)
-  for (signal, time) in [(SIGTERM, grace), (SIGKILL, timeToBeOverOnceKilled)] {
+  for (signal, time) in [(asking, grace), (SIGKILL, timeToBeOverOnceKilled)] {
     for group in left { kill(-group, signal) }
     let limit = ContinuousClock.now + time
     while !left.isEmpty, ContinuousClock.now < limit {

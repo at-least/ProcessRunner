@@ -210,7 +210,9 @@ func tell(of program: EndedProgram) {
 /// on, and are started after the signal too.
 ///
 /// Where this process began with SIGTERM ignored, its programs ignore it too, so there they are asked by the signal that
-/// came, whichever of the other three it was, and one that cleans up at SIGTERM alone ends at once with its cleanup undone.
+/// came, whichever of the other three it was, and one that cleans up at SIGTERM alone ends at once with its cleanup undone. What
+/// they started in groups of their own ignores it as they do, and is asked by the signal that came too, once its program has
+/// ended. In a process that did not begin so that is asked by SIGTERM, whichever signal came, a SIGINT too.
 /// Letting go of a program, a wait past its time and `Running.askToEnd()` send SIGTERM there too: one that does not take
 /// it by itself is not asked by it, and is killed once its time to end is over.
 ///

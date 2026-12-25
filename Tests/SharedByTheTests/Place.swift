@@ -33,6 +33,9 @@ public enum Place: Codable, Sendable {
   case group(file: String)
   case otherGroup(file: String)
   case otherGroupOfOneThatEndsAtOnce(file: String)
+  /// What the program starts in a group of its own writes the signals that it is sent to the file. The program ends at each of them, and
+  /// is ended by `end()`, once the signal has come where there is one.
+  case otherGroupThatWritesItsSignals(file: String, signal: SignalToEnd?, isOfTheCleanup: Bool)
   case startsInTheEndedOfItsReport(file: String)
   case startsInTheEndedOfItsReportAsCleanup(file: String)
   case endsOneAfterWhatItStartedAsASignalComes(file: String, when: LookOfAnEnd)
@@ -251,6 +254,7 @@ public enum Place: Codable, Sendable {
       // it ignores that itself then, so what it does is seen only where nobody did before
       .raisesASignalItIgnoredItself(let signal):
       return [signal]
+    case .otherGroupThatWritesItsSignals(_, let signal, _): return signal.map { [$0] } ?? []
     case .beforeAWaitAsTheTerminalIsClosed(_, let first): return [first, .hup]
     case .twice(_, let first, let second), .twiceAsTheCleanupsProgramRuns(_, let first, let second):
       return [first, second]
