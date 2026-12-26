@@ -2279,6 +2279,26 @@ func work() throws {
       // a second is asked nothing, and does not take away what the first left unknown
       program.askToEnd()
       say(try program.end())
+    case .asksAndEndsThoseWaitedForElsewhereWithNoFileLeftToOpen:
+      func oneWaitedForElsewhere() throws -> Running {
+        let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+        guard waitpid(program.pid, nil, 0) == program.pid else {
+          throw Refused("cannot wait for \(program.pid): \(errno)")
+        }
+        return program
+      }
+      var asked = try oneWaitedForElsewhere()
+      let ended = try oneWaitedForElsewhere()
+      print("their numbers are \(asked.pid) and \(ended.pid)")
+      try withNoFileLeftToOpen {
+        asked.askToEnd()
+        do {
+          print("it ended with \(try asked.howItEnded().map { "\($0)" } ?? "nothing")")
+        } catch { print("asked how it ended: \(error)") }
+      }
+      let letFilesBeOpened = try leaveNoFileToOpen()
+      defer { letFilesBeOpened() }
+      say(try ended.end())
     case .asksOneAgainOnceFilesCanBeOpened(let file):
       let child =
         #"setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]); "#

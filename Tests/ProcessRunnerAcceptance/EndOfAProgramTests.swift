@@ -49,3 +49,22 @@ func onceTheEndOfAProgramIsTakenAsACallEndsItNothingMoreIsSent(call: CallWhosePr
         == isOfASignal, "\(text)")
   }
 }
+
+#if os(Linux)
+  /// Nothing is looked for of a program whose number may be another's, so no look can have failed. On Linux alone, where the processes
+  /// are files.
+  @Test func ofAnEndTakenBeforeNoCallSaysThatTheProcessesCouldNotBeRead() throws {
+    let text = try textInOneLog(
+      of: try testProgram(in: .asksAndEndsThoseWaitedForElsewhereWithNoFileLeftToOpen))
+    let numbers = try #require(
+      text.firstMatch(of: /their numbers are ([0-9]+) and ([0-9]+)\n/)?.output, "\(text)")
+    let (asked, ended) = (try #require(Int32(numbers.1)), try #require(Int32(numbers.2)))
+    #expect(
+      text == """
+        their numbers are \(asked) and \(ended)
+        asked how it ended: \(refusalOfTheEndTakenElsewhere(asked))
+        refused: \(refusalOfTheEndTakenElsewhere(ended))
+        cleaned up
+        """)
+  }
+#endif

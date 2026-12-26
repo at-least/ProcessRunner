@@ -158,6 +158,8 @@ public enum Place: Codable, Sendable {
     case endsOneThatHadEndedWithNoFileLeftToOpen(
       call: CallThatEndsOneThatHadEnded, how: HowItHadEnded)
     case asksOneToEndWithNoFileLeftToOpen
+    /// The place took the end of each of its two programs before: it asks the one and then how that ended, and ends the other.
+    case asksAndEndsThoseWaitedForElsewhereWithNoFileLeftToOpen
     case asksOneWithNoFileLeftToOpenAndEndsItOnceThereIs(file: String)
     case asksOneAgainOnceFilesCanBeOpened(file: String)
     case attemptsTwoAtOnceWithFewFilesLeftToOpen(file: String)
@@ -320,6 +322,7 @@ public enum Place: Codable, Sendable {
         return call == .waitAfterASignal ? [.int] : []
       case .endsOneWithNoFileLeftToOpen, .endsOneAfterWhatItStartedUntilNoFileIsLeftToOpen,
         .endsOneThatHadEndedWithNoFileLeftToOpen, .asksOneToEndWithNoFileLeftToOpen,
+        .asksAndEndsThoseWaitedForElsewhereWithNoFileLeftToOpen,
         .asksOneWithNoFileLeftToOpenAndEndsItOnceThereIs, .asksOneAgainOnceFilesCanBeOpened,
         .attemptsTwoAtOnceWithFewFilesLeftToOpen, .startsOneAsAnotherThreadTakesTheLastFiles,
         .letsGoOfOneThatLeavesWhatNobodyWaitsFor, .endsOneWhereProcHoldsNoProcess,

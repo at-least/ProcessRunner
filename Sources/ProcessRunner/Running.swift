@@ -144,7 +144,7 @@ public struct Running: ~Copyable, Sendable {
     isKilledFirst: Bool = false, leavesWhatOneThatHadEndedLeft: Bool = false
   ) -> Ended {
     // it sends nothing, and may take long: it reads each process, and holds for a handler that another thread is in
-    var others = noLookNamesWhatItLeft() ? (found: [], notRead: nil) : otherGroupsItStarted()
+    var others = otherGroupsToEnd()
     var ended = Ended()
     // directly before the first signal, as `endIsTaken(of:)` says
     do { ended.endBefore = try itsEndNow() } catch { ended.isTaken = true }
@@ -196,12 +196,25 @@ public struct Running: ~Copyable, Sendable {
     return ended
   }
 
-  /// What had ended is the parent of nothing any more, so a look from then on names nothing of it: that such a look cannot be made
-  /// loses nothing. One that was made before, by `askToEnd()`, `endWhatItStartedThenItself()` or as a signal came, may have found
-  /// something, or could not be made while there was something to find.
-  private borrowing func noLookNamesWhatItLeft() -> Bool {
-    guard (try? itsEndNow()) != nil else { return false }
-    return startedByTheLooks?.isEmpty ?? true && lookThatFailed == nil && !aSignalAskedItToEnd()
+  /// By a look at the processes, but where none would name what it had started:
+  /// - What had ended is the parent of nothing any more, so a look from then on names nothing of it: that such a look cannot be made
+  ///   loses nothing. One that was made before, by `askToEnd()`, `endWhatItStartedThenItself()` or as a signal came, may have found
+  ///   something, or could not be made while there was something to find.
+  /// - Where this process took its end by another way, a look would name what another process of its number has started, and nothing is
+  ///   ended of it.
+  private borrowing func otherGroupsToEnd() -> (found: Set<pid_t>, notRead: ProcessesNotRead?) {
+    switch ItsEnd.now(of: pid) {
+    case .notGiven: return ([], whyALookBeforeFailed())
+    case .hasEnded
+    where startedByTheLooks?.isEmpty ?? true && lookThatFailed == nil && !aSignalAskedItToEnd():
+      return ([], nil)
+    case .hasEnded, .runs: return otherGroupsItStarted()
+    }
+  }
+
+  /// Of a look that was made while the program ran: as a signal came, or by a call before this one.
+  private borrowing func whyALookBeforeFailed() -> ProcessesNotRead? {
+    (aSignalAskedItToEnd() ? whyTheProcessesWereNotReadAtTheSignal() : nil) ?? lookThatFailed
   }
 
   /// So that nothing is left to the `deinit`: its place in the list is another program's as soon as this is over.
@@ -763,8 +776,7 @@ public struct Running: ~Copyable, Sendable {
     if aSignalAskedItToEnd() {
       if case .failure = end {
         throw ProcessRunner.refusalOfTheSignal(
-          mayStillRun: Self.leftOfOneWhoseEndIsTaken(
-            pid, notRead: whyTheProcessesWereNotReadAtTheSignal() ?? lookThatFailed))
+          mayStillRun: Self.leftOfOneWhoseEndIsTaken(pid, notRead: whyALookBeforeFailed()))
       }
       throw ProcessRunner.refusalOfTheSignal()
     }
@@ -817,8 +829,9 @@ public struct Running: ~Copyable, Sendable {
   public mutating func askToEnd() {
     // read before the SIGTERM: what ends at it no longer links what it had started to the program. Where it cannot be
     // read the program is asked all the same, and the call that ends it says so. What has ended is the parent of nothing, so a
-    // look then finds nothing, and one that cannot be made loses nothing
-    if startedByTheLooks == nil, (try? itsEndNow()) == nil {
+    // look then finds nothing, and one that cannot be made loses nothing. Of one whose end this process took by another way nothing is
+    // looked for: its number may be another's, and what that one started is not the program's
+    if startedByTheLooks == nil, case .runs = ItsEnd.now(of: pid) {
       do throws(ProcessesNotRead) {
         startedByTheLooks = ProcessRunner.processes(startedBy: pid, among: try processesNow())
       } catch {
