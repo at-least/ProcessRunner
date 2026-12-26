@@ -394,6 +394,40 @@ private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws ->
   }
 #endif
 
+/// Of no start of a test, as none can have the system refuse it a process for its memory. No look is made for a cause among the files.
+@Test func aStartForWhichTheSystemHasTooLittleMemorySaysSoAndMakesNoFile() {
+  let errors = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)"
+  ).path
+  defer { try? FileManager.default.removeItem(atPath: errors) }
+  #expect(
+    RefusedStart(
+      words: ["tool"], program: "/bin/sh", folder: nil,
+      steps: StepOfAStart.all(
+        input: "/dev/null", output: .file("/dev/null"), errors: .file(errors), folder: nil),
+      error: ENOMEM
+    ).refusal().description
+      == "cannot start tool: \(unsafe String(cString: strerror(ENOMEM))): the system has too little memory for one more process: "
+      + "end what holds much of it, or start the program where there is more")
+  #expect(!FileManager.default.fileExists(atPath: errors))
+}
+
+/// As one that was removed after the look for the program. No right is missing, so that none is to be given.
+@Test func aFolderThatCannotBeEnteredForAnotherCauseThanItsRightsIsToBeLookedAt() {
+  let folder = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)"
+  ).path
+  #expect(
+    RefusedStart(
+      words: ["tool"], program: "/bin/sh", folder: folder,
+      steps: StepOfAStart.all(
+        input: "/dev/null", output: .file("/dev/null"), errors: .file("/dev/null"), folder: folder),
+      error: ENOENT
+    ).refusal().description
+      == "cannot start tool in \(folder): No such file or directory: it is the folder it is to start in that this process cannot "
+      + "enter: look at it with ls -ld \(quotedForAShell(folder)), or give in: another folder")
+}
+
 /// The first of each two is one letter, and the second an "e" and a mark, which Swift takes for the same text.
 @Test func whatHoldsNamesValuesOrPathsIsComparedByTheirBytes() {
   let (one, two) = ("\u{e9}", "e\u{301}")
