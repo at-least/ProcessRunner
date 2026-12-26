@@ -1201,7 +1201,11 @@ func writeScriptOfNoInterpreter(to file: String) throws {
 
 /// As the refusal gives it by its value, in quotes, and as the end does.
 func sayWhyTheProcessesWereNotRead(_ error: any Error) {
-  sayWhyTheProcessesWereNotRead((error as? Refused)?.mayStillRun)
+  let refused = error as? Refused
+  sayWhyTheProcessesWereNotRead(refused?.mayStillRun)
+  if let notKnown = refused?.whyItsProcessesCannotBeNamed {
+    print("why its processes cannot be named: \"\(notKnown.why)\"")
+  }
 }
 
 func sayWhyTheProcessesWereNotRead(_ mayStillRun: MayStillRun?) {

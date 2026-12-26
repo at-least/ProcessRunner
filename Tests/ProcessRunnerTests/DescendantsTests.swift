@@ -29,7 +29,8 @@ import Testing
   #expect(otherGroups(startedBy: program, among: now, where: { $0 == beside }) == [])
 }
 
-/// Another error is given in the system's words. What was not done, and in the refusal how to look, is in the description alone.
+/// Another error is given in the system's words. What was not done, and in the refusal how to look, is in the description alone; the cause is
+/// a value of the refusal too, as a stop has it.
 /// Where it was as a signal came nothing is wrong that is to be mended.
 @Test func whyTheProcessesWereNotReadIsGivenInTheSystemsWordsAndWithWhenThatWas() {
   let mend = "Look for why the system refuses them to this process: on Linux they are read in /proc"
@@ -38,6 +39,7 @@ import Testing
     now.refusal("they cannot be named").description
       == "they cannot be named, as the system's processes could not be read (Permission denied): look for it with ps -eo "
       + "pid,ppid,pgid,args. \(mend)")
+  #expect(now.refusal("they cannot be named").whyItsProcessesCannotBeNamed == now.notKnown)
   #expect(now.notKnown == MayStillRun.NotKnown(why: "Permission denied", mend: mend))
   #expect(
     ProcessesNotRead(error: EACCES, when: .asItWasAskedToEnd).notKnown

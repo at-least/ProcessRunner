@@ -252,7 +252,10 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
       "'endWhatItStartedThenItself(where:)' is unused"
     ),
     ("try program.end()", "'end()' is unused"),
-    ("_ = refused.whyTheProcessesWereNotRead", "read mayStillRun?.notKnown?.why"),
+    (
+      "_ = refused.whyTheProcessesWereNotRead",
+      "read whyItsProcessesCannotBeNamed?.why of what Running.processes() throws, and mayStillRun?.notKnown?.why of each other refusal"
+    ),
     ("_ = isInterrupted", "write interruptingSignal != nil"),
     ("_ = try programOnPath(\"git\", path: \"/bin\")", "write environment:"),
     ("let asked = program; asked.askToEnd()", "'asked' is a 'let' constant"),

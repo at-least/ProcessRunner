@@ -208,11 +208,12 @@ struct ProcessesNotRead: Error {
       why: cause, when: when, mend: when == .asTheSignalCame ? nil : mend)
   }
 
-  /// `said` is what was not done, which this gives the reason of.
+  /// `said` is what was not done, which this gives the reason of. For `Running.processes()` alone, which ends nothing by its look: each
+  /// other call says it by the `mayStillRun` of what it was to end.
   func refusal(_ said: String) -> Refused {
     Refused(
-      "\(said), as the system's processes could not be read (\(cause)): look for it with ps -eo pid,ppid,pgid,args. \(mend)"
-    )
+      "\(said), as the system's processes could not be read (\(cause)): look for it with ps -eo pid,ppid,pgid,args. \(mend)",
+      whyItsProcessesCannotBeNamed: notKnown)
   }
 }
 

@@ -804,7 +804,7 @@ public struct Running: ~Copyable, Sendable {
   /// The numbers of the processes the program runs as now: its own first, then each one it started and those started. For a look
   /// at a program that hangs, as its stacks, before it is let go of: a number is another process's soon after its own has ended, so it
   /// is used at once and not kept. The program's own alone is `pid`. Throws where the processes cannot be read, as it cannot name them
-  /// then: see `MayStillRun.NotKnown`.
+  /// then: `Refused.whyItsProcessesCannotBeNamed` has the cause.
   ///
   /// This look, and each by which a call finds what it is to end in groups of its own, goes from parent to child as the system names
   /// them at that moment. So it misses a process whose parent has ended, and all that a program started once the program has ended

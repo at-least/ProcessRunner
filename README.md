@@ -306,7 +306,8 @@ its own is not known then, and runs on:
 - A call that ended the program says so in the `mayStillRun` of the end that it gives.
 - `end()`, `endWhatItStartedThenItself()` and `killThenEndWhatItStarted()` give the end of a program that had ended by itself, where nothing had
   asked it to end. They say no word of what it had started, as no look would name that once the program has ended.
-- `processes()`, which ends nothing, throws, as it cannot name them.
+- `processes()`, which ends nothing, throws, as it cannot name them. `whyItsProcessesCannotBeNamed` of what it throws is the cause, equal to the
+  `mayStillRun?.notKnown` that a stop of the program at that moment has, where your tool says both and wants the cause once.
 
 **Your process took the end of a program by another way**, as by a wait for any child. The program's number may be another's then, so nothing
 more is sent to what it left, which runs on. What is thrown says so, and where a signal came as well, what is thrown for that says so too.

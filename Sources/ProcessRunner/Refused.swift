@@ -62,10 +62,16 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// to remove from then on. Nil where no such folder is there: it was removed, by the call or by the program itself, or none was made.
   public private(set) var folderOfWhatWasPrinted: String?
 
+  /// Why `Running.processes()` could not name the processes that its program runs as: of that call alone, and nil in the refusal of each
+  /// other. It has the same words in it as a stop of the program at that moment has for the same cause, and is equal to that, so that who
+  /// says both says the cause once. Of what was to be ended the cause is `mayStillRun?.notKnown`, which is nil here, as `processes()` ends
+  /// nothing.
+  public let whyItsProcessesCannotBeNamed: MayStillRun.NotKnown?
+
   @available(
     *, unavailable,
     message:
-      "read mayStillRun?.notKnown?.why, which has the cause where a program was ended and what it had started could not be looked for; Running.processes() throws for no other cause than that the processes could not be read"
+      "read whyItsProcessesCannotBeNamed?.why of what Running.processes() throws, and mayStillRun?.notKnown?.why of each other refusal, which has the cause where a program was ended and what it had started could not be looked for"
   )
   public var whyTheProcessesWereNotRead: String? { fatalError("no call of it compiles") }
 
@@ -109,7 +115,8 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
 
   init(
     _ description: String, end: End? = nil, endThatIsNotTheCause: End? = nil,
-    mayStillRun: MayStillRun? = nil, notOnThePath: NotOnThePath? = nil
+    mayStillRun: MayStillRun? = nil, notOnThePath: NotOnThePath? = nil,
+    whyItsProcessesCannotBeNamed: MayStillRun.NotKnown? = nil
   ) {
     self.description = description
     self.end = end
@@ -120,6 +127,7 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
       self.mayStillRun = mayStillRun
     }
     self.notOnThePath = notOnThePath
+    self.whyItsProcessesCannotBeNamed = whyItsProcessesCannotBeNamed
   }
 }
 

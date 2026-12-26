@@ -3386,6 +3386,46 @@ private let runningInAGroupOfItsOwn =
     ", as the system's processes could not be read (no file was left to open): look for it with ps -eo "
     + "pid,ppid,pgid,args. Close files that this process holds open, or raise its limit of open files (ulimit -n)"
 
+  /// What `processes()` and the stop of the program give with no file left to open: nil where the first throws nothing, or the second throws.
+  /// Nothing is printed or recorded before files may be opened again.
+  private func withNoFileLeft(
+    namesTheProcessesAndEnds program: consuming Running
+  ) throws -> (refused: Refused?, end: End?) {
+    let putBack = try LimitOfThisProcess.ofOpenFiles.lower(to: 3)
+    var refused: Refused?
+    do { _ = try program.processes() } catch { refused = error as? Refused }
+    let end: End?
+    do { end = try program.end() } catch { end = nil }
+    try putBack()
+    return (refused, end)
+  }
+
+  /// A caller that says both compares them, to say the cause once. In a process of its own, whose limit of open files is lowered.
+  @Test func theCauseThatProcessesIsRefusedForEqualsThatOfAStopAtTheSameMoment() async {
+    await #expect(processExitsWith: .success) {
+      try sayingWhatIsThrown {
+        let (thrown, end) = try withNoFileLeft(
+          namesTheProcessesAndEnds: Running(
+            ["sleep", "\(secondsThatAProgramRuns)"], output: nowhere, errors: nowhere))
+        let refused = try #require(thrown, "processes() was to throw with no file left to open")
+        guard case .stoppedByThisProcess(let stop)? = end else {
+          Issue.record(
+            "end() was to give the stop of the program, and gave \(end.map { "\($0)" } ?? "none")")
+          return
+        }
+        let why = try #require(refused.whyItsProcessesCannotBeNamed)
+        #expect(why == stop.mayStillRun?.notKnown)
+        #expect(why.why == "no file was left to open")
+        #expect(why.when == .atThisCall)
+        #expect(why.mend != nil)
+        #expect(refused.mayStillRun == nil)
+        #expect(refused.end == nil)
+        let reworded = refused.replacingDescription(with: "its processes are not known")
+        #expect(reworded.whyItsProcessesCannotBeNamed == why)
+      }
+    }
+  }
+
   /// A program is asked by its number, and named by it, with no look at the others. Those it runs as cannot be told.
   @Test func aProgramIsNamedAndAskedToEndWhereTheProcessesCannotBeRead() throws {
     let text = try textInOneLog(of: try testProgram(in: .asksOneToEndWithNoFileLeftToOpen))
