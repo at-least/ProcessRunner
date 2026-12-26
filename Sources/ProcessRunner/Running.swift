@@ -92,6 +92,10 @@ public struct Running: ~Copyable, Sendable {
   /// Why what it had started could not be looked for, as `askToEnd()` asked it or by `endWhatItStartedThenItself()`. A later
   /// look finds less than that one would have, so it does not take this away.
   private var lookThatFailed: ProcessesNotRead?
+  /// The groups that `endWhatItStartedThenItself()` killed and that were still there when their time to be over was up. No later look
+  /// names one whose process that led to it has ended by then. One that is gone is taken out at each turn of a wait, as its number may be
+  /// given to another group.
+  private var stillThereOnceKilled: Set<pid_t> = []
   /// Whether a call has ended it or given it up, so that nothing is left for the `deinit` to do: its number may be another's by
   /// then. A value that holds an array cannot be discarded, which would leave the `deinit` out.
   private var isGivenUp = false
@@ -163,7 +167,11 @@ public struct Running: ~Copyable, Sendable {
     } else {
       unsafe programs[slot].signalOnce(SIGTERM, to: pid)
     }
-    let group = endGroup(droppingThoseGoneFrom: &others.found)
+    var watched = others.found.union(stillThereOnceKilled)
+    let group = endGroup(droppingThoseGoneFrom: &watched)
+    others.found.formIntersection(watched)
+    // each process of these has its SIGKILL, so they are asked nothing again, but where a look has named them too
+    var killedBefore = watched.subtracting(others.found)
     ended.isKilled = ended.isKilled || group.isKilled
     if group.isTaken {
       ended.isTaken = true
@@ -174,11 +182,13 @@ public struct Running: ~Copyable, Sendable {
     // be in: a group that ends meanwhile may have its number given to another before it is sent anything
     let came = isOfTheCleanup ? nil : interruptingSignal
     let left = endGroups(
-      others.found, askedBy: came.map(signalThatAsksAnotherGroupToEnd) ?? SIGTERM, within: grace)
-    let notRead = others.notRead ?? group.notRead ?? left.notRead
-    if notRead != nil || !group.known.isEmpty || !left.known.isEmpty {
-      ended.mayStillRun = MayStillRun(
-        program: pid, groups: group.known + left.known, notKnown: notRead?.notKnown)
+      others.found, askedBy: came.map(signalThatAsksAnotherGroupToEnd) ?? SIGTERM, within: grace,
+      droppingThoseGoneFrom: &killedBefore)
+    let leftBefore = groupsLeft(of: killedBefore)
+    let notRead = others.notRead ?? group.notRead ?? left.notRead ?? leftBefore.notRead
+    let known = group.known + left.known + leftBefore.known
+    if notRead != nil || !known.isEmpty {
+      ended.mayStillRun = MayStillRun(program: pid, groups: known, notKnown: notRead?.notKnown)
     }
     tell(ended, itsEnd: group.itsEnd)
     return ended
@@ -867,6 +877,9 @@ public struct Running: ~Copyable, Sendable {
   /// unwritten may be lost then. So it is also where the processes cannot be read (`MayStillRun.NotKnown`): the program is ended at once
   /// then, as one let go of is.
   ///
+  /// What a look of this call found, and is still there once that was killed, is said by `mayStillRun` as what `end()` could not end,
+  /// where it still runs as this is over: also where no later look names it, as what had led to it has ended.
+  ///
   /// `isEndedFirst` chooses among the processes by their numbers, each with all it started: where the one that passes on
   /// what another prints was itself started in a group of its own, by a program between, it is to be left out, and is
   /// ended after the program. One that shares its group with a process left out is left out too.
@@ -879,6 +892,7 @@ public struct Running: ~Copyable, Sendable {
       while true {
         // asked before the first look too: where this process waited for it by another way, its number may be another's
         var sizes: [Int] = []
+        stillThereOnceKilled = stillThereOnceKilled.filter(isThere)
         let hasEndedByItself =
           try endWithin(
             limit == nil ? .zero : .milliseconds(10), orUntilOneIsPastItsBound: [], sizes: &sizes)
@@ -902,11 +916,16 @@ public struct Running: ~Copyable, Sendable {
         // `isEndedFirst` may take long. A program that handles signals as this library does asks what it started by the
         // signal, and a SIGTERM beside that would be a second one, which cuts the cleanup of such a one short
         if aSignalAskedItToEnd() { break }
-        // one that is still there is found again below, and said then. No signal had come by the look just before. Where the program's
-        // end is taken meanwhile the next turn finds it so, and throws
-        _ = endGroups(groups, askedBy: SIGTERM, within: grace) {
+        // no signal had come by the look just before. Where the program's end is taken meanwhile the next turn finds it so, and throws
+        let left = endGroups(
+          groups, askedBy: SIGTERM, within: grace, droppingThoseGoneFrom: &stillThereOnceKilled
+        ) {
           if case .notGiven = ItsEnd.now(of: pid) { true } else { false }
         }
+        // said once the program is ended too, where they are still there by then
+        stillThereOnceKilled = stillThereOnceKilled.subtracting(groups)
+          .union(left.known.map(\.number))
+        lookThatFailed = lookThatFailed ?? left.notRead
         limit = limit ?? ContinuousClock.now + grace
       }
     } catch {
@@ -1182,9 +1201,11 @@ private func waitOnAThreadOfItsOwn(for pid: pid_t) {
 ///
 /// While the program itself runs its end may be taken by another way, which `isGivenUp` says: they are sent nothing from then on, and
 /// nothing is said of them.
+///
+/// `others` are groups that are sent nothing here: as in `endGroup`, one that is gone meanwhile is taken out.
 private func endGroups(
   _ groups: Set<pid_t>, askedBy asking: Int32, within grace: Duration,
-  unless isGivenUp: () -> Bool = { false }
+  droppingThoseGoneFrom others: inout Set<pid_t>, unless isGivenUp: () -> Bool = { false }
 ) -> (known: [MayStillRun.Group], notRead: ProcessesNotRead?) {
   let times = TimesOfAnEnd(onceAsked: grace)
   var looks = LooksForGroupsEnded()
@@ -1197,6 +1218,7 @@ private func endGroups(
     while !left.isEmpty, ContinuousClock.now < limit {
       usleep(2_000)
       if isGivenUp() { return ([], nil) }
+      others = others.filter(isThere)
       left = looks.groupsNotFoundEnded(among: left.filter(isThere))
     }
     if left.isEmpty { return ([], nil) }

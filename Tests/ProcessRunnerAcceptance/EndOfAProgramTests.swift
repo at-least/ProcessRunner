@@ -67,4 +67,25 @@ func onceTheEndOfAProgramIsTakenAsACallEndsItNothingMoreIsSent(call: CallWhosePr
         cleaned up
         """)
   }
+
+  /// A process that was started after the look is still there once its group was killed, held at its end by a debug call of the system's,
+  /// and what had started it is gone. No look names the group then, as the program has ended by itself too.
+  @Test func aGroupThatIsStillThereAfterTheKillIsToldWhereNoLaterLookNamesIt() throws {
+    try inFolder { folder in
+      let file = "\(folder)/file"
+      let text = try textInOneLog(
+        of: try testProgram(in: .endsOneWhoseLaterProcessCannotBeEnded(file: file)))
+      let group = try processNamed(in: file)
+      #expect(
+        text.contains(
+          "its groups are \(group), and more is known not to be: true\nits end is given: exit status 4\nrefused: "
+        ), "\(text)")
+      #expect(
+        text.hasSuffix(
+          " had ended with exit status 4 before this call sent it anything, and what it had left was to be ended too. The process group "
+            + "\(group) was still there 10 s after the SIGKILL: look at it with ps -eo pgid,pid,ppid,stat,user,args | awk '$1 == "
+            + "\(group)', where one whose stat begins with D (U on macOS) waits for the system, as for a disk or a folder of the "
+            + "network, and is over once that answers\ncleaned up"), "\(text)")
+    }
+  }
 #endif

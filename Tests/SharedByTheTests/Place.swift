@@ -174,6 +174,10 @@ public enum Place: Codable, Sendable {
     /// The program has the seconds to end once it is asked, and what it started in another group as many after that.
     case endsOneOfWhichAProcessCannotBeEnded(
       file: String, which: ProcessThatCannotBeEnded, secondsToEnd: Int)
+    /// By `endWhatItStartedThenItself()`. What the program started leads a group of its own, whose number is in the file, and starts another
+    /// process in that once the first look was made, which writes its number to `<file>.later`. That one alone cannot be ended, and the
+    /// program ends by itself, with exit status 4, once what it started has.
+    case endsOneWhoseLaterProcessCannotBeEnded(file: String)
     /// It starts `goesOnPastAKilledProgramThatIsNotOver`, whose program it holds.
     case holdsBackTheEndOfTheProgramOfAnotherPlace(file: String, call: EndOfOneHeldBack)
     case goesOnPastAKilledProgramThatIsNotOver(file: String, call: EndOfOneHeldBack)
@@ -325,7 +329,8 @@ public enum Place: Codable, Sendable {
         .asksAndEndsThoseWaitedForElsewhereWithNoFileLeftToOpen,
         .asksOneWithNoFileLeftToOpenAndEndsItOnceThereIs, .asksOneAgainOnceFilesCanBeOpened,
         .attemptsTwoAtOnceWithFewFilesLeftToOpen, .startsOneAsAnotherThreadTakesTheLastFiles,
-        .letsGoOfOneThatLeavesWhatNobodyWaitsFor, .endsOneWhereProcHoldsNoProcess,
+        .letsGoOfOneThatLeavesWhatNobodyWaitsFor, .endsOneWhoseLaterProcessCannotBeEnded,
+        .endsOneWhereProcHoldsNoProcess,
         .looksAtTheProcessesBesideOneThatItMayNotRead, .runsOnAsItsMainThreadHasEnded,
         .givesATextThatIsMadeShorterAsItIsRead,
         .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed,

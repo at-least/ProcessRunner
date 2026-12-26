@@ -904,6 +904,49 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     if !isSet { throw Refused("no filter of the system calls can be set: \(errno)") }
   }
 
+  func numberOfAProcess(in file: String) throws -> pid_t {
+    try untilItHoldsText(file)
+    guard let process = pid_t(try String(contentsOfFile: file, encoding: .utf8)) else {
+      throw Refused("\(file) holds no number of a process")
+    }
+    return process
+  }
+
+  func endOneWhoseLaterProcessCannotBeEnded(_ file: String) throws {
+    let startingAnotherOnceToldTo = #"""
+      my $end = time + \#(secondsThatAProgramRuns);
+      sub made { open(F, ">$_[0].part"); print F $$; close F; rename("$_[0].part", $_[0]) }
+      setpgrp(0, 0);
+      made($ARGV[0]);
+      until (-e "$ARGV[0].looked-at") { exit 5 if time > $end; select(undef, undef, undef, 0.01) }
+      defined(my $child = fork) or exit 5;
+      made("$ARGV[0].later") if !$child;
+      sleep \#(secondsThatAProgramRuns);
+      """#
+    let program = try Running(
+      ["sh", "-c", #"perl -e "$1" "$2"; exit 4"#, "sh", startingAnotherOnceToldTo, file],
+      output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .zero)
+    let leader = try numberOfAProcess(in: file)
+    var letTheOtherEnd: (() -> Void)?
+    defer { letTheOtherEnd?() }
+    do {
+      // called after the look, which holds the leader alone, and before the group is asked to end
+      let end = try program.endWhatItStartedThenItself { process in
+        guard process == leader, letTheOtherEnd == nil else { return true }
+        do {
+          try Data().write(to: URL(fileURLWithPath: "\(file).looked-at"))
+          letTheOtherEnd = try holdAtItsEnd(try numberOfAProcess(in: "\(file).later"))
+        } catch { print("the later process is not held at its end: \(error)") }
+        return true
+      }
+      print("it ended with \(end)")
+    } catch let refused as Refused {
+      sayTheGroups(of: refused.mayStillRun)
+      sayTheEnd(of: refused)
+      throw refused
+    }
+  }
+
   /// One process of the program cannot be ended, in the program's own group or in another, or one in each.
   func endOneOfWhichAProcessCannotBeEnded(
     _ which: ProcessThatCannotBeEnded, writingItsNumberTo file: String, in secondsToEnd: Int
@@ -929,13 +972,6 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
         "sh", "-c", #"perl -e "$1" "$2" & "# + startingAnother + itsEnd, "sh", child, file,
         writingItsNumber, another,
       ], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .seconds(secondsToEnd))
-    func numberOfAProcess(in file: String) throws -> pid_t {
-      try untilItHoldsText(file)
-      guard let process = pid_t(try String(contentsOfFile: file, encoding: .utf8)) else {
-        throw Refused("\(file) holds no number of a process")
-      }
-      return process
-    }
     let process = try numberOfAProcess(in: file)
     print("the program is \(program.pid) and the process \(process)")
     var letItEnd: () -> Void = { kill(process, SIGKILL) }
@@ -2267,6 +2303,8 @@ func work() throws {
       _ = try program.killThenEndWhatItStarted()
     case .endsOneOfWhichAProcessCannotBeEnded(let file, let which, let secondsToEnd):
       try endOneOfWhichAProcessCannotBeEnded(which, writingItsNumberTo: file, in: secondsToEnd)
+    case .endsOneWhoseLaterProcessCannotBeEnded(let file):
+      try endOneWhoseLaterProcessCannotBeEnded(file)
     case .asksOneWithNoFileLeftToOpenAndEndsItOnceThereIs(let file):
       var program = try Running(
         ["sh", "-c", #"trap : TERM; : > "$1.ready"; "# + runningInAShell, "sh", file],
