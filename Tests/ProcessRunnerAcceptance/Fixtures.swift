@@ -23,7 +23,7 @@ private func recordWhatIsWrong(
 ) {
   if end != wanted {
     Issue.record(
-      "it ended with \(end), and is to end with \(wanted). It printed: \(text)",
+      "\(words.joined(separator: " ")) ended with \(end), and is to end with \(wanted). It printed: \(text)",
       sourceLocation: sourceLocation)
   }
   // one that hangs is stopped by a SIGTERM of this process, which is none that the place needs

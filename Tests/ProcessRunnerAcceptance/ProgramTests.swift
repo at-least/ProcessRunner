@@ -520,7 +520,9 @@ func aFileThatAStartMakesHasTheRights0644LessTheUmask(umask: String, rights: Int
       runningUntilThere(mayEnd, then: "exit 4"), output: nowhere, errors: nowhere
     ).wait(upTo: .milliseconds(100)) {
     case .ended(let end):
-      Issue.record("the program ended, before the file it waits for was written: \(end)")
+      Issue.record(
+        "wait(upTo: .milliseconds(100)) gave the end \(end) of a program that runs until \(mayEnd) is there, and is to give the program back, as that file is not written yet"
+      )
     case .running(let program):
       try Data().write(to: URL(fileURLWithPath: mayEnd))
       let itsEnd = end(of: try program.wait(upTo: timeThatOnlyAFaultTakes))
@@ -1411,7 +1413,10 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   let program = try Running(
     sleeping, output: nowhere, errors: nowhere, endingWithin: timeThatOnlyAFaultTakes)
   switch try program.wait(upTo: .seconds(1)) {
-  case .ended(let end): Issue.record("\(sleeping) is to run on, and ended with \(end)")
+  case .ended(let end):
+    Issue.record(
+      "wait(upTo: .seconds(1)) gave the end \(end) of \(Running.firstWords(of: sleeping)), and is to give the program back, as that runs on"
+    )
   case .running(let still):
     let began = ContinuousClock.now
     let itsEnd = try still.wait(stoppingAfter: .seconds(1))
@@ -1909,6 +1914,19 @@ extension CallThatGivesText {
   #expect(answered == "before\nafter")
 }
 
+/// The stop of a program that a call ended for printing more than `bound`, as the refusal that the call threw has it. Where that has
+/// another end, or none, the test fails at its line.
+private func stop(
+  from refused: Refused, thrownBy call: CallThatGivesText, of words: [String],
+  outputUpTo bound: Int, sourceLocation: SourceLocation = #_sourceLocation
+) -> Stop? {
+  if case .stoppedByThisProcess(let stop) = refused.end { return stop }
+  Issue.record(
+    "\(call) with outputUpTo: \(bound) threw a refusal whose end is \(refused.end.map { "\($0)" } ?? "none"), and that is to be the stop of its program by this process, as that printed more: \(Running.firstWords(of: words)). The refusal: \(refused)",
+    sourceLocation: sourceLocation)
+  return nil
+}
+
 /// It writes 6 bytes to the one and 69530 to the other, and would run for `secondsThatAProgramRuns` then. The system may show the size in the
 /// midst of a write, between two of its pages, and a program that is ended writes no more of it: so what passes the bound is
 /// written into one page.
@@ -1926,10 +1944,7 @@ func aProgramThatPrintsMoreThanItsBoundIsEndedAndTheCallSaysWhatHeldMoreAndWhere
   let refused = #expect(throws: Refused.self) { try call.texts(of: words, outputUpTo: 65_536) }
   #expect(ContinuousClock.now - began < timeThatOnlyAFaultTakes)
   let error = try #require(refused)
-  guard case .stoppedByThisProcess(let stop) = error.end else {
-    Issue.record("its end is no stop: \(error)")
-    return
-  }
+  guard let stop = stop(from: error, thrownBy: call, of: words, outputUpTo: 65_536) else { return }
   #expect(stop.outputBoundPassed == 65_536)
   #expect(stop.after == nil)
   #expect(stop.mayStillRun == nil)
@@ -1961,10 +1976,7 @@ func aProgramEndedForWhatItPrintedIsRefusedForItAlsoWhereItTakesThatBack(call: C
   ]
   let refused = #expect(throws: Refused.self) { try call.texts(of: words, outputUpTo: 2000) }
   let error = try #require(refused)
-  guard case .stoppedByThisProcess(let stop) = error.end else {
-    Issue.record("its end is no stop: \(error)")
-    return
-  }
+  guard let stop = stop(from: error, thrownBy: call, of: words, outputUpTo: 2000) else { return }
   #expect(stop.outputBoundPassed == 2000)
   #expect(stop.after == nil)
   let held = call.saidOfMore("output", held: 3000, than: 2000)
@@ -1990,10 +2002,7 @@ func aProgramThatRemovesItsOutputIsHeldToItsBound(call: CallThatGivesText) throw
   ]
   let refused = #expect(throws: Refused.self) { try call.texts(of: words, outputUpTo: 65_536) }
   let error = try #require(refused)
-  guard case .stoppedByThisProcess(let stop) = error.end else {
-    Issue.record("its end is no stop: \(error)")
-    return
-  }
+  guard let stop = stop(from: error, thrownBy: call, of: words, outputUpTo: 65_536) else { return }
   #expect(stop.outputBoundPassed == 65_536)
 }
 
@@ -2622,7 +2631,10 @@ func aProgramAskedToEndGivesTheEndItComesTo(atTheSignal: String, wanted: End) th
     try waitForFile(ready)
     running.askToEnd()
     switch try running.wait(upTo: .milliseconds(500)) {
-    case .ended(let end): Issue.record("it ended with \(end)")
+    case .ended(let end):
+      Issue.record(
+        "wait(upTo: .milliseconds(500)) after askToEnd() gave the end \(end) of a shell that ignores SIGTERM, and is to give the program back, as that runs on until end() kills it"
+      )
     case .running(let still):
       let itsEnd = try still.end()
       #expect(itsEnd == .stoppedByThisProcess(Stop(after: nil, isKilled: true)))
@@ -3336,7 +3348,9 @@ private let runningInAGroupOfItsOwn =
       }
       if isRefused { return }
     }
-    Issue.record("in each of 10 tries all was read before the file was made shorter")
+    Issue.record(
+      "\(call) had read all that its program printed before the file of that was made shorter, in each of 10 tries: the file is to be made shorter in the midst of the read in one of them, for the call to refuse it"
+    )
   }
 
   /// As a program does that has closed its input: what it opens next has the number 0, and the program's file is not to be that.
@@ -3523,7 +3537,9 @@ private let runningInAGroupOfItsOwn =
     // its process runs on then, and a SIGTERM would have ended it
     if isSentNothing { return }
   }
-  Issue.record("the group that was made once the first was gone was sent SIGTERM each time")
+  Issue.record(
+    "end() of a program whose other group was gone meanwhile sent SIGTERM to the group that was made after it with the same number, in each of 6 tries, and is to send that one nothing"
+  )
 }
 
 /// Its number may be another's by then. Here it is that of its group still, which is sent nothing.
