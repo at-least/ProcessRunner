@@ -9,16 +9,17 @@ import Synchronization
 /// `wait(stoppingAfter: programTimeBound)`.
 public let programTimeBound: Duration = .seconds(3600)
 
-/// The bytes that `attempt`, `attemptInBytes`, `attemptInOneLog` and `answer` give a program for its output, and as many for its errors,
-/// unless their caller gives its own bound by `outputUpTo:`: more than a program prints that is to be read whole, and no more than
-/// this process can hold. `run` has no such bound, as it reads nothing of what the program prints, nor has `Running`.
+/// The bytes that `attempt`, `attemptInBytes` and `answer` give a program for its output, and as many for its errors, and that
+/// `attemptInOneLog` gives it for both together, unless their caller gives its own bound by `outputUpTo:`: more than a program prints
+/// that is to be read whole, and no more than this process can hold. `run` has no such bound, as it reads nothing of what the program
+/// prints, nor has `Running`.
 ///
 /// A text takes as much of this process's memory as it has bytes in its file, and is held once also as it is read. But a byte that
 /// is no UTF-8 is given as the three bytes of U+FFFD in the `errors` of `attempt` and `attemptInBytes` and in the `log` of
 /// `attemptInOneLog`, so each of these may take up to three times the bound. An `attempt` may take four times its bound then, one of
 /// them for its `output`; an `attemptInBytes` as much, as its `output` is held once too, whatever the bytes are; an `attemptInOneLog`
-/// three times; and an `answer` once, as it gives no errors. An output that is no UTF-8 is read by `attempt` and `answer` no further
-/// than its first such byte, for which they refuse it.
+/// three times, as its bound is that of the one `log`; and an `answer` once, as it gives no errors. An output that is no UTF-8 is read
+/// by `attempt` and `answer` no further than its first such byte, for which they refuse it.
 public let programOutputBound = 64 << 20
 
 @available(
