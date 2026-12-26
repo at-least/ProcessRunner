@@ -229,11 +229,12 @@ private func running(_ pid: Int32) -> ProcessRow {
 
   private let rowsReadToBeCancelled = Atomic<Int>(0)
 
-  /// The numbers of the processes found, or the error, where /proc were a folder that holds this process's own file as that of
-  /// process 1, and one of process 2 that `make` makes at the path it is given.
-  private func processes(besideOneMadeBy make: (String) throws -> Void) throws -> (
-    found: [Int32], error: Int32
-  ) {
+  /// The processes found, or the error, where /proc were a folder that holds this process's own file as that of one process, and
+  /// that of another, which `make` makes at the path it is given. The first is given as 1 and the other as 2, whatever their numbers: the
+  /// other is the one that the system names last, so that it is met with the first read.
+  private func processes(
+    inRoomFor room: Int = 3, besideOneMadeBy make: (String) throws -> Void
+  ) throws -> (found: [Int32], error: Int32) {
     let folder = FileManager.default.temporaryDirectory.appending(
       path: "process-runner-tests-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -241,17 +242,56 @@ private func running(_ pid: Int32) -> ProcessRow {
       try FileManager.default.createDirectory(
         at: folder.appending(path: process), withIntermediateDirectories: true)
     }
+    let inTurn = try numbersInTurn(in: folder.path)
+    try #require(inTurn.count == 2)
     try Data(contentsOf: URL(fileURLWithPath: "/proc/self/stat")).write(
-      to: folder.appending(path: "1/stat"))
-    try make(folder.appending(path: "2/stat").path)
-    let room = 3
+      to: folder.appending(path: "\(inTurn[0])/stat"))
+    try make(folder.appending(path: "\(inTurn[1])/stat").path)
     let rows = UnsafeMutablePointer<ProcessRow>.allocate(capacity: room)
     defer { unsafe rows.deallocate() }
     errno = 0
     let read = unsafe readProcessTableIn(folder.path, rows, Int32(room))
     let error = errno
     if read < 0 { return ([], error) }
-    return (unsafe UnsafeBufferPointer(start: rows, count: Int(read)).map(\.pid), 0)
+    let found = unsafe UnsafeBufferPointer(start: rows, count: Int(read)).map(\.pid)
+    return (found.map { $0 == inTurn[0] ? 1 : 2 }, 0)
+  }
+
+  /// As the system names them, which hangs on the file system.
+  private func numbersInTurn(in folder: String) throws -> [Int32] {
+    guard let opened = unsafe opendir(folder) else {
+      throw Refused("\(folder) cannot be read: \(errno)")
+    }
+    defer { unsafe closedir(opened) }
+    var numbers: [Int32] = []
+    while let entry = unsafe readdir(opened) {
+      let name = unsafe withUnsafePointer(to: &entry.pointee.d_name) {
+        unsafe $0.withMemoryRebound(to: CChar.self, capacity: 256) { unsafe String(cString: $0) }
+      }
+      if let number = Int32(name) { numbers.append(number) }
+    }
+    return numbers
+  }
+
+  /// There are more than there is room for only where one more is read: one that is gone, or whose own error is the word of the look,
+  /// is met here once there is no room left.
+  @Test func moreProcessesThanThereIsRoomForAreThoseThatAreRead() throws {
+    let gone = try processes(inRoomFor: 1, besideOneMadeBy: { _ in })
+    #expect(gone.found == [1])
+    #expect(gone.error == 0)
+    let notRead = try processes(
+      inRoomFor: 1,
+      besideOneMadeBy: {
+        try FileManager.default.createSymbolicLink(atPath: $0, withDestinationPath: $0)
+      })
+    #expect(notRead.error == ELOOP)
+    let oneMore = try processes(
+      inRoomFor: 1,
+      besideOneMadeBy: {
+        try Data(contentsOf: URL(fileURLWithPath: "/proc/self/stat")).write(
+          to: URL(fileURLWithPath: $0))
+      })
+    #expect(oneMore.error == EOVERFLOW)
   }
 
   /// One left out is taken for one that is gone, so what it had started would be left running with no word of it. Its file is

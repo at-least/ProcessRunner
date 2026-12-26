@@ -93,7 +93,8 @@ int readProcessTable(struct ProcessRow *rows, int room) {
   // the numbers alone come first, into the same memory: a row is longer than a number, so from the last to the first
   // each is read before a row is written over it
   int *numbers = (int *)rows;
-  // one more than there are rows for, as the system fills what it is given and does not say that there are more
+  // one more than there are rows for, as the system fills what it is given and does not say that there are more. Whether one of
+  // them is gone by now is not asked where they are too many: the memory has room for the numbers or for the rows, not for both
   int listed = proc_listpids(PROC_UID_ONLY, geteuid(), numbers, (room + 1) * (int)sizeof(int)) / (int)sizeof(int);
   if (listed <= 0) return -1;
   if (listed > room) {
@@ -209,11 +210,15 @@ int readProcessTableIn(const char *folder, struct ProcessRow *rows, int room) {
     for (long at = 0; error == 0 && at < size;) {
       const struct dirent64 *entry = (const struct dirent64 *)(entries + at);
       if (isDigit(entry->d_name[0])) {
-        int isRead = written < room ? readRow(proc, entry->d_name, &rows[written]) : -1;
+        // beside the rows, as one that is left out needs no room, and one that cannot be read has an error of its own
+        struct ProcessRow row = {0};
+        int isRead = readRow(proc, entry->d_name, &row);
         if (isRead == -1) {
-          error = written < room ? errno : EOVERFLOW;
-        } else {
-          written += isRead;
+          error = errno;
+        } else if (isRead == 1 && written == room) {
+          error = EOVERFLOW;
+        } else if (isRead == 1) {
+          rows[written++] = row;
         }
       }
       at += entry->d_reclen;

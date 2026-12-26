@@ -27,7 +27,9 @@ struct ProcessRow {
 
 /// Fills `rows` with the system's processes, on macOS this user's alone, and gives how many it wrote, or -1 with errno where the
 /// system did not give them all: on Linux they are files, and none may be left to open, for some of them alone too, as another
-/// thread opens files meanwhile. EOVERFLOW is of no call to the system: there are more than `room`, which is 1 at least.
+/// thread opens files meanwhile. EOVERFLOW is of no call to the system: there are more than `room`, which is 1 at least. On Linux one
+/// more than that was read, so those that are left out, as said below, do not count. On macOS the system listed more numbers of this
+/// user's processes than that, and one of them may be gone by the time that it would have been read.
 ///
 /// Two are left out with no error: one that is gone by the time it is read (ENOENT, ESRCH), and one that the system lets this
 /// user read nothing of (EACCES, EPERM), which it does for the processes of another, as with a /proc that is mounted with
