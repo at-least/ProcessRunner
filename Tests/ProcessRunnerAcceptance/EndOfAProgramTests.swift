@@ -66,8 +66,8 @@ func aProgramKilledAsItsTimeToEndIsOverIsToldAsKilledAlsoWhereItsEndIsThenTaken(
       Int32(text.firstMatch(of: /its number is ([0-9]+)\n/)?.output.1 ?? ""), "\(text)")
     let left = isSentNothingMore(leftBy: pid)
     if isAfterASignal {
-      let words = try #require(text.firstMatch(of: /ended (sh -c .+) with an end not known/)).output
-        .1
+      let words = try #require(
+        text.firstMatch(of: /ended (sh -c .+) with an end not known/)?.output.1, "\(text)")
       #expect(
         text.contains(
           "ended \(words) with an end not known, killed true, may still run: \(left)\n"), "\(text)")

@@ -1,7 +1,6 @@
 import Foundation
 import ProcessTable
 import SharedByTheTests
-import Synchronization
 import Testing
 
 @testable import ProcessRunner
@@ -151,16 +150,20 @@ private func leading(_ pid: Int32, startedBy parent: Int32) -> ProcessRow {
 /// In a process of its own, which the system ends where a walk goes round: it would take all the memory there is.
 @Test func aWalkFromParentToChildComesToEachNumberOnceWhereTheRowsHoldACycle() async {
   await #expect(processExitsWith: .success) {
-    _ = try LimitOfThisProcess.ofSecondsOfTheProcessor.lower(to: 10)
-    for (what, rows) in looksThatHoldACycle {
-      #expect(processes(startedBy: 10, among: rows).map(\.pid) == [11, 12], "\(what)")
-      #expect(otherGroups(startedBy: 10, among: rows) == [11, 12], "\(what)")
-      #expect(
-        otherGroups(startedBy: 10, among: rows, where: { $0 == 12 }) == [12], "\(what)")
-      #expect(
-        groupsLeft(of: [leading(11, startedBy: 10)], to: rows).subtracting([10]) == [11, 12],
-        "\(what)")
-    }
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        _ = try LimitOfThisProcess.ofSecondsOfTheProcessor.lower(to: 10)
+        for (what, rows) in looksThatHoldACycle {
+          #expect(processes(startedBy: 10, among: rows).map(\.pid) == [11, 12], "\(what)")
+          #expect(otherGroups(startedBy: 10, among: rows) == [11, 12], "\(what)")
+          #expect(
+            otherGroups(startedBy: 10, among: rows, where: { $0 == 12 }) == [12], "\(what)")
+          #expect(
+            groupsLeft(of: [leading(11, startedBy: 10)], to: rows).subtracting([10]) == [11, 12],
+            "\(what)")
+        }
+      })
   }
 }
 
@@ -250,27 +253,30 @@ private func running(_ pid: Int32) -> ProcessRow {
 #if os(Linux)
   /// glibc ends a thread that is to be cancelled as it opens or reads a file, in a signal's handler too, and every wait of
   /// the process would then wait for good for the programs to be asked to end.
-  @Test func theProcessesAreReadOnAThreadThatIsToBeCancelled() {
+  @Test func theProcessesAreReadOnAThreadThatIsToBeCancelled() throws {
+    // how many were read, in memory that lasts until the thread is joined
+    let given = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
+    unsafe given.initialize(to: 0)
+    defer { unsafe given.deallocate() }
     var thread = pthread_t()
     let status = unsafe pthread_create(
       &thread, nil,
-      { _ in
+      { argument in
+        guard let given = unsafe argument?.assumingMemoryBound(to: Int32.self) else { return nil }
         pthread_cancel(pthread_self())
         // far more than run here: fewer than there are would be an error
         let room = 1 << 18
         let rows = UnsafeMutablePointer<ProcessRow>.allocate(capacity: room)
-        rowsReadToBeCancelled.store(
-          Int(unsafe readProcessTable(rows, Int32(room))), ordering: .sequentiallyConsistent)
+        unsafe given.pointee = readProcessTable(rows, Int32(room))
         pthread_setcancelstate(Int32(PTHREAD_CANCEL_DISABLE), nil)
         unsafe rows.deallocate()
         return nil
-      }, nil)
-    #expect(status == 0)
+      }, given)
+    try #require(status == 0)
     pthread_join(thread, nil)
-    #expect(rowsReadToBeCancelled.load(ordering: .sequentiallyConsistent) > 0)
+    let read = unsafe given.pointee
+    #expect(read > 0)
   }
-
-  private let rowsReadToBeCancelled = Atomic<Int>(0)
 
   /// The processes found, or the error, where /proc were a folder that holds this process's own file as that of one process, and
   /// that of another, which `make` makes at the path it is given. The first is given as 1 and the other as 2, whatever their numbers: the

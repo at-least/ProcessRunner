@@ -1131,7 +1131,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
   /// Has `attempt` start the script, in perl, with the file as its first word. The start holds until something opens the program's input,
   /// which another thread does once the start has raised the score and is kept from writing it back; the start goes on from the write
   /// only once the program has ended by itself, and is refused then.
-  func attemptOneWhoseScoreCannotBeWrittenBack(_ script: String, _ file: String) throws {
+  func attemptOneWhoseScoreCannotBeWrittenBack(beside file: String, script: String) throws {
     _ = signal(SIGPIPE, SIG_IGN)
     // it was itself started with the score that a start raises
     try Data("500".utf8).write(to: scoreOfThisProcess)
@@ -2545,7 +2545,7 @@ func work() throws {
         return {}
       }
     case .attemptsOneWhoseScoreCannotBeWrittenBack(let file, let script):
-      try attemptOneWhoseScoreCannotBeWrittenBack(script, file)
+      try attemptOneWhoseScoreCannotBeWrittenBack(beside: file, script: script)
     case .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed(let file):
       if let file { try writeScriptOfNoInterpreter(to: file) }
       let own = dup(1)

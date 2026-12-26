@@ -204,23 +204,25 @@ func eachCommandToLookThatARefusalGivesShowsWhatItIsGivenFor(of text: TextWithCo
   .enabled(if: isNotRoot, "neither a limit of processes nor the rights of a folder hold for root"))
 func eachCommandThatShowsALimitOrTheTemporaryFolderShowsIt() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown {
-      for (limit, tooFew) in [(LimitOfThisProcess.ofProcesses, 1), (.ofOpenFiles, 3)] {
-        let refused = try limit.whileLowered(to: tooFew) {
-          refusal { try run(["true"], output: .ofThisProcess, errors: .ofThisProcess) }
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        for (limit, tooFew) in [(LimitOfThisProcess.ofProcesses, 1), (.ofOpenFiles, 3)] {
+          let refused = try limit.whileLowered(to: tooFew) {
+            refusal { try run(["true"], output: .ofThisProcess, errors: .ofThisProcess) }
+          }
+          let looked = try LookByCommands(
+            of: refused ?? "no refusal", toShow: [[try limit.asAShellPrintsIt()]])
+          #expect(looked.wrong + looked.notRun == [])
         }
+        let before = umask(0o300)
+        let refused = refusal { _ = try attempt(["true"]) }
+        umask(before)
+        let folder = FileManager.default.temporaryDirectory.path
+        // the room that is left, and how many files more, each as a part of a hundred too
         let looked = try LookByCommands(
-          of: refused ?? "no refusal", toShow: [[try limit.asAShellPrintsIt()]])
+          of: refused ?? "no refusal", toShow: [["d", folder], ["%"], ["%"]])
         #expect(looked.wrong + looked.notRun == [])
-      }
-      let before = umask(0o300)
-      let refused = refusal { _ = try attempt(["true"]) }
-      umask(before)
-      let folder = FileManager.default.temporaryDirectory.path
-      // the room that is left, and how many files more, each as a part of a hundred too
-      let looked = try LookByCommands(
-        of: refused ?? "no refusal", toShow: [["d", folder], ["%"], ["%"]])
-      #expect(looked.wrong + looked.notRun == [])
-    }
+      })
   }
 }

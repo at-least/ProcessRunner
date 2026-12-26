@@ -83,25 +83,30 @@ func aTextOfWhichThereIsLessThanAtTheProgramsEndIsNotGiven(printed: String) thro
 /// This process has closed its input, whose number the file gets first, and may have no other. In a process of its own, as it changes both.
 @Test func aFileThatCannotBeMovedFromTheNumberOfAClosedInputIsRefusedAsNoneIsLeftToOpen() async {
   await #expect(processExitsWith: .success) {
-    let path = FileManager.default.temporaryDirectory.appending(
-      path: "process-runner-tests-\(UUID().uuidString)"
-    ).path
-    defer { try? FileManager.default.removeItem(atPath: path) }
-    let own = dup(0)
-    let refused = try LimitOfThisProcess.ofOpenFiles.whileLowered(to: 3) {
-      close(0)
-      defer { dup2(own, 0) }
-      return #expect(throws: FileNotRead.self) {
-        try PrintedFile(making: path, for: [.output], bound: programOutputBound)
-      }
-    }
-    #expect(refused?.error == EMFILE)
-    #expect(
-      RefusedStart(
-        words: ["tool"], program: "", folder: nil, steps: [], error: try #require(refused).error
-      ).refusal(toOpen: FileOfAStart(use: .output, path: path, isOfThisLibrary: true)).description
-        == "cannot start tool: Too many open files: no file is left to open. Close files that this process holds open, or raise its "
-        + "limit of open files (ulimit -n), before this start")
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        let path = FileManager.default.temporaryDirectory.appending(
+          path: "process-runner-tests-\(UUID().uuidString)"
+        ).path
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let own = dup(0)
+        let refused = try LimitOfThisProcess.ofOpenFiles.whileLowered(to: 3) {
+          close(0)
+          defer { dup2(own, 0) }
+          return #expect(throws: FileNotRead.self) {
+            try PrintedFile(making: path, for: [.output], bound: programOutputBound)
+          }
+        }
+        #expect(refused?.error == EMFILE)
+        #expect(
+          RefusedStart(
+            words: ["tool"], program: "", folder: nil, steps: [], error: try #require(refused).error
+          ).refusal(toOpen: FileOfAStart(use: .output, path: path, isOfThisLibrary: true))
+            .description
+            == "cannot start tool: Too many open files: no file is left to open. Close files that this process holds open, or raise its "
+            + "limit of open files (ulimit -n), before this start")
+      })
   }
 }
 
@@ -378,35 +383,43 @@ private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws ->
 /// The program has another file by that name than this process, whose own output holds text: /dev/null, which its output goes to.
 @Test func aFileNamedByItsDescriptorIsNotTakenForOneThatWasNotEmptied() async {
   await #expect(processExitsWith: .success) {
-    var refused = ""
-    try havingAFileOfTextAsItsOwn(1) {
-      refused = refusalWithEPERM(output: .file("/dev/null"), errors: .file("/dev/stdout"))
-    }
-    #expect(
-      refused
-        == "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/null and /dev/stdout may be emptied and "
-        + "written, and \(manual)")
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        var refused = ""
+        try havingAFileOfTextAsItsOwn(1) {
+          refused = refusalWithEPERM(output: .file("/dev/null"), errors: .file("/dev/stdout"))
+        }
+        #expect(
+          refused
+            == "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/null and /dev/stdout may be emptied and "
+            + "written, and \(manual)")
+      })
   }
 }
 
 /// The program has this process's own output, and so the very file that holds text. macOS empties none by such a name.
 @Test func aFileOfThisProcessNamedByItsDescriptorIsNamedWhereItWasNotEmptied() async {
   await #expect(processExitsWith: .success) {
-    var refused = ""
-    try havingAFileOfTextAsItsOwn(1) {
-      refused = refusalWithEPERM(output: .ofThisProcess, errors: .file("/dev/stdout"))
-    }
-    #if canImport(Darwin)
-      let wanted =
-        "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/stdout may be emptied and written, and "
-        + manual
-    #else
-      let wanted =
-        refusalOfOneOfTwoCauses("/dev/stdout", as: "errors")
-        + ". Where these commands are run, /dev/stdout names another file than in the program: give them the path of the file that the "
-        + "program has there"
-    #endif
-    #expect(refused == wanted)
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        var refused = ""
+        try havingAFileOfTextAsItsOwn(1) {
+          refused = refusalWithEPERM(output: .ofThisProcess, errors: .file("/dev/stdout"))
+        }
+        #if canImport(Darwin)
+          let wanted =
+            "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/stdout may be emptied and written, and "
+            + manual
+        #else
+          let wanted =
+            refusalOfOneOfTwoCauses("/dev/stdout", as: "errors")
+            + ". Where these commands are run, /dev/stdout names another file than in the program: give them the path of the file that the "
+            + "program has there"
+        #endif
+        #expect(refused == wanted)
+      })
   }
 }
 
@@ -416,14 +429,18 @@ private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws ->
   @Test func aLookAfterAStartRefusedWithEPERMComesPastAnOutputThatIsAFileInThisProcessAlone() async
   {
     await #expect(processExitsWith: .success) {
-      let errors = FileManager.default.temporaryDirectory.appending(
-        path: "process-runner-tests-\(UUID().uuidString)"
-      ).path
-      defer { try? FileManager.default.removeItem(atPath: errors) }
-      try havingAFileOfTextAsItsOwn(0) {
-        _ = refusalWithEPERM(output: .file("/dev/stdin"), errors: .file(errors))
-      }
-      #expect(FileManager.default.fileExists(atPath: errors))
+      try sayingWhatIsThrown(
+        by: { Issue.record($0) },
+        in: {
+          let errors = FileManager.default.temporaryDirectory.appending(
+            path: "process-runner-tests-\(UUID().uuidString)"
+          ).path
+          defer { try? FileManager.default.removeItem(atPath: errors) }
+          try havingAFileOfTextAsItsOwn(0) {
+            _ = refusalWithEPERM(output: .file("/dev/stdin"), errors: .file(errors))
+          }
+          #expect(FileManager.default.fileExists(atPath: errors))
+        })
     }
   }
 #endif

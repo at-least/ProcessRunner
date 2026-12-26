@@ -103,20 +103,24 @@ private final class Held {
 /// In a process of its own, whose slots no other test takes.
 @Test func aStartWithEverySlotTakenSaysWhatFreesOne() async {
   await #expect(processExitsWith: .success) {
-    var held: [Held] = []
-    for _ in 0..<256 {
-      // each has ended soon, and keeps its slot all the same
-      held.append(Held(try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)))
-    }
-    let refused = #expect(throws: Refused.self) {
-      try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
-    }
-    #expect(
-      refused?.description
-        == "cannot start true: 256 programs are started and not waited for: wait for one of them, or let go of it, "
-        + "before this start")
-    held.removeLast()
-    try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        var held: [Held] = []
+        for _ in 0..<256 {
+          // each has ended soon, and keeps its slot all the same
+          held.append(Held(try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)))
+        }
+        let refused = #expect(throws: Refused.self) {
+          try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+        }
+        #expect(
+          refused?.description
+            == "cannot start true: 256 programs are started and not waited for: wait for one of them, or let go of it, "
+            + "before this start")
+        held.removeLast()
+        try run(["true"], output: .ofThisProcess, errors: .ofThisProcess)
+      })
   }
 }
 
@@ -400,24 +404,26 @@ func aFileThatIsNoProgramAndNamesNoneIsRefusedWithWhatItsFirstLineHasToHold(text
 @Test(.enabled(if: isNotRoot, "no limit of processes holds for root"))
 func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown {
-      let (output, errors) = try inFolder { ("\($0).output", "\($0).errors") }
-      try Data("before\n".utf8).write(to: URL(fileURLWithPath: output))
-      defer { try? FileManager.default.removeItem(atPath: output) }
-      let refused = try LimitOfThisProcess.ofProcesses.whileLowered(to: 1) {
-        refusal { try run(["true"], output: .file(output), errors: .file(errors)) }
-      }
-      // it opened none of its files, and what looks for the cause after it does not either
-      let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
-      #expect(textOfOutput == "before\n")
-      #expect(!FileManager.default.fileExists(atPath: errors))
-      #expect(
-        refused
-          == "cannot start true: Resource temporarily unavailable: a limit of processes is reached, that of this user "
-          + "(ulimit -u shows it in a bash or a zsh that is open; the sh of Debian and Ubuntu does not know it), that of the "
-          + "service or the container this process runs in, or the whole system's: "
-          + "end some that run, or raise the limit")
-    }
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        let (output, errors) = try inFolder { ("\($0).output", "\($0).errors") }
+        try Data("before\n".utf8).write(to: URL(fileURLWithPath: output))
+        defer { try? FileManager.default.removeItem(atPath: output) }
+        let refused = try LimitOfThisProcess.ofProcesses.whileLowered(to: 1) {
+          refusal { try run(["true"], output: .file(output), errors: .file(errors)) }
+        }
+        // it opened none of its files, and what looks for the cause after it does not either
+        let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+        #expect(textOfOutput == "before\n")
+        #expect(!FileManager.default.fileExists(atPath: errors))
+        #expect(
+          refused
+            == "cannot start true: Resource temporarily unavailable: a limit of processes is reached, that of this user "
+            + "(ulimit -u shows it in a bash or a zsh that is open; the sh of Debian and Ubuntu does not know it), that of the "
+            + "service or the container this process runs in, or the whole system's: "
+            + "end some that run, or raise the limit")
+      })
   }
 }
 
@@ -470,15 +476,17 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   /// In a process of its own, as the limit is that of the process.
   @Test func aStartThatCannotBePreparedSaysWhatToLookAt() async {
     await #expect(processExitsWith: .success) {
-      try sayingWhatIsThrown {
-        let refused = try LimitOfThisProcess.ofOpenFiles.whileLowered(to: 3) {
-          refusal { try run(["true"], output: .ofThisProcess, errors: .ofThisProcess) }
-        }
-        #expect(
-          refused
-            == "cannot prepare true: Bad file descriptor: what mends it is not known here. Look at this process's limit "
-            + "of open files (ulimit -n), which has to be above 3, and at the memory left to it")
-      }
+      try sayingWhatIsThrown(
+        by: { Issue.record($0) },
+        in: {
+          let refused = try LimitOfThisProcess.ofOpenFiles.whileLowered(to: 3) {
+            refusal { try run(["true"], output: .ofThisProcess, errors: .ofThisProcess) }
+          }
+          #expect(
+            refused
+              == "cannot prepare true: Bad file descriptor: what mends it is not known here. Look at this process's limit "
+              + "of open files (ulimit -n), which has to be above 3, and at the memory left to it")
+        })
     }
   }
 
@@ -500,21 +508,25 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
   /// changes its output.
   @Test func errorsThatNameAnOutputOfThisProcessThatMayNotBeEmptiedAreNamed() async {
     await #expect(processExitsWith: .success) {
-      let (own, sealed) = (dup(1), try aFileInMemoryThatMayNotBeEmptied())
-      dup2(sealed, 1)
-      let refused = refusal {
-        try run(["true"], output: .ofThisProcess, errors: .file("/dev/stdout"))
-      }
-      dup2(own, 1)
-      let text = refused ?? "it was started"
-      #expect(
-        text.hasPrefix(
-          "cannot start true or open /dev/stdout: Operation not permitted: it has one of two causes, and which one is not known here. "
-            + "Either the file of its errors may be opened and not be emptied, "), "\(text)")
-      #expect(
-        text.hasSuffix(
-          ". Where these commands are run, /dev/stdout names another file than in the program: give them the path of the file that the "
-            + "program has there"), "\(text)")
+      try sayingWhatIsThrown(
+        by: { Issue.record($0) },
+        in: {
+          let (own, sealed) = (dup(1), try aFileInMemoryThatMayNotBeEmptied())
+          dup2(sealed, 1)
+          let refused = refusal {
+            try run(["true"], output: .ofThisProcess, errors: .file("/dev/stdout"))
+          }
+          dup2(own, 1)
+          let text = refused ?? "it was started"
+          #expect(
+            text.hasPrefix(
+              "cannot start true or open /dev/stdout: Operation not permitted: it has one of two causes, and which one is not known here. "
+                + "Either the file of its errors may be opened and not be emptied, "), "\(text)")
+          #expect(
+            text.hasSuffix(
+              ". Where these commands are run, /dev/stdout names another file than in the program: give them the path of the file that the "
+                + "program has there"), "\(text)")
+        })
     }
   }
 
@@ -570,7 +582,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
         "unshare", "--user", "--map-root-user", "--mount", "sh", "-c",
         #"mount -t tmpfs none /dev && exec "$@""#, "sh",
       ] + (try testProgram(in: .writesIntoTheOutputsOfThisProcess)))
-    let refused = try #require(text.firstMatch(of: /refused: (.+)/)?.output.1)
+    let refused = try #require(text.firstMatch(of: /refused: (.+)/)?.output.1, "\(text)")
     #expect(
       refused.hasSuffix(
         " or open /dev/null: No such file or directory: it is the file of its input that cannot be opened: this "
@@ -890,13 +902,13 @@ func aRefusedStartIsNotHeldByAPipeWhoseOtherEndIsGone(first: FirstPipe) throws {
     }
     let allThree = names.map { "\($0) is locked by \(getpid())" }.joined(separator: "\n")
     let lockedBefore = try whoLocksThem()
-    try #require(lockedBefore.hasPrefix(allThree))
+    try #require(lockedBefore.hasPrefix(allThree), "\(lockedBefore)")
     #expect(throws: Refused.self) {
       _ = try Running(
         [tool], input: names[0], output: .file(names[1]), errors: .file(names[2]))
     }
     let lockedAfter = try whoLocksThem()
-    #expect(lockedAfter.hasPrefix(allThree))
+    #expect(lockedAfter.hasPrefix(allThree), "\(lockedAfter)")
   }
 }
 
@@ -1006,22 +1018,25 @@ func anAttemptOrAnAnswerThatCannotMakeItsFilesNamesTheTemporaryFolder(isAnAttemp
   @Test(.enabled(if: isNotRoot, "root may remove what is in every folder"))
   func theFolderThatIsLeftIsGivenAsItsPathAndNotAsAShellIsGivenIt() async {
     await #expect(processExitsWith: .success) {
-      try sayingWhatIsThrown {
-        try inFolder { folder in
-          let temporary = "\(folder)/of the tool"
-          try FileManager.default.createDirectory(
-            atPath: temporary, withIntermediateDirectories: false)
-          unsafe setenv("TMPDIR", temporary, 1)
-          let refused = #expect(throws: Refused.self) {
-            try attempt(["perl", "-e", closingAFolderInItsOwn, "\(folder)/named"])
+      try sayingWhatIsThrown(
+        by: { Issue.record($0) },
+        in: {
+          try inFolder { folder in
+            let temporary = "\(folder)/of the tool"
+            try FileManager.default.createDirectory(
+              atPath: temporary, withIntermediateDirectories: false)
+            unsafe setenv("TMPDIR", temporary, 1)
+            let refused = #expect(throws: Refused.self) {
+              try attempt(["perl", "-e", closingAFolderInItsOwn, "\(folder)/named"])
+            }
+            let left = try String(contentsOfFile: "\(folder)/named", encoding: .utf8)
+            defer { unsafe chmod("\(left)/in", 0o700) }
+            #expect(left.hasPrefix("\(temporary)/"), "\(left)")
+            #expect(refused?.folderOfWhatWasPrinted == left)
+            let said = refused?.description ?? "none"
+            #expect(said.contains("rm -rf '\(left)'"), "\(said)")
           }
-          let left = try String(contentsOfFile: "\(folder)/named", encoding: .utf8)
-          defer { unsafe chmod("\(left)/in", 0o700) }
-          #expect(left.hasPrefix("\(temporary)/"))
-          #expect(refused?.folderOfWhatWasPrinted == left)
-          #expect(refused?.description.contains("rm -rf '\(left)'") == true)
-        }
-      }
+        })
     }
   }
 
@@ -1029,16 +1044,20 @@ func anAttemptOrAnAnswerThatCannotMakeItsFilesNamesTheTemporaryFolder(isAnAttemp
   /// whatever TMPDIR says.
   @Test func anAttemptWhoseTemporaryFolderCannotBeUsedNamesIt() async {
     await #expect(processExitsWith: .success) {
-      try inFolder { folder in
-        let temporary = "\(folder)/file/in it"
-        try Data().write(to: URL(fileURLWithPath: "\(folder)/file"))
-        unsafe setenv("TMPDIR", temporary, 1)
-        try #require(FileManager.default.temporaryDirectory.path == temporary)
-        #expect(
-          refusal { _ = try attempt(["true"]) }
-            == "cannot make a folder for what the program prints in the temporary folder \(temporary): Not a directory: "
-            + lookAtTheTemporaryFolder(quoted(temporary)))
-      }
+      try sayingWhatIsThrown(
+        by: { Issue.record($0) },
+        in: {
+          try inFolder { folder in
+            let temporary = "\(folder)/file/in it"
+            try Data().write(to: URL(fileURLWithPath: "\(folder)/file"))
+            unsafe setenv("TMPDIR", temporary, 1)
+            try #require(FileManager.default.temporaryDirectory.path == temporary)
+            #expect(
+              refusal { _ = try attempt(["true"]) }
+                == "cannot make a folder for what the program prints in the temporary folder \(temporary): Not a directory: "
+                + lookAtTheTemporaryFolder(quoted(temporary)))
+          }
+        })
     }
   }
 #endif
@@ -1197,31 +1216,35 @@ private var theEndsOfProgramsAreLost: String {
 @Test(arguments: [true, false])
 func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgnored: Bool) async {
   await #expect(processExitsWith: .success) { [isIgnored] in
-    let handler: @convention(c) (Int32) -> Void = { _ in }
-    // a start before it finds nothing to refuse, and does not keep the next from it
-    try run(["true"], output: nowhere, errors: .ofThisProcess)
-    if isIgnored {
-      _ = signal(SIGCHLD, SIG_IGN)
-    } else {
-      _ = signal(SIGCHLD, handler)
-      var action = sigaction()
-      let read = unsafe sigaction(SIGCHLD, nil, &action)
-      try #require(read == 0)
-      action.sa_flags = Int32(SA_NOCLDWAIT)
-      let set = unsafe sigaction(SIGCHLD, &action, nil)
-      try #require(set == 0)
-    }
-    try inFolder { folder in
-      let output = "\(folder)/output"
-      try Data("before".utf8).write(to: URL(fileURLWithPath: output))
-      #expect(
-        refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
-          == "cannot start true: \(theEndsOfProgramsAreLost)")
-      let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
-      #expect(textOfOutput == "before")
-      _ = signal(SIGCHLD, isIgnored ? SIG_DFL : handler)
-      try run(["true"], output: .file(output), errors: .ofThisProcess)
-    }
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        let handler: @convention(c) (Int32) -> Void = { _ in }
+        // a start before it finds nothing to refuse, and does not keep the next from it
+        try run(["true"], output: nowhere, errors: .ofThisProcess)
+        if isIgnored {
+          _ = signal(SIGCHLD, SIG_IGN)
+        } else {
+          _ = signal(SIGCHLD, handler)
+          var action = sigaction()
+          let read = unsafe sigaction(SIGCHLD, nil, &action)
+          try #require(read == 0)
+          action.sa_flags = Int32(SA_NOCLDWAIT)
+          let set = unsafe sigaction(SIGCHLD, &action, nil)
+          try #require(set == 0)
+        }
+        try inFolder { folder in
+          let output = "\(folder)/output"
+          try Data("before".utf8).write(to: URL(fileURLWithPath: output))
+          #expect(
+            refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
+              == "cannot start true: \(theEndsOfProgramsAreLost)")
+          let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+          #expect(textOfOutput == "before")
+          _ = signal(SIGCHLD, isIgnored ? SIG_DFL : handler)
+          try run(["true"], output: .file(output), errors: .ofThisProcess)
+        }
+      })
   }
 }
 
@@ -1229,45 +1252,52 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
 /// end of one that ended before. In a process of its own, as above.
 @Test func theWaitForAProgramWhoseEndWasLostAsSIGCHLDIsIgnoredSinceItsStartNamesThat() async {
   await #expect(processExitsWith: .success) {
-    try inFolder { folder in
-      let file = "\(folder)/file"
-      let program = try Running(
-        runningUntilThere(file, then: "exit 0"), output: nowhere, errors: nowhere)
-      let pid = program.pid
-      _ = signal(SIGCHLD, SIG_IGN)
-      try Data().write(to: URL(fileURLWithPath: file))
-      var refused = "none"
-      do { refused = "none: \(try program.wait(stoppingAfter: programTimeBound))" } catch {
-        refused = "\(error)"
-      }
-      #expect(refused == refusalOfTheEndTakenElsewhere(pid))
-    }
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        try inFolder { folder in
+          let file = "\(folder)/file"
+          let program = try Running(
+            runningUntilThere(file, then: "exit 0"), output: nowhere, errors: nowhere)
+          let pid = program.pid
+          _ = signal(SIGCHLD, SIG_IGN)
+          try Data().write(to: URL(fileURLWithPath: file))
+          var refused = "none"
+          do { refused = "none: \(try program.wait(stoppingAfter: programTimeBound))" } catch {
+            refused = "\(error)"
+          }
+          #expect(refused == refusalOfTheEndTakenElsewhere(pid))
+        }
+      })
   }
 }
 
 /// As above, by another thread as the call waits.
 @Test func anAttemptWhoseProgramsEndIsTakenByAnotherWayGivesNeitherEnd() async {
   await #expect(processExitsWith: .success) {
-    try sayingWhatIsThrown {
-      try inFolder { folder in
-        let file = "\(folder)/file"
-        Thread {
-          do {
-            try waitForFile("\(file).ready")
-            _ = signal(SIGCHLD, SIG_IGN)
-            try Data().write(to: URL(fileURLWithPath: file))
-          } catch { Issue.record(error) }
-        }.start()
-        let words = [
-          "sh", "-c",
-          #": > "$1.ready"; \#(holdingInAShell(untilThereIs: #""$1""#)); exit 0"#, "sh", file,
-        ]
-        let refused = #expect(throws: Refused.self) { try attempt(words) }
-        #expect(refused?.mayStillRun?.isEndTakenElsewhere == true, "\(String(describing: refused))")
-        #expect(refused?.end == nil)
-        #expect(refused?.endThatIsNotTheCause == nil)
-      }
-    }
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        try inFolder { folder in
+          let file = "\(folder)/file"
+          Thread {
+            do {
+              try waitForFile("\(file).ready")
+              _ = signal(SIGCHLD, SIG_IGN)
+              try Data().write(to: URL(fileURLWithPath: file))
+            } catch { Issue.record(error) }
+          }.start()
+          let words = [
+            "sh", "-c",
+            #": > "$1.ready"; \#(holdingInAShell(untilThereIs: #""$1""#)); exit 0"#, "sh", file,
+          ]
+          let refused = #expect(throws: Refused.self) { try attempt(words) }
+          #expect(
+            refused?.mayStillRun?.isEndTakenElsewhere == true, "\(String(describing: refused))")
+          #expect(refused?.end == nil)
+          #expect(refused?.endThatIsNotTheCause == nil)
+        }
+      })
   }
 }
 

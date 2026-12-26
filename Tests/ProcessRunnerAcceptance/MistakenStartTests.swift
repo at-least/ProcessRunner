@@ -83,73 +83,79 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
 /// as it changes its input.
 @Test func anOutputThatIsTheInputOfThisProcessIsToBeReplacedByItsOwnPath() async {
   await #expect(processExitsWith: .success) {
-    try inFolder { folder in
-      let names = "\(folder)/names.txt"
-      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
-      for rights in [O_RDONLY, O_RDWR] {
-        let opened = unsafe open(names, rights)
-        dup2(opened, 0)
-        let onceDone = "once the program has ended with exit status 0"
-        func another(inThePlaceOf place: String) -> String {
-          "give another file in output:, and put that in the place of \(place) \(onceDone)"
-        }
-        let itsInput = "the file which this process has as its standard input"
-        let rows:
-          [(
-            input: String, named: Int32, output: String?, errors: String?, its: String,
-            mend: String
-          )] = [
-            ("/dev/stdin", 0, names, nil, "its output (\(names))", another(inThePlaceOf: names)),
-            (
-              "/dev/fd/\(opened)", opened, names, nil, "its output (\(names))",
-              another(inThePlaceOf: names)
-            ),
-            ("/dev/stdin", 0, "/dev/stdin", nil, "its output", another(inThePlaceOf: itsInput)),
-            (
-              "/dev/fd/0", 0, "/dev/stdin", nil, "its output (/dev/stdin)",
-              another(inThePlaceOf: itsInput)
-            ),
-            (
-              "/dev/fd/\(opened)", opened, "/dev/fd/\(opened)", nil, "its output",
-              another(
-                inThePlaceOf: "the file which this process has as its descriptor \(opened)")
-            ),
-            (
-              "/dev/stdin", 0, nil, "/dev/fd/0", "its errors (/dev/fd/0)",
-              "give errors: another file"
-            ),
-            (
-              "/dev/stdin", 0, names, "/dev/stdin", "its output (\(names)) and its errors",
-              "give another file in output: and one of its own in errors:, and put that of output: alone in the place of "
-                + "\(names) \(onceDone)"
-            ),
-          ]
-        for (input, named, output, errors, its, mend) in rows {
-          let refused = refusal {
-            _ = try Running(
-              ["sort"], input: input, output: output.map { .file($0) } ?? nowhere,
-              errors: errors.map { .file($0) } ?? nowhere)
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        try inFolder { folder in
+          let names = "\(folder)/names.txt"
+          try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+          for rights in [O_RDONLY, O_RDWR] {
+            let opened = unsafe open(names, rights)
+            dup2(opened, 0)
+            let onceDone = "once the program has ended with exit status 0"
+            func another(inThePlaceOf place: String) -> String {
+              "give another file in output:, and put that in the place of \(place) \(onceDone)"
+            }
+            let itsInput = "the file which this process has as its standard input"
+            let rows:
+              [(
+                input: String, named: Int32, output: String?, errors: String?, its: String,
+                mend: String
+              )] = [
+                (
+                  "/dev/stdin", 0, names, nil, "its output (\(names))", another(inThePlaceOf: names)
+                ),
+                (
+                  "/dev/fd/\(opened)", opened, names, nil, "its output (\(names))",
+                  another(inThePlaceOf: names)
+                ),
+                ("/dev/stdin", 0, "/dev/stdin", nil, "its output", another(inThePlaceOf: itsInput)),
+                (
+                  "/dev/fd/0", 0, "/dev/stdin", nil, "its output (/dev/stdin)",
+                  another(inThePlaceOf: itsInput)
+                ),
+                (
+                  "/dev/fd/\(opened)", opened, "/dev/fd/\(opened)", nil, "its output",
+                  another(
+                    inThePlaceOf: "the file which this process has as its descriptor \(opened)")
+                ),
+                (
+                  "/dev/stdin", 0, nil, "/dev/fd/0", "its errors (/dev/fd/0)",
+                  "give errors: another file"
+                ),
+                (
+                  "/dev/stdin", 0, names, "/dev/stdin", "its output (\(names)) and its errors",
+                  "give another file in output: and one of its own in errors:, and put that of output: alone in the place of "
+                    + "\(names) \(onceDone)"
+                ),
+              ]
+            for (input, named, output, errors, its, mend) in rows {
+              let refused = refusal {
+                _ = try Running(
+                  ["sort"], input: input, output: output.map { .file($0) } ?? nowhere,
+                  errors: errors.map { .file($0) } ?? nowhere)
+              }
+              #if canImport(Darwin)
+                let whatFollows =
+                  output == names
+                  ? "which the system empties before the program reads it"
+                  : "which the program would write into while it reads it, where this process has it open for writing too"
+                let wanted =
+                  "cannot start sort: its input and \(its) are one file, \(input), \(whatFollows): \(mend)"
+              #else
+                let wanted =
+                  "cannot start sort or open \(input): No such file or directory: it is the file of its input that cannot be "
+                  + "opened: that names descriptor \(named), which is closed in the program by then: give input: the path of "
+                  + "the file itself"
+              #endif
+              #expect(refused == wanted)
+              let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+              #expect(textOfNames == "b\na\n")
+            }
+            close(opened)
           }
-          #if canImport(Darwin)
-            let whatFollows =
-              output == names
-              ? "which the system empties before the program reads it"
-              : "which the program would write into while it reads it, where this process has it open for writing too"
-            let wanted =
-              "cannot start sort: its input and \(its) are one file, \(input), \(whatFollows): \(mend)"
-          #else
-            let wanted =
-              "cannot start sort or open \(input): No such file or directory: it is the file of its input that cannot be "
-              + "opened: that names descriptor \(named), which is closed in the program by then: give input: the path of "
-              + "the file itself"
-          #endif
-          #expect(refused == wanted)
-          let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
-          #expect(textOfNames == "b\na\n")
         }
-        close(opened)
-      }
-    }
+      })
   }
 }
 
@@ -159,25 +165,29 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
   async
 {
   await #expect(processExitsWith: .success) {
-    try inFolder { folder in
-      let names = "\(folder)/names.txt"
-      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
-      for (input, named) in [("/dev/stdout", Int32(1)), ("/dev/fd/2", 2)] {
-        let (own, itsInput) = (dup(named), unsafe open(names, O_RDWR))
-        dup2(itsInput, named)
-        let refused = refusal {
-          _ = try Running(["sort"], input: input, output: .file(names), errors: nowhere)
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        try inFolder { folder in
+          let names = "\(folder)/names.txt"
+          try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+          for (input, named) in [("/dev/stdout", Int32(1)), ("/dev/fd/2", 2)] {
+            let (own, itsInput) = (dup(named), unsafe open(names, O_RDWR))
+            dup2(itsInput, named)
+            let refused = refusal {
+              _ = try Running(["sort"], input: input, output: .file(names), errors: nowhere)
+            }
+            dup2(own, named)
+            #expect(
+              refused
+                == "cannot start sort: its input and its output (\(names)) are one file, \(input), which the system empties before "
+                + "the program reads it: give another file in output:, and put that in the place of \(names) once the program has "
+                + "ended with exit status 0")
+            let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+            #expect(textOfNames == "b\na\n")
+          }
         }
-        dup2(own, named)
-        #expect(
-          refused
-            == "cannot start sort: its input and its output (\(names)) are one file, \(input), which the system empties before "
-            + "the program reads it: give another file in output:, and put that in the place of \(names) once the program has "
-            + "ended with exit status 0")
-        let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
-        #expect(textOfNames == "b\na\n")
-      }
-    }
+      })
   }
 }
 
@@ -187,25 +197,30 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
   /// process of its own, as its input and its output are that file.
   @Test func anOutputThatNamesAnotherDescriptorOfTheInputsFileAddsToThatFile() async {
     await #expect(processExitsWith: .success) {
-      try inFolder { folder in
-        let names = "\(folder)/names.txt"
-        for input in ["/dev/stdin", names] {
-          try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
-          dup2(unsafe open(names, O_RDONLY), 0)
-          let (own, itsOutput) = (dup(1), unsafe open(names, O_WRONLY | O_APPEND))
-          dup2(itsOutput, 1)
-          let refused = refusal {
-            let end = try Running(
-              ["sh", "-c", "echo c"], input: input, output: .file("/dev/stdout"), errors: nowhere
-            ).wait(stoppingAfter: timeThatOnlyAFaultTakes)
-            #expect(end == .exited(0))
+      try sayingWhatIsThrown(
+        by: { Issue.record($0) },
+        in: {
+          try inFolder { folder in
+            let names = "\(folder)/names.txt"
+            for input in ["/dev/stdin", names] {
+              try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+              dup2(unsafe open(names, O_RDONLY), 0)
+              let (own, itsOutput) = (dup(1), unsafe open(names, O_WRONLY | O_APPEND))
+              dup2(itsOutput, 1)
+              let refused = refusal {
+                let end = try Running(
+                  ["sh", "-c", "echo c"], input: input, output: .file("/dev/stdout"),
+                  errors: nowhere
+                ).wait(stoppingAfter: timeThatOnlyAFaultTakes)
+                #expect(end == .exited(0))
+              }
+              dup2(own, 1)
+              #expect(refused == nil)
+              let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+              #expect(textOfNames == "b\na\nc\n")
+            }
           }
-          dup2(own, 1)
-          #expect(refused == nil)
-          let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
-          #expect(textOfNames == "b\na\nc\n")
-        }
-      }
+        })
     }
   }
 #endif
@@ -256,24 +271,28 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
 /// its own, as its output is the input here.
 @Test func errorsThatNameTheOutputAreNotTakenForTheInputThatTheOutputOfThisProcessIs() async {
   await #expect(processExitsWith: .success) {
-    try inFolder { folder in
-      let (names, output) = ("\(folder)/names.txt", "\(folder)/output")
-      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
-      let (own, itsInput) = (dup(1), unsafe open(names, O_WRONLY | O_APPEND))
-      dup2(itsInput, 1)
-      let refused = refusal {
-        let end = try Running(
-          ["sort"], input: names, output: .file(output), errors: .file("/dev/stdout")
-        ).wait(stoppingAfter: timeThatOnlyAFaultTakes)
-        #expect(end == .exited(0))
-      }
-      dup2(own, 1)
-      #expect(refused == nil)
-      let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
-      #expect(textOfOutput == "a\nb\n")
-      let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
-      #expect(textOfNames == "b\na\n")
-    }
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        try inFolder { folder in
+          let (names, output) = ("\(folder)/names.txt", "\(folder)/output")
+          try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+          let (own, itsInput) = (dup(1), unsafe open(names, O_WRONLY | O_APPEND))
+          dup2(itsInput, 1)
+          let refused = refusal {
+            let end = try Running(
+              ["sort"], input: names, output: .file(output), errors: .file("/dev/stdout")
+            ).wait(stoppingAfter: timeThatOnlyAFaultTakes)
+            #expect(end == .exited(0))
+          }
+          dup2(own, 1)
+          #expect(refused == nil)
+          let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+          #expect(textOfOutput == "a\nb\n")
+          let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+          #expect(textOfNames == "b\na\n")
+        }
+      })
   }
 }
 
@@ -283,29 +302,33 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
   async
 {
   await #expect(processExitsWith: .success) {
-    try inFolder { folder in
-      let names = "\(folder)/names.txt"
-      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
-      let (own, itsInput) = (dup(1), unsafe open(names, O_WRONLY | O_APPEND))
-      dup2(itsInput, 1)
-      let refused = refusal {
-        let end = try Running(
-          ["true"], input: names, output: .ofThisProcess, errors: .file("/dev/stdout")
-        ).wait(stoppingAfter: timeThatOnlyAFaultTakes)
-        #expect(end == .exited(0))
-      }
-      dup2(own, 1)
-      #if canImport(Darwin)
-        #expect(refused == nil)
-      #else
-        #expect(
-          refused
-            == "cannot start true: its input and its errors (/dev/stdout) are one file, \(names), which the system empties before "
-            + "the program reads it: give errors: another file")
-      #endif
-      let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
-      #expect(textOfNames == "b\na\n")
-    }
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        try inFolder { folder in
+          let names = "\(folder)/names.txt"
+          try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+          let (own, itsInput) = (dup(1), unsafe open(names, O_WRONLY | O_APPEND))
+          dup2(itsInput, 1)
+          let refused = refusal {
+            let end = try Running(
+              ["true"], input: names, output: .ofThisProcess, errors: .file("/dev/stdout")
+            ).wait(stoppingAfter: timeThatOnlyAFaultTakes)
+            #expect(end == .exited(0))
+          }
+          dup2(own, 1)
+          #if canImport(Darwin)
+            #expect(refused == nil)
+          #else
+            #expect(
+              refused
+                == "cannot start true: its input and its errors (/dev/stdout) are one file, \(names), which the system empties before "
+                + "the program reads it: give errors: another file")
+          #endif
+          let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+          #expect(textOfNames == "b\na\n")
+        }
+      })
   }
 }
 
@@ -318,50 +341,60 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
     async
   {
     await #expect(processExitsWith: .success) {
-      try inFolder { folder in
-        let file = "\(folder)/file"
-        let text = "#!/bin/sh\necho ran\n"
-        try makeFileThatRuns(file, holding: text)
-        func refused(
-          _ words: [String], reading input: String, output: OutputDestination,
-          errors: OutputDestination, whereItIs named: Int32
-        ) -> String? {
-          let (own, itself) = (dup(named), unsafe open(file, O_RDONLY))
-          dup2(itself, named)
-          close(itself)
-          defer {
-            dup2(own, named)
-            close(own)
+      try sayingWhatIsThrown(
+        by: { Issue.record($0) },
+        in: {
+          try inFolder { folder in
+            let file = "\(folder)/file"
+            let text = "#!/bin/sh\necho ran\n"
+            try makeFileThatRuns(file, holding: text)
+            func refused(
+              _ words: [String], reading input: String, output: OutputDestination,
+              errors: OutputDestination, whereItIs named: Int32
+            ) -> String? {
+              let (own, itself) = (dup(named), unsafe open(file, O_RDONLY))
+              dup2(itself, named)
+              close(itself)
+              defer {
+                dup2(own, named)
+                close(own)
+              }
+              return refusal {
+                _ = try Running(words, input: input, output: output, errors: errors)
+              }
+            }
+            func bySystem(_ start: String, _ path: String, _ use: String, _ named: Int) -> String {
+              "cannot start \(start) or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: "
+                + "that names descriptor \(named), which is closed in the program by then: write \(use): .ofThisProcess for this "
+                + "process's own"
+            }
+            #expect(
+              refused(
+                ["sort"], reading: file, output: .file("/dev/stdout"), errors: nowhere, whereItIs: 1
+              )
+                == bySystem("sort", "/dev/stdout", "output", 1))
+            #expect(
+              refused(
+                [file], reading: "/dev/null", output: .file("/dev/fd/1"), errors: nowhere,
+                whereItIs: 1)
+                == bySystem(file, "/dev/fd/1", "output", 1))
+            #expect(
+              refused(
+                ["sort"], reading: file, output: nowhere, errors: .file("/dev/stderr"), whereItIs: 2
+              )
+                == bySystem("sort", "/dev/stderr", "errors", 2))
+            #expect(
+              refused(
+                ["sort"], reading: file, output: .file(file), errors: .file("/dev/stderr"),
+                whereItIs: 2
+              )
+                == "cannot start sort: its input and its output are one file, \(file), which the system empties before the program "
+                + "reads it: give another file in output:, and put that in the place of \(file) once the program has ended with exit "
+                + "status 0")
+            let textOfFile = try String(contentsOfFile: file, encoding: .utf8)
+            #expect(textOfFile == text)
           }
-          return refusal { _ = try Running(words, input: input, output: output, errors: errors) }
-        }
-        func bySystem(_ start: String, _ path: String, _ use: String, _ named: Int) -> String {
-          "cannot start \(start) or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: "
-            + "that names descriptor \(named), which is closed in the program by then: write \(use): .ofThisProcess for this "
-            + "process's own"
-        }
-        #expect(
-          refused(
-            ["sort"], reading: file, output: .file("/dev/stdout"), errors: nowhere, whereItIs: 1)
-            == bySystem("sort", "/dev/stdout", "output", 1))
-        #expect(
-          refused(
-            [file], reading: "/dev/null", output: .file("/dev/fd/1"), errors: nowhere, whereItIs: 1)
-            == bySystem(file, "/dev/fd/1", "output", 1))
-        #expect(
-          refused(
-            ["sort"], reading: file, output: nowhere, errors: .file("/dev/stderr"), whereItIs: 2)
-            == bySystem("sort", "/dev/stderr", "errors", 2))
-        #expect(
-          refused(
-            ["sort"], reading: file, output: .file(file), errors: .file("/dev/stderr"), whereItIs: 2
-          )
-            == "cannot start sort: its input and its output are one file, \(file), which the system empties before the program "
-            + "reads it: give another file in output:, and put that in the place of \(file) once the program has ended with exit "
-            + "status 0")
-        let textOfFile = try String(contentsOfFile: file, encoding: .utf8)
-        #expect(textOfFile == text)
-      }
+        })
     }
   }
 #endif
@@ -370,22 +403,26 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
 /// is here. In a process of its own, as it changes its output.
 @Test func errorsThatNameTheOutputAreNotTakenForTheProgramThatTheOutputOfThisProcessIs() async {
   await #expect(processExitsWith: .success) {
-    try inFolder { folder in
-      let (tool, output) = ("\(folder)/tool", "\(folder)/output")
-      let text = "#!/bin/sh\necho ran\necho err >&2\n"
-      try makeFileThatRuns(tool, holding: text)
-      let (own, itself) = (dup(1), unsafe open(tool, O_RDONLY))
-      dup2(itself, 1)
-      let refused = refusal {
-        try run([tool], output: .file(output), errors: .file("/dev/stdout"))
-      }
-      dup2(own, 1)
-      #expect(refused == nil)
-      let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
-      #expect(textOfOutput == "ran\nerr\n")
-      let textOfTool = try String(contentsOfFile: tool, encoding: .utf8)
-      #expect(textOfTool == text)
-    }
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        try inFolder { folder in
+          let (tool, output) = ("\(folder)/tool", "\(folder)/output")
+          let text = "#!/bin/sh\necho ran\necho err >&2\n"
+          try makeFileThatRuns(tool, holding: text)
+          let (own, itself) = (dup(1), unsafe open(tool, O_RDONLY))
+          dup2(itself, 1)
+          let refused = refusal {
+            try run([tool], output: .file(output), errors: .file("/dev/stdout"))
+          }
+          dup2(own, 1)
+          #expect(refused == nil)
+          let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+          #expect(textOfOutput == "ran\nerr\n")
+          let textOfTool = try String(contentsOfFile: tool, encoding: .utf8)
+          #expect(textOfTool == text)
+        }
+      })
   }
 }
 
@@ -913,31 +950,36 @@ func aStartThatTheSystemRefusesHasEmptiedTheFilesBeforeTheCauseAndOneThatTheLibr
 /// process of its own, as a start that holds keeps every other of the process waiting.
 @Test func aRefusedStartLeavesWhatAnotherProgramWroteIntoItsOutputSinceItWasEmptied() async {
   await #expect(processExitsWith: .success) {
-    try inFolder { folder in
-      let (output, errors) = ("\(folder)/output", "\(folder)/errors")
-      let tool = "\(folder)/tool"
-      try makeFileThatRuns(tool, holding: "#!/no-such-folder-of-the-tests/sh\n")
-      try Data("before".utf8).write(to: URL(fileURLWithPath: output))
-      let status = unsafe mkfifo(errors, 0o600)
-      try #require(status == 0)
-      Thread {
-        var status = stat()
-        while unsafe stat(output, &status) == 0, status.st_size > 0 { usleep(1_000) }
-        let written = unsafe open(output, O_WRONLY | O_APPEND)
-        _ = unsafe write(written, "meanwhile", 9)
-        close(written)
-        // kept open, as the look for the cause opens it too
-        _ = unsafe open(errors, O_RDONLY)
-      }.start()
-      let refused = refusal {
-        try run([tool], output: .file(output), errors: .file(errors))
-      }
-      #expect(
-        refused?.hasPrefix(
-          "cannot start \(tool): No such file or directory: the program is there, but not what ")
-          == true)
-      let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
-      #expect(textOfOutput == "meanwhile")
-    }
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        try inFolder { folder in
+          let (output, errors) = ("\(folder)/output", "\(folder)/errors")
+          let tool = "\(folder)/tool"
+          try makeFileThatRuns(tool, holding: "#!/no-such-folder-of-the-tests/sh\n")
+          try Data("before".utf8).write(to: URL(fileURLWithPath: output))
+          let status = unsafe mkfifo(errors, 0o600)
+          try #require(status == 0)
+          Thread {
+            var status = stat()
+            while unsafe stat(output, &status) == 0, status.st_size > 0 { usleep(1_000) }
+            let written = unsafe open(output, O_WRONLY | O_APPEND)
+            _ = unsafe write(written, "meanwhile", 9)
+            close(written)
+            // kept open, as the look for the cause opens it too
+            _ = unsafe open(errors, O_RDONLY)
+          }.start()
+          let refused = refusal {
+            try run([tool], output: .file(output), errors: .file(errors))
+          }
+          #expect(
+            refused?.hasPrefix(
+              "cannot start \(tool): No such file or directory: the program is there, but not what "
+            )
+              == true, "\(refused ?? "none")")
+          let textOfOutput = try String(contentsOfFile: output, encoding: .utf8)
+          #expect(textOfOutput == "meanwhile")
+        }
+      })
   }
 }

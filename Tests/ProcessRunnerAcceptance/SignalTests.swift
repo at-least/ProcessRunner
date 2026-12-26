@@ -1008,7 +1008,9 @@ func aSecondSignalLeavesTheFolderOfWhatWasPrintedAndWhatTheProgramStartedInAnoth
     #expect(try wasRunningAndIsKilled(try processNamed(in: "\(file).pid")))
     let itsFolder = try String(contentsOfFile: file, encoding: .utf8)
     // so that nothing else is removed
-    try #require(URL(fileURLWithPath: itsFolder).lastPathComponent.hasPrefix("process-runner-"))
+    try #require(
+      URL(fileURLWithPath: itsFolder).lastPathComponent.hasPrefix("process-runner-"), "\(itsFolder)"
+    )
     defer { try? FileManager.default.removeItem(atPath: itsFolder) }
     let rights = try FileManager.default.attributesOfItem(atPath: itsFolder)[.posixPermissions]
     #expect(rights as? Int == 0o700)
@@ -1156,26 +1158,30 @@ func aSignalThatHasAHandlerIsNotTakenAndTheFirstStartSaysSo(name: String, signal
   async
 {
   await #expect(processExitsWith: .success) { [name, number] in
-    let handler: @convention(c) (Int32) -> Void = { _ in }
-    _ = signal(number, handler)
-    let wanted = refusalWhereAHandlerIsSet(for: name)
-    #expect(refusal { try handleSignals() } == wanted)
-    #expect(
-      refusal { try run(["true"], output: nowhere, errors: nowhere) }
-        == "cannot start true: \(wanted)")
-    #expect(isHandled(number, by: handler))
-    // none of the others is taken either: one that comes ends this process as it did
-    for other in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] where other != number {
-      #expect(!isHandled(other, by: handler))
-      var now = sigaction()
-      let read = unsafe sigaction(other, nil, &now)
-      try #require(read == 0)
-      #expect(now.sa_flags & Int32(SA_SIGINFO) == 0, "signal \(other)")
-    }
-    _ = signal(number, SIG_DFL)
-    try handleSignals()
-    #expect(!isHandled(number, by: handler))
-    try run(["true"], output: nowhere, errors: nowhere)
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        let handler: @convention(c) (Int32) -> Void = { _ in }
+        _ = signal(number, handler)
+        let wanted = refusalWhereAHandlerIsSet(for: name)
+        #expect(refusal { try handleSignals() } == wanted)
+        #expect(
+          refusal { try run(["true"], output: nowhere, errors: nowhere) }
+            == "cannot start true: \(wanted)")
+        #expect(isHandled(number, by: handler))
+        // none of the others is taken either: one that comes ends this process as it did
+        for other in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] where other != number {
+          #expect(!isHandled(other, by: handler))
+          var now = sigaction()
+          let read = unsafe sigaction(other, nil, &now)
+          try #require(read == 0)
+          #expect(now.sa_flags & Int32(SA_SIGINFO) == 0, "signal \(other)")
+        }
+        _ = signal(number, SIG_DFL)
+        try handleSignals()
+        #expect(!isHandled(number, by: handler))
+        try run(["true"], output: nowhere, errors: nowhere)
+      })
   }
 }
 
@@ -1194,29 +1200,33 @@ private let isTheTestsHandlerCalled = Atomic<Bool>(false)
 /// own, as above.
 @Test func aHandlerSetAfterTheSignalsWereTakenIsLeftAndRefusesNoStart() async {
   await #expect(processExitsWith: .success) {
-    let handler: @convention(c) (Int32) -> Void = { _ in
-      isTheTestsHandlerCalled.store(true, ordering: .sequentiallyConsistent)
-    }
-    // a global is made as it is first used, by a call that allocates and holds a lock: here, and not in the handler, which may
-    // interrupt a thread that has that lock
-    let isCalledBefore = isTheTestsHandlerCalled.load(ordering: .sequentiallyConsistent)
-    #expect(!isCalledBefore)
-    try handleSignals()
-    for number in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] { _ = signal(number, handler) }
-    try handleSignals()
-    try run(["true"], output: nowhere, errors: nowhere)
-    for number in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] { #expect(isHandled(number, by: handler)) }
-    // to the process, as the thread that a test runs on takes no signal on Linux
-    kill(getpid(), SIGTERM)
-    let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
-    while !isTheTestsHandlerCalled.load(ordering: .sequentiallyConsistent),
-      interruptingSignal == nil,
-      ContinuousClock.now < limit
-    { usleep(1_000) }
-    // it is the handler's alone then: nothing of this library's stops for it
-    let isCalled = isTheTestsHandlerCalled.load(ordering: .sequentiallyConsistent)
-    #expect(isCalled)
-    #expect(interruptingSignal == nil)
-    try run(["true"], output: nowhere, errors: nowhere)
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        let handler: @convention(c) (Int32) -> Void = { _ in
+          isTheTestsHandlerCalled.store(true, ordering: .sequentiallyConsistent)
+        }
+        // a global is made as it is first used, by a call that allocates and holds a lock: here, and not in the handler, which may
+        // interrupt a thread that has that lock
+        let isCalledBefore = isTheTestsHandlerCalled.load(ordering: .sequentiallyConsistent)
+        #expect(!isCalledBefore)
+        try handleSignals()
+        for number in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] { _ = signal(number, handler) }
+        try handleSignals()
+        try run(["true"], output: nowhere, errors: nowhere)
+        for number in [SIGINT, SIGTERM, SIGHUP, SIGPIPE] { #expect(isHandled(number, by: handler)) }
+        // to the process, as the thread that a test runs on takes no signal on Linux
+        kill(getpid(), SIGTERM)
+        let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
+        while !isTheTestsHandlerCalled.load(ordering: .sequentiallyConsistent),
+          interruptingSignal == nil,
+          ContinuousClock.now < limit
+        { usleep(1_000) }
+        // it is the handler's alone then: nothing of this library's stops for it
+        let isCalled = isTheTestsHandlerCalled.load(ordering: .sequentiallyConsistent)
+        #expect(isCalled)
+        #expect(interruptingSignal == nil)
+        try run(["true"], output: nowhere, errors: nowhere)
+      })
   }
 }

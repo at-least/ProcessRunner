@@ -45,7 +45,7 @@ let package = Package(
       swiftSettings: strict),
     // what the test program below and both kinds of tests share: the times that hang together, whether a
     // process runs, the wait for a file that a program is to write, what the program does, by the one word that it
-    // is started with, and the run of the commands that a refusal gives
+    // is started with, the run of the commands that a refusal gives, and what says the error of a test in a process of its own
     .target(
       name: "SharedByTheTests", dependencies: ["ProcessRunner"], path: "Tests/SharedByTheTests",
       swiftSettings: strict),
