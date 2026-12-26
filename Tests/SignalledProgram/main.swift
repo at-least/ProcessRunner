@@ -377,21 +377,11 @@ let leavingOneInItsGroupAndOneInAnother = #"""
   exit 5;
   """#
 
-/// How many ends the handler of `takeTheEndOfEachChild` took.
-let endsTaken = Atomic<Int32>(0)
-
-/// As a process does that waits for any child as the system tells it that one has ended, until what this gives is called. The system
-/// tells of an end before a look finds it, and the handler comes on the main thread, which makes the calls of a place: so where one of
-/// those calls finds the end, this has taken it by the time that the call would.
-func takeTheEndOfEachChild() -> () -> Void {
-  signal(SIGCHLD) { _ in
-    // the thread that it interrupts may be about to read its own
-    let errorBefore = errno
-    while waitpid(-1, nil, WNOHANG) > 0 {
-      endsTaken.wrappingAdd(1, ordering: .sequentiallyConsistent)
-    }
-    errno = errorBefore
-  }
+/// From now until what this gives is called, the system takes the end of each child by itself as that ends, and this process has none to
+/// wait for: so no look of the library's finds a child that has ended and is not waited for, on Linux as on macOS. That is as where a
+/// wait of this process's own took the end before the look.
+func haveTheSystemTakeTheEndOfEachChild() -> () -> Void {
+  signal(SIGCHLD, SIG_IGN)
   return { signal(SIGCHLD, SIG_DFL) }
 }
 
@@ -406,11 +396,10 @@ func waitedForElsewhereOnceTheCallHasSentASignal(
   try untilItHoldsText("\(file).in-another")
   print("its number is \(program.pid)")
   if call == .killThenEndWhatItStartedAfterASignal { raiseSignal(.int) }
-  let leaveThemToTheLibrary = takeTheEndOfEachChild()
-  defer {
-    leaveThemToTheLibrary()
-    print("ends taken: \(endsTaken.load(ordering: .sequentiallyConsistent))")
-  }
+  // after the start, which is refused where this process ignores SIGCHLD
+  let leaveThemToTheLibrary = haveTheSystemTakeTheEndOfEachChild()
+  // the cleanup starts a program
+  defer { leaveThemToTheLibrary() }
   do {
     switch call {
     case .end: say(try program.end())

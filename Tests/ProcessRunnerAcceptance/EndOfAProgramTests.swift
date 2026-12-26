@@ -3,8 +3,8 @@ import ProcessRunner
 import SharedByTheTests
 import Testing
 
-/// Another wait of the process takes the program's end only once the call has sent its first signal, as a wait for any child does most
-/// often. The program's number may be another's from then on: what it left runs on, in its group and in another, and the call says so as
+/// The program's end is taken by another way than the library only once the call has sent its first signal, as a wait for any child does
+/// most often. Here the system takes it as the program ends, since the process ignores SIGCHLD by then. The program's number may be another's from then on: what it left runs on, in its group and in another, and the call says so as
 /// of an end that was taken before.
 @Test(arguments: CallWhoseProgramsEndIsTaken.allCases)
 func onceTheEndOfAProgramIsTakenAsACallEndsItNothingMoreIsSent(call: CallWhoseProgramsEndIsTaken)
@@ -40,8 +40,8 @@ func onceTheEndOfAProgramIsTakenAsACallEndsItNothingMoreIsSent(call: CallWhosePr
     // letting go of one cannot say it
     let said =
       call == .letGo
-      ? "ends taken: 1\nthe work went on\ncleaned up"
-      : "its end is given: nil\nit is sent nothing any more: true\nends taken: 1\nrefused: \(refusal)\ncleaned up"
+      ? "the work went on\ncleaned up"
+      : "its end is given: nil\nit is sent nothing any more: true\nrefused: \(refusal)\ncleaned up"
     #expect(text.hasSuffix("\n\(said)"), "\(text)")
     #expect(
       text.contains(

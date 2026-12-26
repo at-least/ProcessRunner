@@ -129,8 +129,8 @@ public enum Place: Codable, Sendable {
   #if os(Linux)
     case waitedForElsewhereAsItIsKilledFirst
   #endif
-  /// The place takes the end of each child as the system tells of it, from before the call on. The program ends as the call asks or kills
-  /// it, or, for `endWhatItStartedThenItself`, once what it started was asked. It leaves two that run on, one in its group, whose number is
+  /// The place ignores SIGCHLD from before the call on, so that the system takes the end of each child as that ends, and leaves none for
+  /// the library. The program ends as the call asks or kills it, or, for `endWhatItStartedThenItself`, once what it started was asked. It leaves two that run on, one in its group, whose number is
   /// in `<file>.in-its-group`, and one in a group of its own, in `<file>.in-another`. The first ignores each signal that asks, and the
   /// other so for `endWhatItStartedThenItself` alone.
   case waitedForElsewhereOnceTheCallHasSentASignal(file: String, call: CallWhoseProgramsEndIsTaken)
