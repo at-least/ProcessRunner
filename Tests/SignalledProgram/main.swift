@@ -1050,7 +1050,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
   /// whether its program is no child of this process any more.
   func startOneOfTheseWords(
     _ itsWords: [String],
-    beside file: String,
+    beside file: String, endingWithin grace: Duration = timeThatOnlyAFaultTakes,
     and meanwhile: @escaping @Sendable (_ output: String) throws -> () -> Void
   ) throws {
     try Data("500".utf8).write(to: scoreOfThisProcess)
@@ -1076,8 +1076,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     do {
       defer { isOver.signal() }
       let program = try Running(
-        itsWords, input: input, output: .file(output), errors: .ofThisProcess,
-        endingWithin: timeThatOnlyAFaultTakes)
+        itsWords, input: input, output: .file(output), errors: .ofThisProcess, endingWithin: grace)
       // one that a fault leaves running is stopped at once
       let isToEndItself = itsWords == ["true"]
       print(
@@ -1086,7 +1085,10 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     } catch {
       print("no child is left: \(waitpid(-1, nil, WNOHANG) == -1 && errno == ECHILD)")
       print("its number is \(getpid())")
-      if let refused = error as? Refused { sayTheEnd(of: refused) }
+      if let refused = error as? Refused {
+        sayTheEnd(of: refused)
+        print("its end is taken elsewhere: \(refused.mayStillRun?.isEndTakenElsewhere == true)")
+      }
       throw error
     }
   }
@@ -2367,7 +2369,12 @@ func work() throws {
     case .startsOneWhoseScoreCannotBeWrittenBack(let file, let program):
       let itsWords: [String]
       switch program {
-      case .starts: itsWords = sleeping
+      case .starts, .hasItsEndTaken: itsWords = sleeping
+      case .ignoresSIGTERM:
+        itsWords =
+          ["sh", "-c", #"trap "" TERM; : > "$1"; shift; exec "$@""#, "sh", "\(file).ready"]
+          + sleeping
+        _ = signal(SIGPIPE, SIG_IGN)
       case .endsByItself:
         itsWords = ["true"]
         _ = signal(SIGPIPE, SIG_IGN)
@@ -2375,8 +2382,23 @@ func work() throws {
         itsWords = [file]
         try writeScriptOfNoInterpreter(to: file)
       }
-      try startOneOfTheseWords(itsWords, beside: file) { output in
-        if program == .endsByItself {
+      // one that ignores the SIGTERM is waited for no longer than it needs to be killed
+      let grace: Duration = program == .ignoresSIGTERM ? .zero : timeThatOnlyAFaultTakes
+      try startOneOfTheseWords(itsWords, beside: file, endingWithin: grace) { output in
+        switch program {
+        case .ignoresSIGTERM:
+          let closeTheReader = try haveTheScoreWaitToBeWrittenBack()
+          // the start goes on where the program does not come to it too, and is told of by what this throws
+          defer { closeTheReader() }
+          _ = unsafe open(output, O_RDONLY)
+          try untilReady(beside: file)
+        case .hasItsEndTaken:
+          try haveTheScoreNotWrittenBack()
+          // the program is made by now, as it has opened its input: a start is refused where this is so before
+          _ = signal(SIGCHLD, SIG_IGN)
+          _ = unsafe open(output, O_RDONLY)
+          return { _ = signal(SIGCHLD, SIG_DFL) }
+        case .endsByItself:
           let closeTheReader = try haveTheScoreWaitToBeWrittenBack()
           _ = unsafe open(output, O_RDONLY)
           // the one child of this process: the system has made it by the time that it opens its files. It is left to be waited for
@@ -2384,7 +2406,7 @@ func work() throws {
           let status = unsafe waitid(P_ALL, 0, &end, WEXITED | WNOWAIT)
           if status != 0 { print("the program was not waited for: \(errno)") }
           closeTheReader()
-        } else {
+        case .starts, .isRefused:
           try haveTheScoreNotWrittenBack()
           _ = unsafe open(output, O_RDONLY)
         }

@@ -2417,8 +2417,9 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
   }
 
   /// No system at hand refuses it: the place puts another in the place of the file that it is written by, one that is open for reading
-  /// alone, or a pipe that takes nothing until the program has ended and is without a reader then. The program ran in the first two, which
-  /// the refusal says first and by its end.
+  /// alone, or a pipe that takes nothing until the program has ended, or has said by a file that it ignores SIGTERM, and is without a
+  /// reader then. The program ran in all but the one that the system refuses, which the refusal says first and by its end; where that was
+  /// taken by another way it has none, and says that by its `mayStillRun`.
   @Test(arguments: ProgramOfAScore.allCases)
   func aScoreThatCannotBeWrittenBackIsToldWithTheEndOfAProgramThatRan(program: ProgramOfAScore)
     throws
@@ -2426,16 +2427,38 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
     let lines = try startedWithAScoreOf500 {
       .startsOneWhoseScoreCannotBeWrittenBack(file: $0, program: program)
     }
-    try #require(lines.count == 6, "\(lines)")
+    try #require(lines.count == 7, "\(lines)")
     let pid = lines[1].split(separator: " ").last ?? ""
     #expect(
-      [lines[0], lines[3]] == ["no child is left: true", "the score is 900"], "\(lines)")
+      [lines[0], lines[4]] == ["no child is left: true", "the score is 900"], "\(lines)")
+    #expect(lines[3] == "its end is taken elsewhere: \(program == .hasItsEndTaken)")
+    // between the words on the score and what follows from it
+    var saidOfItsEnd = ""
+    if program == .ignoresSIGTERM { saidOfItsEnd = "\(saidOfTheKillWithTheAdvice(of: "It")). " }
+    if program == .hasItsEndTaken {
+      // its number is known to nobody but the library
+      let number = try #require(lines[5].firstMatch(of: /What the program ([0-9]+) left/)?.output.1)
+      let left = MayStillRun(program: Int32(number), isEndTakenElsewhere: true)
+      saidOfItsEnd = "\(left). "
+    }
     let (end, start, systemsWords) =
       switch program {
       case .starts:
         (
           stoppedByItsCaller,
           "sleep \(secondsThatAProgramRuns) was started and is ended again, and may have done some of its work by then: ",
+          "Bad file descriptor"
+        )
+      case .ignoresSIGTERM:
+        (
+          "its stop by its caller: \(isKilled)",
+          #"sh -c trap "" TERM; : > "$1"; shift; exec "$@" sh FOLDER/file.ready sleep \#(secondsThatAProgramRuns)"#
+            + " was started and is ended again, and may have done some of its work by then: ",
+          "Broken pipe"
+        )
+      case .hasItsEndTaken:
+        (
+          "nil", "sleep \(secondsThatAProgramRuns) was started and was to be ended again: ",
           "Bad file descriptor"
         )
       case .endsByItself:
@@ -2456,12 +2479,12 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
       }
     #expect(lines[2] == "its end is given: \(end)")
     #expect(
-      lines[4] == "refused: \(start)"
+      lines[5] == "refused: \(start)"
         + "the score by which the kernel chooses what it kills out of memory was raised to 900 for this start, for this process "
-        + "too, and could not be set back to 500: \(systemsWords). "
+        + "too, and could not be set back to 500: \(systemsWords). \(saidOfItsEnd)"
         + "This process is now among the first that the kernel kills, and what it starts by another way too: write it back by echo "
         + "500 > /proc/\(pid)/oom_score_adj run as root, or start this process again")
-    #expect(lines[5] == "cleaned up")
+    #expect(lines[6] == "cleaned up")
   }
 #endif
 

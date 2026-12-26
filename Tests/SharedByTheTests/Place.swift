@@ -531,9 +531,12 @@ public enum FileOfAText: String, WordOfAFew { case output, errors }
 /// What the library's descriptor of that file is once the program has printed.
 public enum DescriptorThatIsNotRead: String, WordOfAFew { case forWriting, closed }
 
-/// What becomes of the program whose start raises the score: it runs until it is ended, has ended by itself with exit status 0 before
-/// the start finds that the score cannot be written back, or is refused by the system.
-public enum ProgramOfAScore: String, WordOfAFew { case starts, endsByItself, isRefused }
+/// What becomes of the program whose start raises the score: it runs until it is asked to end, ignores that and is killed, has ended by
+/// itself with exit status 0 before the start finds that the score cannot be written back, is refused by the system, or ends as it
+/// is asked and has its end taken by the system, as this process ignores SIGCHLD from the time that the program is made.
+public enum ProgramOfAScore: String, WordOfAFew {
+  case starts, ignoresSIGTERM, endsByItself, isRefused, hasItsEndTaken
+}
 
 public enum ChangeOfItsVariables: String, WordOfAFew {
   case none, addsTWICE, leavesTWICEOut, leavesLATINOut, leavesTheOneOfNoNameOut
