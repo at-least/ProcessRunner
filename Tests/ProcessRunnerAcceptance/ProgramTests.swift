@@ -3749,15 +3749,17 @@ private let runningInAGroupOfItsOwn =
   #expect(ofOneAndAHalf == .seconds(23))
 }
 
-/// A caller sets the time that a supervisor gives it by this: of -10 seconds it would be 0. A start is refused in the same words.
+/// A caller sets the time that a supervisor gives it by this: of -10 seconds it would be 0. Each refusal says which call it is of.
 @Test func theMostTimeThatEndingAProgramTakesIsRefusedForATimeBelow0AsAStartIs() {
   let why =
-    "endingWithin: is -10 s, and a time is 0 or more: write .zero for a program that is killed as soon as it was asked to end"
-  #expect(refusal { _ = try Running.mostTimeToEnd(endingWithin: .seconds(-10)) } == why)
+    "-10 s, and a time is 0 or more: write .zero for a program that is killed as soon as it was asked to end"
+  #expect(
+    refusal { _ = try Running.mostTimeToEnd(endingWithin: .seconds(-10)) }
+      == "mostTimeToEnd(endingWithin:) was given \(why)")
   #expect(
     refusal {
       _ = try Running(["true"], output: nowhere, errors: nowhere, endingWithin: .seconds(-10))
-    } == "cannot start true: \(why)")
+    } == "cannot start true: endingWithin: is \(why)")
 }
 
 /// The number of such a group may be given to another before the program itself is over. Here the one process of it leaves the group

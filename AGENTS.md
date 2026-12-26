@@ -50,6 +50,10 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
 - `endingWithin:` at `run`, `attempt`, `attemptInBytes`, `attemptInOneLog` and `answer`, and `programTimeBound` changed
   from outside a call: a start by `Running` takes the first, and those five and `wait(stoppingAfter:)` take a bound of
   their own each.
+- A `mostTimeToEnd(endingWithin:)` that throws nothing, as a caller whose time is a constant has a `try` for a refusal that cannot come:
+  the compiler does not tell a constant from a time that was read. A number for a time below 0 would set a supervisor's time wrong with no
+  word said, and a trap would end a caller for what it was given from outside. A caller that knows its time to be good says so at its
+  own call, by `try!` or a `fatalError` with the reason.
 - `attempt`, `attemptInBytes`, `attemptInOneLog` and `answer` that give their result where only their folder could not
   be removed: an error is an error, and the refusal names the folder, by `folderOfWhatWasPrinted` too.
 - A second try of a start whose program is held open for writing: the refusal says how to see who holds it, and what to

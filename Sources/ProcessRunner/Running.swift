@@ -405,7 +405,7 @@ public struct Running: ~Copyable, Sendable {
       )
     }
     do {
-      try Self.refuseATimeToEndBelow0(grace)
+      try Self.refuseATimeToEndBelow0(grace, saidAs: "endingWithin: is")
       try handleSignals()
     } catch {
       throw error.replacingDescription(
@@ -542,11 +542,14 @@ public struct Running: ~Copyable, Sendable {
       started: started, in: slot, of: words, grace: grace, isOfTheCleanup: isOfTheCleanup)
   }
 
-  /// For each call that is given an `endingWithin:`. Which call it was is the caller's to say.
-  private static func refuseATimeToEndBelow0(_ grace: Duration) throws(Refused) {
+  /// For each call that is given an `endingWithin:`. `given` stands before the time: which call it was is the caller's to say, there or
+  /// before the whole.
+  private static func refuseATimeToEndBelow0(
+    _ grace: Duration, saidAs given: String
+  ) throws(Refused) {
     if grace < .zero {
       throw Refused(
-        "endingWithin: is \(grace.inWords), and a time is 0 or more: write .zero for a program that is killed as soon as it was "
+        "\(given) \(grace.inWords), and a time is 0 or more: write .zero for a program that is killed as soon as it was "
           + "asked to end")
     }
   }
@@ -1203,7 +1206,7 @@ extension Running {
   public static func mostTimeToEnd(
     endingWithin grace: Duration = Self.timeToEnd
   ) throws(Refused) -> Duration {
-    try refuseATimeToEndBelow0(grace)
+    try refuseATimeToEndBelow0(grace, saidAs: "mostTimeToEnd(endingWithin:) was given")
     // the program's own group, and then all the groups that it had started
     return TimesOfAnEnd(onceAsked: grace).most * 2
   }
