@@ -6,9 +6,12 @@ import ProcessRunner
 // looks does more than that, as the -k of fuser. Nor have dmesg and journalctl, which the texts give for root alone. A text that gives a
 // new one has its form added here.
 
+/// A word in the quotes that a shell needs, with each quote that is a part of it as '\''.
+private let quotedWord = #"'[^']*'(?:\\''[^']*')*"#
+
 /// A file or folder, in the quotes that a shell needs or with none, and then with no comma or stop of the sentence that follows.
 private let path =
-  #"(?:'[^']*'(?:\\''[^']*')*|/(?:[-A-Za-z0-9_/.:,@%=+]*[-A-Za-z0-9_/@%=+])?)"#
+  #"(?:\#(quotedWord)|/(?:[-A-Za-z0-9_/.:,@%=+]*[-A-Za-z0-9_/@%=+])?)"#
 
 private let looks = [
   "cat /proc/self/stat",
@@ -90,7 +93,8 @@ private let localeOfAReader: [String: String] = {
 /// The first program of the command that this machine lacks, of which its shell knows nothing. The pages of the system's calls are
 /// a package of their own on Linux, and are looked for as a program is.
 private func whatIsMissing(for command: String) throws -> String? {
-  let programs = command.replacing(/'[^']*'/, with: "").split(separator: "|").map(program(of:))
+  let programs = command.replacing(try Regex(quotedWord), with: "").split(separator: "|").map(
+    program(of:))
   for program in [shell(for: command)] + programs
   where try attempt(["sh", "-c", #"command -v "$1""#, "sh", program]).end != .exited(0) {
     return program

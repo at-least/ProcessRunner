@@ -1,6 +1,7 @@
 import Foundation
 import ProcessTable
 import SharedByTheTests
+import Synchronization
 import Testing
 
 @testable import ProcessRunner
@@ -13,16 +14,6 @@ private func wait(until isStopped: Bool, _ pid: pid_t) throws {
     if state.hasPrefix("T") == isStopped { return }
     try #require(
       ContinuousClock.now < limit, "\(pid) is to be stopped: \(isStopped), and is \(state)")
-    usleep(10_000)
-  }
-}
-
-/// Holds until a program has made the file.
-private func wait(untilThereIs file: String) throws {
-  let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
-  while !FileManager.default.fileExists(atPath: file) {
-    try #require(
-      ContinuousClock.now < limit, "\(file) is not there after \(timeThatOnlyAFaultTakes)")
     usleep(10_000)
   }
 }
@@ -54,7 +45,7 @@ func aStoppedChildHasNotEndedAndItsEndIsReadOnceItHas(isKilledAsItIsStopped: Boo
   // The /bin/sh of macOS is a small program that execs the real shell, and a SIGSTOP that comes while a process is in an exec is lost
   // there, though `kill` gives 0: the child would run on, and never be seen to be stopped. Once the shell runs its text, whose
   // first command makes this file, no exec of its own is left.
-  try wait(untilThereIs: "\(file.path).ready")
+  try waitForFile("\(file.path).ready")
   try #require(kill(pid, SIGSTOP) == 0)
   try wait(until: true, pid)
   let onceStopped = try read()
@@ -76,3 +67,34 @@ func aStoppedChildHasNotEndedAndItsEndIsReadOnceItHas(isKilledAsItIsStopped: Boo
   let atItsEnd = try read()
   #expect(atItsEnd == (isKilledAsItIsStopped ? [1, 1, SIGKILL] : [1, 0, 7]))
 }
+
+#if os(Linux)
+  /// glibc's own waitid ends a thread that is to be cancelled, in a signal's handler too, and every wait of the process would then
+  /// wait for good for the programs to be asked to end.
+  @Test func theEndOfAChildIsReadOnAThreadThatIsToBeCancelled() throws {
+    let program = try Running(sleeping, output: .file("/dev/null"), errors: .file("/dev/null"))
+    childReadToBeCancelled.store(program.pid, ordering: .sequentiallyConsistent)
+    var thread = pthread_t()
+    let status = unsafe pthread_create(
+      &thread, nil,
+      { _ in
+        pthread_cancel(pthread_self())
+        var end = ChildEnd()
+        let pid = childReadToBeCancelled.load(ordering: .sequentiallyConsistent)
+        let read = unsafe readChildEnd(pid, &end)
+        statusReadToBeCancelled.store(read, ordering: .sequentiallyConsistent)
+        pthread_setcancelstate(Int32(PTHREAD_CANCEL_DISABLE), nil)
+        return nil
+      }, nil)
+    try #require(status == 0)
+    pthread_join(thread, nil)
+    let read = statusReadToBeCancelled.load(ordering: .sequentiallyConsistent)
+    #expect(read == 0, "readChildEnd gives 0 or -1: -2 says that its thread was ended in it")
+    let itsEnd = try program.howItEnded()
+    #expect(itsEnd == nil)
+  }
+
+  private let childReadToBeCancelled = Atomic<Int32>(0)
+  /// -2 until the call has given one.
+  private let statusReadToBeCancelled = Atomic<Int32>(-2)
+#endif

@@ -82,9 +82,14 @@ no such wait takes with it what it left in its group.
 
 ### What four of them give of what a program printed
 
-`answer`, `attempt`, `attemptInBytes` and `attemptInOneLog` give what a program printed in your process's memory, so each bounds it: 64
-MiB for the output and as many for the errors, `programOutputBound`, unless the call has another in `outputUpTo:`. A program that prints
-more is ended, and the call throws: a part is never given as the whole.
+`answer`, `attempt`, `attemptInBytes` and `attemptInOneLog` give what a program printed in your process's memory, so each bounds it, by
+`programOutputBound` unless the call has another in `outputUpTo:`:
+
+- `answer`, `attempt` and `attemptInBytes` by 64 MiB for the output and as many for the errors;
+- `attemptInOneLog` by 64 MiB for the output and the errors together. A program that prints three quarters of that to each is ended by
+  it, and given by `attempt`.
+
+A program that prints more is ended, and the call throws: a part is never given as the whole.
 
 An output that is no UTF-8 is refused too by `answer` and `attempt`, whose refusal names `attemptInBytes`, which gives it. A log is not
 refused: it shows U+FFFD in place of such bytes, and so do the errors of `attempt` and `attemptInBytes`.

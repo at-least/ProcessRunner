@@ -23,7 +23,7 @@ private func recordWhatIsWrong(
 ) {
   if end != wanted {
     Issue.record(
-      "it ended with \(end), and is to end with \(wanted). It printed: \(text)",
+      "\(words.joined(separator: " ")) ended with \(end), and is to end with \(wanted). It printed: \(text)",
       sourceLocation: sourceLocation)
   }
   // one that hangs is stopped by a SIGTERM of this process, which is none that the place needs
@@ -101,20 +101,6 @@ func processNamed(in file: String) throws -> pid_t {
     throw Refused("\(file) names no process: \(text)")
   }
   return pid
-}
-
-/// Holds until a program of the test's has written it. One that has not within `timeThatOnlyAFaultTakes` fails the test,
-/// and is let go of as the test ends by that.
-func waitForFile(_ path: String) throws {
-  let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
-  while !FileManager.default.fileExists(atPath: path) {
-    if ContinuousClock.now > limit {
-      throw Refused(
-        "\(path) is not there after \(timeThatOnlyAFaultTakes): look at the program that is to write it"
-      )
-    }
-    usleep(10_000)
-  }
 }
 
 /// What `work` gives with the first bound by which its program had come to what the test looks at: it gives nil where the program
