@@ -1105,8 +1105,12 @@ public struct Running: ~Copyable, Sendable {
       }
       if ContinuousClock.now > limit {
         if isKillSent { break }
-        // the system takes a SIGKILL to a group in which each has ended by now for one that it sent, and nothing was killed by it
-        if isWaitedFor, (try? groupsThatRun(among: [pid]))?.isEmpty == true {
+        // the system takes a SIGKILL to a group in which each has ended by now for one that it sent, and nothing was killed by it. That
+        // look may take long, and the last of the group may be gone by its end: asked again directly before the SIGKILL, as the number
+        // may be given to another group from then on
+        if isWaitedFor,
+          (try? groupsThatRun(among: [pid]))?.isEmpty == true || !isThere(pid)
+        {
           hasEnded = true
           break
         }
@@ -1214,7 +1218,8 @@ private func endGroups(
   var left = groups.filter(isThere)
   for (signal, time) in [(asking, times.onceAsked), (SIGKILL, times.onceKilled)] {
     if isGivenUp() { return ([], nil) }
-    for group in left { kill(-group, signal) }
+    // asked again for each directly before its signal, as the look that ends a turn below may take long
+    for group in left where isThere(group) { kill(-group, signal) }
     let limit = ContinuousClock.now + time
     while !left.isEmpty, ContinuousClock.now < limit {
       usleep(2_000)
