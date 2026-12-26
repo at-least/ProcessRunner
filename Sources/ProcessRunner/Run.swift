@@ -85,7 +85,7 @@ private func whereItsWordsAre(output: OutputDestination, errors: OutputDestinati
 /// holds. `errors` are for a reader, and have U+FFFD in place of such bytes.
 ///
 /// What runs on after the program's end, and what is ended past `bound`: see `Running.wait(stoppingAfter:)`. Of a program ended so
-/// `output` and `errors` are what it had printed by then.
+/// `output` and `errors` are what it had printed by its end, in the time that it had to end too.
 ///
 /// `outputUpTo` is how many bytes the output may have, and as many the errors, each of the two by itself, as both are held in
 /// this process's memory. A program that prints more is ended as one past its time is, and the call is refused, as a part is

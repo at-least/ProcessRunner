@@ -1692,6 +1692,37 @@ func whetherAProgramWasKilledIsToldByEachCallThatEndsIt(call: String) throws {
   }
 }
 
+/// The texts that an attempt gives of a program that it stopped past its bound, with the first bound by which the
+/// program had made the file `ready`. Of one that was killed too, as on a machine that is held, a longer bound is tried.
+private func givenOfAProgramStopped(
+  by call: CallThatGivesText, _ words: [String], onceThereIs ready: String
+) throws -> [String] {
+  try withTheFirstBound(byWhichTheProgram: "had made \(ready), and ended as it was asked,") {
+    bound -> [String]? in
+    let began = ContinuousClock.now
+    let end: End
+    let texts: [String]
+    switch call {
+    case .attemptInOneLog:
+      let attempted = try attemptInOneLog(words, stoppingAfter: bound)
+      (end, texts) = (attempted.end, [attempted.log])
+    case .attemptInBytes:
+      let attempted = try attemptInBytes(words, stoppingAfter: bound)
+      (end, texts) = (
+        attempted.end, [String(decoding: attempted.output, as: UTF8.self), attempted.errors]
+      )
+    case .attempt, .answer:
+      let attempted = try attempt(words, stoppingAfter: bound)
+      (end, texts) = (attempted.end, [attempted.output, attempted.errors])
+    }
+    let taken = ContinuousClock.now - began
+    try #require(taken >= bound)
+    try #require(boundThatStopped(end) == bound)
+    if case .stoppedByThisProcess(let stop) = end, stop.isKilled { return nil }
+    return FileManager.default.fileExists(atPath: ready) ? texts : nil
+  }
+}
+
 /// The file says that it had printed by the time it was stopped.
 @Test(arguments: [CallThatGivesText.attempt, .attemptInBytes, .attemptInOneLog])
 func anAttemptGivesWhatAProgramStoppedPastItsBoundPrinted(call: CallThatGivesText) throws {
@@ -1702,32 +1733,36 @@ func anAttemptGivesWhatAProgramStoppedPastItsBoundPrinted(call: CallThatGivesTex
       #"echo before; echo warning >&2; : > "$1"; exec sleep \#(secondsThatAProgramRuns)"#, "sh",
       printed,
     ]
-    let texts = try withTheFirstBound(byWhichTheProgram: "had printed") { bound -> [String]? in
-      let began = ContinuousClock.now
-      let end: End
-      let texts: [String]
-      switch call {
-      case .attemptInOneLog:
-        let attempted = try attemptInOneLog(words, stoppingAfter: bound)
-        (end, texts) = (attempted.end, [attempted.log])
-      case .attemptInBytes:
-        let attempted = try attemptInBytes(words, stoppingAfter: bound)
-        (end, texts) = (
-          attempted.end, [String(decoding: attempted.output, as: UTF8.self), attempted.errors]
-        )
-      case .attempt, .answer:
-        let attempted = try attempt(words, stoppingAfter: bound)
-        (end, texts) = (attempted.end, [attempted.output, attempted.errors])
-      }
-      #expect(ContinuousClock.now - began >= bound)
-      #expect(boundThatStopped(end) == bound)
-      return FileManager.default.fileExists(atPath: printed) ? texts : nil
-    }
+    let texts = try givenOfAProgramStopped(by: call, words, onceThereIs: printed)
     let wanted =
       switch call {
       case .attemptInOneLog: ["before\nwarning"]
       case .attemptInBytes: ["before\n", "warning"]
       case .attempt, .answer: ["before", "warning"]
+      }
+    #expect(texts == wanted)
+  }
+}
+
+/// As a test run does that says at the SIGTERM where it was. The file says that it had printed the first of its lines, and that it
+/// had set what it does at the signal, by the time it was stopped. In perl, as some shells say of a program they wait for that it was ended.
+@Test(arguments: [CallThatGivesText.attempt, .attemptInBytes, .attemptInOneLog])
+func anAttemptGivesWhatAProgramPrintsInItsTimeToEnd(call: CallThatGivesText) throws {
+  try inFolder { folder in
+    let printed = "\(folder)/printed"
+    let words = [
+      "perl", "-e",
+      #"$SIG{TERM} = sub { syswrite STDOUT, "asked\n"; syswrite STDERR, "cleaned\n"; exit 0 }; "#
+        + #"syswrite STDOUT, "before\n"; syswrite STDERR, "warning\n"; "#
+        + #"open(F, ">$ARGV[0]") or die "$!"; close F; sleep 1 for 1 .. \#(secondsThatAProgramRuns)"#,
+      printed,
+    ]
+    let texts = try givenOfAProgramStopped(by: call, words, onceThereIs: printed)
+    let wanted =
+      switch call {
+      case .attemptInOneLog: ["before\nwarning\nasked\ncleaned"]
+      case .attemptInBytes: ["before\nasked\n", "warning\ncleaned"]
+      case .attempt, .answer: ["before\nasked", "warning\ncleaned"]
       }
     #expect(texts == wanted)
   }
