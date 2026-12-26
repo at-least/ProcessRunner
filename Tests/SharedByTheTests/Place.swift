@@ -226,6 +226,8 @@ public enum Place: Codable, Sendable {
     /// With a file it starts that, a script of no interpreter, whose output goes to `<file>.output`.
     case startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed(file: String?)
     case startsOneWhoseScoreCannotBeWrittenBack(file: String, program: ProgramOfAScore)
+    /// The script is in perl, has the file as its first word, and ends by itself before the start finds that.
+    case attemptsOneWhoseScoreCannotBeWrittenBack(file: String, script: String)
   #endif
 
   // MARK: variables
@@ -336,7 +338,7 @@ public enum Place: Codable, Sendable {
         .looksAtTheProcessesBesideOneThatItMayNotRead, .runsOnAsItsMainThreadHasEnded,
         .givesATextThatIsMadeShorterAsItIsRead,
         .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed,
-        .startsOneWhoseScoreCannotBeWrittenBack:
+        .startsOneWhoseScoreCannotBeWrittenBack, .attemptsOneWhoseScoreCannotBeWrittenBack:
         return []
     #endif
     }

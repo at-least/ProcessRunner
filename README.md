@@ -156,7 +156,8 @@ same words, and what may still run, without either advice. Of what `run` and `an
 
 A program that cannot be started is refused by a `Refused`, whose description says why and what to do. It has no `end`, as nothing ran, but
 in one rare case on Linux: the program ran and was ended again, as your process could not be given back its score for the kernel's choice out
-of memory.
+of memory. `isOfAStartWhoseProgramRan` is true then, and in no other refusal. Read it where your code does its work again, or says that
+nothing was done, for a start by `Running` that is refused.
 
 `run` and `answer` throw a `Refused` for each end but exit status 0, with the same words as the end's and with the `end` itself.
 

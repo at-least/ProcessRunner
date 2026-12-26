@@ -26,7 +26,8 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   ///
   /// The one exception to all of this is a start that is refused though its program ran, as this process could not be given back its
   /// score for the kernel's choice out of memory: what `Running(…)`, `run` and these four throw for that has the program's end,
-  /// however it ended, `.exited(0)` too. No other refusal of a start has an `end`. See the start of `Running`.
+  /// however it ended, `.exited(0)` too, unless this process took that by another way. `isOfAStartWhoseProgramRan` is true of that
+  /// refusal, with an `end` or with none. No other refusal of a start has an `end`. See the start of `Running`.
   ///
   /// What `Running`'s `end()` throws, and the two calls beside it, may have it: that tells how the
   /// program had ended before the call, where something of what it left may still run.
@@ -67,6 +68,18 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// says both says the cause once. Of what was to be ended the cause is `mayStillRun?.notKnown`, which is nil here, as `processes()` ends
   /// nothing.
   public let whyItsProcessesCannotBeNamed: MayStillRun.NotKnown?
+  /// Whether this is the one refusal of a start whose program ran: on Linux, where this process could not be given back its score for the
+  /// kernel's choice out of memory, as said at the start of `Running`. The program may have done some of its work, or all of it. It is
+  /// true whatever became of the program there: ended by this process, ended by itself before that, which `end` tells apart, or its end
+  /// taken by another way, where `end` is nil. True too where `run`, `attempt`, `attemptInBytes`, `attemptInOneLog` or `answer` throws that
+  /// refusal, also with the words of a folder that could not be removed behind it.
+  ///
+  /// False in each other refusal, and that says that nothing ran only of what a start by `Running(…)` throws. What a wait or another call of
+  /// a `Running` throws is of a program that was started, and has false here; and what those five throw may be of one that was
+  /// started or of one that was not, with false for both.
+  ///
+  /// For a caller that does its work again, or says that nothing was done, where a start is refused.
+  public let isOfAStartWhoseProgramRan: Bool
 
   @available(
     *, unavailable,
@@ -116,7 +129,8 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   init(
     _ description: String, end: End? = nil, endThatIsNotTheCause: End? = nil,
     mayStillRun: MayStillRun? = nil, notOnThePath: NotOnThePath? = nil,
-    whyItsProcessesCannotBeNamed: MayStillRun.NotKnown? = nil
+    whyItsProcessesCannotBeNamed: MayStillRun.NotKnown? = nil,
+    isOfAStartWhoseProgramRan: Bool = false
   ) {
     self.description = description
     self.end = end
@@ -128,6 +142,7 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
     }
     self.notOnThePath = notOnThePath
     self.whyItsProcessesCannotBeNamed = whyItsProcessesCannotBeNamed
+    self.isOfAStartWhoseProgramRan = isOfAStartWhoseProgramRan
   }
 }
 

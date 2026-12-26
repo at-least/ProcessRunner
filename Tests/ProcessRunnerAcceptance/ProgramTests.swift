@@ -2507,7 +2507,7 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
   /// No system at hand refuses it: the place puts another in the place of the file that it is written by, one that is open for reading
   /// alone, or a pipe that takes nothing until the program has ended, or has said by a file that it ignores SIGTERM, and is without a
   /// reader then. The program ran in all but the one that the system refuses, which the refusal says first and by its end; where that was
-  /// taken by another way it has none, and says that by its `mayStillRun`.
+  /// taken by another way it has none, and says that by its `mayStillRun`. That it ran is a value of its own in each of these.
   @Test(arguments: ProgramOfAScore.allCases)
   func aScoreThatCannotBeWrittenBackIsToldWithTheEndOfAProgramThatRan(program: ProgramOfAScore)
     throws
@@ -2515,17 +2515,19 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
     let lines = try startedWithAScoreOf500 {
       .startsOneWhoseScoreCannotBeWrittenBack(file: $0, program: program)
     }
-    try #require(lines.count == 7, "\(lines)")
+    try #require(lines.count == 8, "\(lines)")
     let pid = lines[1].split(separator: " ").last ?? ""
     #expect(
-      [lines[0], lines[4]] == ["no child is left: true", "the score is 900"], "\(lines)")
+      [lines[0], lines[5]] == ["no child is left: true", "the score is 900"], "\(lines)")
     #expect(lines[3] == "its end is taken elsewhere: \(program == .hasItsEndTaken)")
+    let hasRun = program != .isRefused
+    #expect(lines[4] == "its program ran: \(hasRun), and with other words: \(hasRun)")
     // between the words on the score and what follows from it
     var saidOfItsEnd = ""
     if program == .ignoresSIGTERM { saidOfItsEnd = "\(saidOfTheKillWithTheAdvice(of: "It")). " }
     if program == .hasItsEndTaken {
       // its number is known to nobody but the library
-      let number = try #require(lines[5].firstMatch(of: /What the program ([0-9]+) left/)?.output.1)
+      let number = try #require(lines[6].firstMatch(of: /What the program ([0-9]+) left/)?.output.1)
       let left = MayStillRun(program: Int32(number), isEndTakenElsewhere: true)
       saidOfItsEnd = "\(left). "
     }
@@ -2567,14 +2569,59 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
       }
     #expect(lines[2] == "its end is given: \(end)")
     #expect(
-      lines[5] == "refused: \(start)"
+      lines[6] == "refused: \(start)"
         + "the score by which the kernel chooses what it kills out of memory was raised to 900 for this start, for this process "
         + "too, and could not be set back to 500: \(systemsWords). \(saidOfItsEnd)"
         + "This process is now among the first that the kernel kills, and what it starts by another way too: write it back by echo "
         + "500 > /proc/\(pid)/oom_score_adj run as root, or start this process again")
-    #expect(lines[6] == "cleaned up")
+    #expect(lines[7] == "cleaned up")
+  }
+
+  /// The folder of what the program printed cannot be removed too, but by root, so that the refusal is made of two.
+  @Test func anAttemptThatIsRefusedForTheScoreSaysThatItsProgramRanAlsoWhereItsFolderIsLeft()
+    throws
+  {
+    try inFolder { folder in
+      let file = "\(folder)/file"
+      let text = try textInOneLog(
+        of: try testProgram(
+          in: .attemptsOneWhoseScoreCannotBeWrittenBack(
+            file: file, script: closingAFolderInItsOwn + "exit 0")))
+      let itsFolder = try String(contentsOfFile: file, encoding: .utf8)
+      defer {
+        unsafe chmod("\(itsFolder)/in", 0o700)
+        try? FileManager.default.removeItem(atPath: itsFolder)
+      }
+      #expect(
+        text.hasPrefix(
+          "its end is given: exit status 0\nits program ran: true, and with other words: true\na folder is left: \(isNotRoot)\nrefused: perl "
+        ), "\(text)")
+      #expect(
+        text.contains(" was started, and ended by itself with exit status 0 before this start"),
+        "\(text)")
+    }
   }
 #endif
+
+/// Each but the first is of a program that was started, one with an `end` and one with a `mayStillRun` that names the program, as the
+/// refusal of a start whose program ran may have either.
+@Test func noRefusalButThatOfAStartWhoseProgramRanSaysThatItIsOfOne() throws {
+  let refusals = [
+    #expect(throws: Refused.self) {
+      _ = try Running(["no-such-program-of-the-tests"], output: nowhere, errors: nowhere)
+    },
+    #expect(throws: Refused.self) { try run(["false"], output: nowhere, errors: nowhere) },
+    #expect(throws: Refused.self) {
+      let program = try Running(["true"], output: nowhere, errors: nowhere)
+      let pid = program.pid
+      try #require(waitpid(pid, nil, 0) == pid)
+      _ = try program.wait(stoppingAfter: timeThatOnlyAFaultTakes)
+    },
+  ]
+  #expect(refusals.map { $0?.end } == [nil, .exited(1), nil])
+  #expect(refusals.map { $0?.mayStillRun?.isEndTakenElsewhere } == [nil, nil, true])
+  #expect(refusals.map { $0?.isOfAStartWhoseProgramRan } == [false, false, false])
+}
 
 /// The program itself ends when it is asked to: what it started, in its group or in one of its own, has to be killed.
 @Test(arguments: ["", "setpgrp(0, 0);"])

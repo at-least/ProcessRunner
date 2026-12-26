@@ -313,10 +313,11 @@ public struct Running: ~Copyable, Sendable {
   /// starts one. The program starts with this process's own score where the system lets that be read or raised by nobody, or
   /// has no file left to open for it. Where this process cannot be given its own score back, the program is ended and the
   /// start is refused, as this process would be among the first that is killed with no word of it. The program ran then: it may have
-  /// done some of its work, or all of it, and the files of `output` and `errors` were emptied for it. So what this start throws has the
-  /// program's end as its `end`: the `.stoppedByThisProcess` of one that this ended, and its own where it had ended by itself before,
-  /// `.exited(0)` too. No other refusal of a start has an `end`, as nothing ran. Where this process took the program's end by another way
-  /// by then there is none, and `MayStillRun.isEndTakenElsewhere` says that.
+  /// done some of its work, or all of it, and the files of `output` and `errors` were emptied for it. So
+  /// `Refused.isOfAStartWhoseProgramRan` is true of what this start throws then, and of nothing else that a start throws, as nothing ran
+  /// there. That refusal has the program's end as its `end`: the `.stoppedByThisProcess` of one that this ended, and its own where it had
+  /// ended by itself before, `.exited(0)` too. No other refusal of a start has an `end`. Where this process took the program's end by
+  /// another way by then there is none, and `MayStillRun.isEndTakenElsewhere` says that.
   ///
   /// The first start in a process calls `handleSignals()`, which says what signals it takes, and is refused where that throws. What
   /// becomes of the start and of the program at such a signal: see `AtASignal`. A start after one that is of no words, in no such
@@ -550,7 +551,7 @@ public struct Running: ~Copyable, Sendable {
     }
   }
 
-  /// The one refusal of a start whose program ran, so the one with an `end`: "cannot start" would say that nothing was done.
+  /// The one refusal of a start whose program ran, so the one that says so by its value: "cannot start" would say that nothing was done.
   private static func refusal(
     of words: [String], whichRan ended: Ended, for scoreNotSetBack: ScoreNotSetBack
   ) -> Refused {
@@ -560,18 +561,19 @@ public struct Running: ~Copyable, Sendable {
     let program = firstWords(of: words)
     if ended.isTaken {
       return Refused(
-        "\(program) was started and was to be ended again: \(cause)", mayStillRun: ended.mayStillRun
-      )
+        "\(program) was started and was to be ended again: \(cause)",
+        mayStillRun: ended.mayStillRun,
+        isOfAStartWhoseProgramRan: true)
     }
     guard let own = ended.endBefore else {
       return Refused(
         "\(program) was started and is ended again, and may have done some of its work by then: \(cause)",
-        end: .stoppedByThisProcess(ended.stop))
+        end: .stoppedByThisProcess(ended.stop), isOfAStartWhoseProgramRan: true)
     }
     return Refused(
       "\(program) was started, and ended by itself with "
         + own.followed(by: " before this start was to end it again: \(cause)", or: nil),
-      end: own, mayStillRun: ended.mayStillRun)
+      end: own, mayStillRun: ended.mayStillRun, isOfAStartWhoseProgramRan: true)
   }
 
   /// Of a program that is in the list that the handler reads.

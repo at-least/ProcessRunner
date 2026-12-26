@@ -1099,6 +1099,54 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
       if let refused = error as? Refused {
         sayTheEnd(of: refused)
         print("its end is taken elsewhere: \(refused.mayStillRun?.isEndTakenElsewhere == true)")
+        sayWhetherItsProgramRan(refused)
+      }
+      throw error
+    }
+  }
+
+  /// By the value alone, of the refusal and of it with other words.
+  func sayWhetherItsProgramRan(_ refused: Refused) {
+    let reworded = refused.replacingDescription(with: "other words")
+    print(
+      "its program ran: \(refused.isOfAStartWhoseProgramRan), and with other words: \(reworded.isOfAStartWhoseProgramRan)"
+    )
+  }
+
+  /// Has `attempt` start the script, in perl, with the file as its first word. The start holds until something opens the program's input,
+  /// which another thread does once the start has raised the score and is kept from writing it back; the start goes on from the write
+  /// only once the program has ended by itself, and is refused then.
+  func attemptOneWhoseScoreCannotBeWrittenBack(_ script: String, _ file: String) throws {
+    _ = signal(SIGPIPE, SIG_IGN)
+    // it was itself started with the score that a start raises
+    try Data("500".utf8).write(to: scoreOfThisProcess)
+    let input = try pipesOfAStart(beside: file).input
+    let isDone = DispatchSemaphore(value: 0)
+    Thread {
+      do {
+        try waitForTheFile("the score that a start raises") {
+          (try? String(contentsOf: scoreOfThisProcess, encoding: .utf8)) == "900\n"
+        }
+        let closeTheReader = try haveTheScoreWaitToBeWrittenBack()
+        defer { closeTheReader() }
+        // the start has the program open it, before or after this
+        while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
+        // the one child of this process, which is left to be waited for
+        var end = unsafe siginfo_t()
+        let status = unsafe waitid(P_ALL, 0, &end, WEXITED | WNOWAIT)
+        if status != 0 { print("the program was not waited for: \(errno)") }
+      } catch {
+        print("meanwhile: \(error)")
+        while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
+      }
+      isDone.signal()
+    }.start()
+    defer { isDone.wait() }
+    do { print("it gave \(try attempt(["perl", "-e", script, file], input: input))") } catch {
+      if let refused = error as? Refused {
+        sayTheEnd(of: refused)
+        sayWhetherItsProgramRan(refused)
+        print("a folder is left: \(refused.folderOfWhatWasPrinted != nil)")
       }
       throw error
     }
@@ -2430,6 +2478,8 @@ func work() throws {
         }
         return {}
       }
+    case .attemptsOneWhoseScoreCannotBeWrittenBack(let file, let script):
+      try attemptOneWhoseScoreCannotBeWrittenBack(script, file)
     case .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed(let file):
       if let file { try writeScriptOfNoInterpreter(to: file) }
       let own = dup(1)
