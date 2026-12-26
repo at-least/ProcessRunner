@@ -6,6 +6,9 @@ import ProcessRunner
 public enum LimitOfThisProcess: Sendable {
   case ofProcesses
   case ofOpenFiles
+  /// The seconds of the processor that it has used since it began, and not those that a busy machine held it. The system ends it by
+  /// SIGXCPU once they are used up: for a test in a process of its own of what a fault would have go on without an end.
+  case ofSecondsOfTheProcessor
 
   /// Lowers the limit that holds, the soft one, and gives what puts it back.
   ///
@@ -63,6 +66,7 @@ public enum LimitOfThisProcess: Sendable {
       switch self {
       case .ofProcesses: RLIMIT_NPROC
       case .ofOpenFiles: RLIMIT_NOFILE
+      case .ofSecondsOfTheProcessor: RLIMIT_CPU
       }
     }
   #else
@@ -70,6 +74,7 @@ public enum LimitOfThisProcess: Sendable {
       switch self {
       case .ofProcesses: __rlimit_resource_t(__RLIMIT_NPROC.rawValue)
       case .ofOpenFiles: __rlimit_resource_t(RLIMIT_NOFILE.rawValue)
+      case .ofSecondsOfTheProcessor: __rlimit_resource_t(RLIMIT_CPU.rawValue)
       }
     }
   #endif

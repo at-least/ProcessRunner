@@ -13,8 +13,9 @@ func otherGroups(
   var chosen: Set<pid_t> = []
   var spared: Set<pid_t> = [pid, getpgrp()]
   var next = [(pid: pid, isChosen: false)]
+  var met = NumbersMet(from: pid)
   while let parent = next.popLast() {
-    for child in children[parent.pid] ?? [] {
+    for child in children[parent.pid] ?? [] where met.isNew(child.pid) {
       let isChosen = parent.isChosen || isChosen(child.pid)
       next.append((child.pid, isChosen))
       if isChosen { chosen.insert(child.group) } else { spared.insert(child.group) }
@@ -28,12 +29,26 @@ func otherGroups(
 func processes(startedBy pid: pid_t, among rows: [ProcessRow]) -> [ProcessRow] {
   let children = Dictionary(grouping: rows, by: \.parent)
   var found: [ProcessRow] = []
-  var next = children[pid] ?? []
+  var met = NumbersMet(from: pid)
+  var next = [pid]
   while !next.isEmpty {
-    found += next
-    next = next.flatMap { children[$0.pid] ?? [] }
+    let started = next.flatMap { children[$0] ?? [] }.filter { met.isNew($0.pid) }
+    found += started
+    next = started.map(\.pid)
   }
   return found
+}
+
+/// The numbers that a walk from parent to child has come to, so that it goes on from each once. The rows are read one after another and
+/// not at one moment: where a process has ended meanwhile, and its number was given to one that a descendant of its started, each of the
+/// two is read as started by the other, and the walk would go round for ever.
+private struct NumbersMet {
+  private var met: Set<pid_t>
+
+  init(from first: pid_t) { met = [first] }
+
+  /// True the first time that it is asked of a number, but of the one that the walk began from.
+  mutating func isNew(_ pid: pid_t) -> Bool { met.insert(pid).inserted }
 }
 
 /// What the program `pid` had started and what those had, as `before` was read as a signal came. None where `pid` was another

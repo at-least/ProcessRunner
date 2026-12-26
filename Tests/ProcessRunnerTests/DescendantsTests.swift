@@ -123,6 +123,47 @@ import Testing
   #expect(groupsLeft(of: processes(startedBy: 10, among: before), to: now) == [12, 15])
 }
 
+/// Rows of which one was read before its number was given again, and another after that. In each the process 10 had started 11, which had
+/// started 12, and each leads a group of its own.
+private let looksThatHoldACycle: [(what: String, rows: [ProcessRow])] = [
+  (
+    "12 has started the one that has the first's number",
+    [leading(11, startedBy: 10), leading(12, startedBy: 11), leading(10, startedBy: 12)]
+  ),
+  (
+    "12 has started one that has the number of 11",
+    [leading(11, startedBy: 10), leading(12, startedBy: 11), leading(11, startedBy: 12)]
+  ),
+  (
+    "the first is its own parent",
+    [leading(10, startedBy: 10), leading(11, startedBy: 10), leading(12, startedBy: 11)]
+  ),
+  (
+    "12 is its own parent",
+    [leading(11, startedBy: 10), leading(12, startedBy: 11), leading(12, startedBy: 12)]
+  ),
+]
+
+private func leading(_ pid: Int32, startedBy parent: Int32) -> ProcessRow {
+  ProcessRow(pid: pid, parent: parent, group: pid, hasEnded: 0, started: 1)
+}
+
+/// In a process of its own, which the system ends where a walk goes round: it would take all the memory there is.
+@Test func aWalkFromParentToChildComesToEachNumberOnceWhereTheRowsHoldACycle() async {
+  await #expect(processExitsWith: .success) {
+    _ = try LimitOfThisProcess.ofSecondsOfTheProcessor.lower(to: 10)
+    for (what, rows) in looksThatHoldACycle {
+      #expect(processes(startedBy: 10, among: rows).map(\.pid) == [11, 12], "\(what)")
+      #expect(otherGroups(startedBy: 10, among: rows) == [11, 12], "\(what)")
+      #expect(
+        otherGroups(startedBy: 10, among: rows, where: { $0 == 12 }) == [12], "\(what)")
+      #expect(
+        groupsLeft(of: [leading(11, startedBy: 10)], to: rows).subtracting([10]) == [11, 12],
+        "\(what)")
+    }
+  }
+}
+
 /// The program 10, as it is found by a look after a signal and by the one that the handler made as that came. In that the process 10 had
 /// started 11, which leads a group of its own.
 private let looksAtTheProgram:
