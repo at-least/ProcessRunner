@@ -1,6 +1,7 @@
 import Foundation
 import ProcessTable
 import SharedByTheTests
+import Synchronization
 import Testing
 
 @testable import ProcessRunner
@@ -66,3 +67,34 @@ func aStoppedChildHasNotEndedAndItsEndIsReadOnceItHas(isKilledAsItIsStopped: Boo
   let atItsEnd = try read()
   #expect(atItsEnd == (isKilledAsItIsStopped ? [1, 1, SIGKILL] : [1, 0, 7]))
 }
+
+#if os(Linux)
+  /// glibc's own waitid ends a thread that is to be cancelled, in a signal's handler too, and every wait of the process would then
+  /// wait for good for the programs to be asked to end.
+  @Test func theEndOfAChildIsReadOnAThreadThatIsToBeCancelled() throws {
+    let program = try Running(sleeping, output: .file("/dev/null"), errors: .file("/dev/null"))
+    childReadToBeCancelled.store(program.pid, ordering: .sequentiallyConsistent)
+    var thread = pthread_t()
+    let status = unsafe pthread_create(
+      &thread, nil,
+      { _ in
+        pthread_cancel(pthread_self())
+        var end = ChildEnd()
+        let pid = childReadToBeCancelled.load(ordering: .sequentiallyConsistent)
+        let read = unsafe readChildEnd(pid, &end)
+        statusReadToBeCancelled.store(read, ordering: .sequentiallyConsistent)
+        pthread_setcancelstate(Int32(PTHREAD_CANCEL_DISABLE), nil)
+        return nil
+      }, nil)
+    try #require(status == 0)
+    pthread_join(thread, nil)
+    let read = statusReadToBeCancelled.load(ordering: .sequentiallyConsistent)
+    #expect(read == 0, "readChildEnd gives 0 or -1: -2 says that its thread was ended in it")
+    let itsEnd = try program.howItEnded()
+    #expect(itsEnd == nil)
+  }
+
+  private let childReadToBeCancelled = Atomic<Int32>(0)
+  /// -2 until the call has given one.
+  private let statusReadToBeCancelled = Atomic<Int32>(-2)
+#endif
