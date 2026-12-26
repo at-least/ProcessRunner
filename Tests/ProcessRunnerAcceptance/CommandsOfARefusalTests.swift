@@ -169,6 +169,17 @@ func eachCommandToLookThatARefusalGivesShowsWhatItIsGivenFor(of text: TextWithCo
   }
 }
 
+/// The path is one word of the command, whatever stands in it: neither the "|" is a pipe nor the word behind it a program that the
+/// machine lacks, for which the command would not be run.
+@Test func aCommandIsRunWhosePathHasAQuoteAndThenABarInIt() throws {
+  try inFolder { folder in
+    let path = "\(folder)/it's a | no-such-program-of-the-tests"
+    try Data().write(to: URL(fileURLWithPath: path))
+    let looked = try LookByCommands(of: "look at it: ls -ld \(quoted(path))", toShow: [[path]])
+    #expect(looked.wrong + looked.notRun == [])
+  }
+}
+
 /// In a process of its own, as the limits and the umask are those of the process, and are as before again for the commands.
 @Test(
   .enabled(if: isNotRoot, "neither a limit of processes nor the rights of a folder hold for root"))
