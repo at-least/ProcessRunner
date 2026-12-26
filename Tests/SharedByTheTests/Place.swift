@@ -528,6 +528,7 @@ public enum PathReadInItsFolder: String, WordOfAFew {
   case programOfNoInterpreter, programThatIsATextInAFolder, inItsOwnPath, noProgramInAFolder
   case programInAFolder, errorsOfARefusedEnd, programWithNoRightToRun, programInAClosedFolder
   case folderInAClosedFolder
+  case closedFolderNamedAsAnOption, programWithNoRightToRunInAFolderNamedAsAnOption
 }
 
 /// What the program has the first pipe as.

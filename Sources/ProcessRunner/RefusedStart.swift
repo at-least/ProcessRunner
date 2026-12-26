@@ -369,8 +369,12 @@ func isOneFile(_ first: String, _ second: String) -> Bool {
   }
 #endif
 
-/// The path as it is where a shell reads it as one word, and in quotes where it would take it apart.
+/// The path as a word of a command that a shell runs: as it is where the shell reads it as one, and in quotes where it would take it apart or
+/// leave it out, as an empty one. With "./" before one that begins with "-", which the command would take for its options: it names the
+/// same file, and as no path from the root begins so, it is one that is read in the folder where the command is run.
 func quotedForAShell(_ path: String) -> String {
+  if path.isEmpty { return "''" }
+  let path = path.bytesBegin(with: "-") ? "./\(path)" : path
   let isPlain = path.utf8.allSatisfy { byte in
     switch byte {
     case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),

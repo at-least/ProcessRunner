@@ -1341,6 +1341,8 @@ func nameAPathReadInThisFolder(of use: PathReadInItsFolder) throws {
   case .outputThatIsAFolder: try run(ending, output: .file("folder"), errors: nowhere)
   case .outputInAClosedFolder: try run(ending, output: .file("closed/output"), errors: nowhere)
   case .closedFolder: try run(ending, in: "closed", output: nowhere, errors: nowhere)
+  case .closedFolderNamedAsAnOption:
+    try run(ending, in: "-closed", output: nowhere, errors: nowhere)
   case .folder: try run(ending, in: "folder", output: nowhere, errors: nowhere)
   case .folderInAClosedFolder:
     try run(ending, in: "closed/folder", output: nowhere, errors: nowhere)
@@ -1356,15 +1358,22 @@ func nameAPathReadInThisFolder(of use: PathReadInItsFolder) throws {
   case .errorsOfARefusedEnd:
     // a shell there may say that it cannot find where it is
     try run(["false"], output: nowhere, errors: .file("errors"))
-  case .programWithNoRightToRun:
-    let command = try commandOfTheRefusal(of: ["./text"], #/: (chmod .+?), run as /#)
-    // a shell there may say that it cannot find where it is, and give the right all the same: where it fails, its errors are thrown
-    _ = try answer(["sh", "-c", command])
-    print("once that was run it says \(try answer(["./text"]))")
+  case .programWithNoRightToRun: try startOnceItsRefusalIsMended("./text", by: "./text")
+  case .programWithNoRightToRunInAFolderNamedAsAnOption:
+    // an interpreter takes a path that begins so for its options
+    try startOnceItsRefusalIsMended("-folder/text", by: "./-folder/text")
   case .programInAClosedFolder:
     let command = try commandOfTheRefusal(of: ["./closed/tool"], #/\((ls -ld .+?) shows /#)
     print("\(command) shows \(try answer(["sh", "-c", command]).prefix(10))")
   }
+}
+
+/// Of a program that this process may not run, by the command that the refusal gives. It is started by `path` then, which names the same file.
+func startOnceItsRefusalIsMended(_ program: String, by path: String) throws {
+  let command = try commandOfTheRefusal(of: [program], #/: (chmod .+?), run as /#)
+  // a shell there may say that it cannot find where it is, and give the right all the same: where it fails, its errors are thrown
+  _ = try answer(["sh", "-c", command])
+  print("once that was run it says \(try answer([path]))")
 }
 
 /// Prints the refusal of a start of those words, and gives the command in it, to be run in the folder of this process, as that says.

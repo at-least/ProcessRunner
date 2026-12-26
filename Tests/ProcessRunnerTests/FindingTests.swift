@@ -263,6 +263,16 @@ func aPathIsOneWordOfAShellAsARefusalShowsIt(path: String) throws {
   }
 }
 
+/// "-x" is one word already, but one that each command takes for its options.
+@Test(arguments: [
+  ("", "<>"), ("-x", "<./-x>"), ("-it's here/x", "<./-it's here/x>"), ("--", "<./-->"),
+  ("a/-x", "<a/-x>"), ("/-x", "</-x>"),
+])
+func aPathIsNoOptionOfTheCommandThatARefusalShowsItIn(path: String, read: String) throws {
+  let printed = try answer(["sh", "-c", "printf '<%s>' \(quotedForAShell(path))"])
+  #expect(printed == read)
+}
+
 /// What it says of a program that the system refused with EPERM, which no program at hand is refused with.
 private func refusalWithEPERM(output: OutputDestination, errors: OutputDestination) -> String {
   RefusedStart(

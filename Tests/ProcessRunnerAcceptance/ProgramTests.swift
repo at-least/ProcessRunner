@@ -281,6 +281,13 @@ private let saidInAFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] 
       + "an access list or one of SELinux; or give the path of a file that this process may run. The path ./text \(runTheseThere)\n"
       + "once that was run it says the text here\nthe work went on"
   ),
+  (
+    .programWithNoRightToRunInAFolderNamedAsAnOption,
+    "refused: cannot start -folder/text: -folder/text is a file that this process may not run: chmod a+x ./-folder/text, run as its "
+      + "owner or as root, lets this process run it, unless its disk is mounted to run nothing (noexec) or another rule of the system's "
+      + "refuses it, as an access list or one of SELinux; or give the path of a file that this process may run. The path -folder/text "
+      + "\(runTheseThere)\nonce that was run it says the text here\nthe work went on"
+  ),
   (.inItsOwnPath, "refused: \(refusalOfAnEmptyFolder)"),
   (.outputByALinkToNothing, "refused: \(notOpened("dangling", as: "output"))"),
   (
@@ -317,6 +324,11 @@ private let saidOfAClosedFolder: [(use: PathReadInItsFolder, said: String)] = [
     .closedFolder,
     "refused: \(endingAtOnce) in closed: Permission denied: it is the folder it is to start in that this process cannot "
       + "enter: give it the right to (ls -ld closed shows who has it), or, in the code of this call, give in: another folder. The path closed \(runTheseThere)"
+  ),
+  (
+    .closedFolderNamedAsAnOption,
+    "refused: \(endingAtOnce) in -closed: Permission denied: it is the folder it is to start in that this process cannot "
+      + "enter: give it the right to (ls -ld ./-closed shows who has it), or, in the code of this call, give in: another folder. The path -closed \(runTheseThere)"
   ),
   (
     .folderInAClosedFolder,
@@ -428,7 +440,8 @@ private func saidByThePlace(of use: PathReadInItsFolder, startedBy starter: [Str
       of: [
         "sh", "-c",
         #"cd "$1" && "# + andIntoIt
-          + #" && mkdir -m 0 closed && printf '#!/no-such-folder-of-the-tests/sh\n' > of-none && chmod +x of-none && "#
+          + #" && mkdir -m 0 closed ./-closed && mkdir ./-folder && printf '#!/bin/sh\necho the text here\n' > ./-folder/text && "#
+          + #"printf '#!/no-such-folder-of-the-tests/sh\n' > of-none && chmod +x of-none && "#
           + "shift 2 && " + withProgramsOfItsOwn,
         "sh", folder, deepName,
       ] + starter + (try testProgram(in: .namesAPathThatIsReadInTheFolderItRunsIn(of: use))))
