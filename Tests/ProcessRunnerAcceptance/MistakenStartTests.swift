@@ -432,6 +432,20 @@ func aLongWordThatHoldsANULIsShownByAPartOfItAroundTheFirst(beginningWith one: S
       + "\"\(beginning)\" \(first): \(splitOrGive("word"))")
 }
 
+/// All of it where it has no more than 400 bytes, and else its last 400, though the NUL stands less than 200 before its end.
+@Test func aWordWhoseNULStandsNearItsEndIsShownWholeOrByItsLast400Bytes() {
+  func a(_ count: Int) -> String { String(repeating: "a", count: count) }
+  for (word, shown) in [
+    ("\(a(300))\0\(a(99))", "\(a(300))\\0\(a(99))"), ("\(a(399))\0", "\(a(399))\\0"),
+    ("\(a(400))\0", "…\(a(399))\\0"), ("\(a(900))\0\(a(99))", "…\(a(300))\\0\(a(99))"),
+  ] {
+    let refused = refusal { try run(["true", word], output: nowhere, errors: nowhere) } ?? "none"
+    #expect(
+      refused.contains("word 2 of its words, \"\(shown)\" (\(word.utf8.count) bytes), holds a NUL"),
+      "\(refused)")
+  }
+}
+
 /// As no refusal shows a word past the twelfth, which may be a secret.
 @Test func aWordPastTheTwelfthThatHoldsANULIsRefusedByItsNumberAndItsLengthAlone() {
   let words = ["true"] + (2...12).map(String.init)
