@@ -242,6 +242,27 @@ func aPathIsOneWordOfAShellAsARefusalShowsIt(path: String) throws {
   #expect(Array(read.output.utf8) == Array("<\(path)>".utf8))
 }
 
+/// The system is asked by opening the name, as what a start is refused for rests on the same: one that is opened and not seen would have
+/// the file of the input emptied, and one that is seen and not opened would be told as a descriptor that is closed.
+@Test func aNameIsTakenForOneOfADescriptorWhereTheSystemOpensItByThat() throws {
+  let held = unsafe open("/dev/null", O_RDWR | O_CLOEXEC)
+  try #require(held > 0)
+  defer { close(held) }
+  let names = [
+    "\(held)", "0\(held)", "00\(held)", "+\(held)", "-\(held)", "-1", "\(held) ", "\(held)a", "",
+  ]
+  #if os(Linux)
+    let folders = ["/dev/fd/", "/proc/self/fd/"]
+  #else
+    let folders = ["/dev/fd/"]
+  #endif
+  for path in folders.flatMap({ folder in names.map { folder + $0 } }) {
+    let opened = unsafe open(path, O_RDWR | O_CLOEXEC)
+    if opened != -1 { close(opened) }
+    #expect(path.descriptorItNames == (opened == -1 ? nil : held), "\(path)")
+  }
+}
+
 /// What it says of a program that the system refused with EPERM, which no program at hand is refused with.
 private func refusalWithEPERM(output: OutputDestination, errors: OutputDestination) -> String {
   RefusedStart(

@@ -238,8 +238,19 @@ extension String {
     let byNumber = ["/dev/fd/", "/proc/self/fd/"].first { bytesBegin(with: $0) }
     return byName?.1
       ?? byNumber.flatMap {
-        Int32(String(decoding: utf8.dropFirst($0.utf8.count), as: UTF8.self))
+        String(decoding: utf8.dropFirst($0.utf8.count), as: UTF8.self).numberOfADescriptor
       }
+  }
+
+  /// Of a name in the folder that has a file for each descriptor. Nil where the system has no file of that name: with a sign on neither,
+  /// and on Linux for digits that begin with 0 and are more than that. macOS opens "01" as 1.
+  private var numberOfADescriptor: Int32? {
+    let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
+    guard utf8.allSatisfy(digits.contains) else { return nil }
+    #if os(Linux)
+      if bytesBegin(with: "0"), !bytesAre("0") { return nil }
+    #endif
+    return Int32(self)
   }
 }
 

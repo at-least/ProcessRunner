@@ -211,6 +211,31 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
 #endif
 
 #if os(Linux)
+  /// Linux has no such file, where macOS opens /dev/fd/00 as 0.
+  @Test func aNameThatIsOfNoDescriptorIsToldAsAFileThatIsNotThere() throws {
+    try inFolder { folder in
+      let names = "\(folder)/names.txt"
+      try Data("b\na\n".utf8).write(to: URL(fileURLWithPath: names))
+      func notOpened(_ path: String, as use: String) -> String {
+        "cannot start sort or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: "
+      }
+      for input in ["/dev/fd/-1", "/proc/self/fd/+1"] {
+        #expect(
+          refusal { _ = try Running(["sort"], input: input, output: nowhere, errors: nowhere) }
+            == notOpened(input, as: "input")
+            + "no file is at that path: write it before this start, or, in the code of this call, give input: another file"
+        )
+      }
+      let refused = try #require(
+        refusal {
+          _ = try Running(["sort"], input: names, output: nowhere, errors: .file("/dev/fd/00"))
+        })
+      #expect(refused.hasPrefix(notOpened("/dev/fd/00", as: "errors")), "\(refused)")
+      let textOfNames = try String(contentsOfFile: names, encoding: .utf8)
+      #expect(textOfNames == "b\na\n")
+    }
+  }
+
   /// Its link is another name to the system, and the same text to Swift. A Mac's file system holds no two such names.
   @Test func aLinkWhoseNameDiffersFromTheInputsByItsBytesAloneIsNamedInTheRefusal() throws {
     try inFolder { folder in
