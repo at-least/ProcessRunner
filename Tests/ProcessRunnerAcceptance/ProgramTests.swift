@@ -1590,6 +1590,7 @@ func theCommandThatEndsAGroupOfAnotherUserIsOneThatEachShellTakes(shell: String)
         == notStarted)
     #expect(refusal { _ = try attempt(sleeping, stoppingAfter: bound) } == notStarted)
     #expect(refusal { _ = try attemptInBytes(sleeping, stoppingAfter: bound) } == notStarted)
+    #expect(refusal { _ = try attemptInOneLog(sleeping, stoppingAfter: bound) } == notStarted)
     #expect(refusal { _ = try answer(sleeping, stoppingAfter: bound) } == notStarted)
   }
   #expect(
