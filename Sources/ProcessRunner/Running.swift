@@ -287,7 +287,8 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Starts the program `words` name, its first looked for on the PATH of `environment`, the variables it starts with:
-  /// refused where they hold none, unless that word has a "/" and so needs none. It is given them sorted by the bytes of
+  /// refused where they hold none, unless that word has a "/" and so needs none, and with no look where it is empty, "." or "..",
+  /// which is the name of no file. It is given them sorted by the bytes of
   /// their names. An entry of that PATH that is not from the root is read in the folder the program starts in. A program
   /// found by such an entry is started by the entry with its name behind it, "bin/tool", or by "./tool" for an empty entry,
   /// and not by a path from the root, and a script has that "bin/tool" or "./tool" as its `$0`. The program has `input`,
@@ -1370,6 +1371,12 @@ private func fileThatStarts(
   of environment: ProgramEnvironment
 ) throws(Refused) -> String {
   if let folder { try refuseWhereThatIsNoFolder(folder) }
+  // no folder holds a file of such a name, so that no look on a PATH would find one, and to install it mends nothing
+  if ["", ".", ".."].contains(where: program.bytesAre) {
+    throw Refused(
+      "the program is given as \"\(program)\", which is the name of no file in a folder: give the program's name, which is looked for on "
+        + "the PATH, or the path of its file")
+  }
   // one named with a "/" is looked for on no PATH
   guard let path = program.bytesHold("/") ? "" : variables.value(of: "PATH") else {
     // whoever runs a tool that is built on this library has no call to change

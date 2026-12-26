@@ -64,6 +64,44 @@ private func end(of waited: consuming Waited) -> End? {
   }
 }
 
+/// None of the three is a file in a folder, so to install it mends nothing: a caller that tells how a program is installed goes by
+/// `notOnThePath`, which is nil. With a PATH and with none.
+@Test(arguments: ["", ".", ".."], [["PATH": "/usr/bin:/bin"], [:]])
+func aProgramWhoseNameIsThatOfNoFileIsRefusedWithWhatWasGivenAndNotAsOneToInstall(
+  name: String, variables: [String: String]
+) throws {
+  let environment = ProgramEnvironment.only(variables)
+  let calls: [(name: String, start: String, call: () throws -> Void)] = [
+    (
+      "Running", "cannot start \(name): ",
+      { _ = try Running([name], environment: environment, output: nowhere, errors: nowhere) }
+    ),
+    (
+      "run", "cannot start \(name): ",
+      { try run([name], environment: environment, output: nowhere, errors: nowhere) }
+    ),
+    ("attempt", "cannot start \(name): ", { _ = try attempt([name], environment: environment) }),
+    (
+      "attemptInBytes", "cannot start \(name): ",
+      { _ = try attemptInBytes([name], environment: environment) }
+    ),
+    (
+      "attemptInOneLog", "cannot start \(name): ",
+      { _ = try attemptInOneLog([name], environment: environment) }
+    ),
+    ("answer", "cannot start \(name): ", { _ = try answer([name], environment: environment) }),
+    ("programOnPath", "", { _ = try programOnPath(name, environment: environment) }),
+  ]
+  for (called, start, call) in calls {
+    let refused = #expect(throws: Refused.self, "\(called)") { try call() }
+    #expect(
+      refused?.description
+        == "\(start)the program is given as \"\(name)\", which is the name of no file in a folder: give the program's name, which is "
+        + "looked for on the PATH, or the path of its file", "\(called)")
+    #expect(refused?.notOnThePath == nil, "\(called)")
+  }
+}
+
 @Test func aProgramRunsInTheFolderNamed() throws {
   try inFolder { folder in
     // Foundation's resolving takes /private off a path on macOS, and pwd -P does not
