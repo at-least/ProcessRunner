@@ -1178,8 +1178,10 @@ private var theEndsOfProgramsAreLost: String {
     of: ["perl", "-e", #"$SIG{CHLD} = "IGNORE"; exec @ARGV or die "$!""#]
       + (try testProgram(in: .startedWithSIGCHLDIgnored)))
   #if os(Linux)
-    // the start of the place's cleanup is refused too
-    #expect(text == "refused: cannot start sh -c exit 3: \(theEndsOfProgramsAreLost)")
+    // the start of the place's cleanup is refused too, and said
+    #expect(
+      text == "refused: cannot start sh -c exit 3: \(theEndsOfProgramsAreLost)\n"
+        + "the cleanup is refused: cannot start echo cleaned up: \(theEndsOfProgramsAreLost)")
   #else
     #expect(text == "its program ended with exit status 3\nthe work went on\ncleaned up")
   #endif

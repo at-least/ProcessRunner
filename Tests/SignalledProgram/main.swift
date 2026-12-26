@@ -386,7 +386,7 @@ func haveTheSystemTakeTheEndOfEachChild() -> () -> Void {
 }
 
 func waitedForElsewhereOnceTheCallHasSentASignal(
-  _ call: CallWhoseProgramsEndIsTaken, _ file: String
+  _ call: CallWhoseProgramsEndIsTaken, beside file: String
 ) throws {
   // a time that no call is to wait out: each throws as soon as the end is taken
   let program = try Running(
@@ -483,27 +483,19 @@ let writingToBothOutputs = [
   "sh", "-c", "echo the program\\'s output; echo the program\\'s error >&2; exit ${1:-0}", "sh",
 ]
 
-/// Holds until the program has written the file, and refuses after `timeThatOnlyAFaultTakes`.
-func waitForTheFile(_ path: String, _ isWritten: () throws -> Bool) throws {
-  let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
-  while try !isWritten() {
-    if ContinuousClock.now > limit {
-      throw Refused(
-        "\(path) is not written after \(timeThatOnlyAFaultTakes): look at the program of \(place)"
-      )
-    }
-    usleep(10_000)
+/// Holds until `isSo` gives true, for what is waited for that is not a file's being there (`waitForFile`): `what` says it, for
+/// the refusal after `timeThatOnlyAFaultTakes`.
+func holdUntilSo(_ what: String, _ isSo: () throws -> Bool) throws {
+  try waitUntil(isSo) {
+    "after \(timeThatOnlyAFaultTakes) it is still not so that \(what): look at the program of \(place)"
   }
 }
 
-func untilReady(beside file: String) throws {
-  let ready = "\(file).ready"
-  try waitForTheFile(ready) { FileManager.default.fileExists(atPath: ready) }
-}
+func untilReady(beside file: String) throws { try waitForFile("\(file).ready") }
 
 /// The file is there before what is written into it is.
 func untilItHoldsText(_ file: String) throws {
-  try waitForTheFile(file) {
+  try holdUntilSo("\(file) holds text") {
     (try? String(contentsOfFile: file, encoding: .utf8))?.isEmpty == false
   }
 }
@@ -807,7 +799,9 @@ func sayWhat(_ call: CallThatGivesText, givesOfOnePastItsBoundThatHasEndedWith s
   /// Its program prints 60 MiB and leaves a process, which makes the file shorter once the call has read some of it: it holds this
   /// process at short intervals (SIGSTOP), and reads in /proc how much that has read by then. It writes to the file
   /// whether it came to that before all was read.
-  func giveATextThatIsMadeShorterAsItIsRead(by call: CallThatGivesText, _ file: String) throws {
+  func giveATextThatIsMadeShorterAsItIsRead(by call: CallThatGivesText, writingTo file: String)
+    throws
+  {
     let script = #"""
       my ($own, $size) = (getppid, 60 << 20);
       sub say_it { open(my $f, ">", "$ARGV[0].part"); print $f $_[0]; close $f; rename "$ARGV[0].part", $ARGV[0] }
@@ -929,13 +923,14 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     #else
       let numberOfKill: UInt64 = 129
     #endif
-    func step(_ code: UInt64, _ value: UInt64, orSkip skipped: UInt64 = 0) -> UInt64 {
+    func step(_ code: UInt64, value: UInt64, orSkip skipped: UInt64 = 0) -> UInt64 {
       code | skipped << 24 | value << 32
     }
     let steps = [
-      step(load, 0), step(jumpWhereEqual, numberOfKill, orSkip: 3),
-      step(load, 16), step(jumpWhereEqual, UInt64(UInt32(bitPattern: -group)), orSkip: 1),
-      step(returned, 0x0005_0000 | UInt64(EPERM)), step(returned, 0x7fff_0000),
+      step(load, value: 0), step(jumpWhereEqual, value: numberOfKill, orSkip: 3),
+      step(load, value: 16),
+      step(jumpWhereEqual, value: UInt64(UInt32(bitPattern: -group)), orSkip: 1),
+      step(returned, value: 0x0005_0000 | UInt64(EPERM)), step(returned, value: 0x7fff_0000),
     ]
     let isSet = steps.withUnsafeBufferPointer { steps in
       // the number of the steps, and where they are
@@ -1067,7 +1062,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
 
   /// Holds back the end of a program that `goOnPastAKilledProgramThatIsNotOver` kills: Linux gives the end of a process that
   /// is traced to who traces it, and to its parent only after that. So it is as one that takes long to be over.
-  func holdBackTheEndOfTheProgramOfAnotherPlace(endedBy call: EndOfOneHeldBack, _ file: String)
+  func holdBackTheEndOfTheProgramOfAnotherPlace(endedBy call: EndOfOneHeldBack, beside file: String)
     throws
   {
     let ptrace = try ofTheCLibrary("ptrace", as: Ptrace.self)
@@ -1087,9 +1082,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
       )
     }
     try letItEnd(beside: file)
-    try waitForTheFile("\(file).let-go") {
-      FileManager.default.fileExists(atPath: "\(file).let-go")
-    }
+    try waitForFile("\(file).let-go")
     guard waitpid(program, nil, 0) == program else {
       throw Refused("cannot wait for the program that is traced: \(errno)")
     }
@@ -1131,8 +1124,10 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     }.start()
     defer {
       isDone.wait()
-      let score = (try? String(contentsOf: scoreOfThisProcess, encoding: .utf8)) ?? "not read"
-      print("the score is \(score.split(separator: "\n").joined())")
+      do {
+        let score = try String(contentsOf: scoreOfThisProcess, encoding: .utf8)
+        print("the score is \(score.split(separator: "\n").joined())")
+      } catch { print("the score is not read: \(error)") }
     }
     do {
       defer { isOver.signal() }
@@ -1175,7 +1170,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     let isRefused = Atomic<Bool>(false)
     Thread {
       do {
-        try waitForTheFile("the score that a start raises") {
+        try holdUntilSo("a start has raised the score, or is refused") {
           try isRefused.load(ordering: .sequentiallyConsistent)
             || String(contentsOf: scoreOfThisProcess, encoding: .utf8) == "900\n"
         }
@@ -1248,14 +1243,14 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     close(another)
   }
 
-  func goOnPastAKilledProgramThatIsNotOver(endedBy call: EndOfOneHeldBack, _ file: String) throws {
+  func goOnPastAKilledProgramThatIsNotOver(endedBy call: EndOfOneHeldBack, beside file: String)
+    throws
+  {
     let program = try Running(
       sleeping, output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .zero)
     let pid = program.pid
     try Data("\(pid)".utf8).write(to: URL(fileURLWithPath: file), options: .atomic)
-    try waitForTheFile("\(file).may-end") {
-      FileManager.default.fileExists(atPath: "\(file).may-end")
-    }
+    try waitForFile("\(file).may-end")
     let began = ContinuousClock.now
     switch call {
     case .letGo: _ = consume program
@@ -1272,10 +1267,8 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     print("it was given 10 seconds to be over: \(ContinuousClock.now - began >= .seconds(10))")
     try Data().write(to: URL(fileURLWithPath: "\(file).let-go"))
     // nothing of the library is called from here on
-    try waitForTheFile("\(file).is-over") {
-      FileManager.default.fileExists(atPath: "\(file).is-over")
-    }
-    try waitForTheFile("the number of the program that is over") {
+    try waitForFile("\(file).is-over")
+    try holdUntilSo("no process has the number \(pid)") {
       kill(pid, 0) == -1 && errno == ESRCH
     }
     print("it was waited for with no further call")
@@ -1428,21 +1421,22 @@ func nameAPathReadInThisFolder(of use: PathReadInItsFolder) throws {
       print("it holds \(try FileManager.default.contentsOfDirectory(atPath: "temporary"))")
   #endif
   case .programInAClosedFolder:
-    let command = try commandOfTheRefusal(of: ["./closed/tool"], #/\((ls -ld .+?) shows /#)
+    let command = try commandOfTheRefusal(
+      of: ["./closed/tool"], matching: #/\((ls -ld .+?) shows /#)
     print("\(command) shows \(try answer(["sh", "-c", command]).prefix(10))")
   }
 }
 
 /// Of a program that this process may not run, by the command that the refusal gives. It is started by `path` then, which names the same file.
 func startOnceItsRefusalIsMended(_ program: String, by path: String) throws {
-  let command = try commandOfTheRefusal(of: [program], #/: (chmod .+?), run as /#)
+  let command = try commandOfTheRefusal(of: [program], matching: #/: (chmod .+?), run as /#)
   // a shell there may say that it cannot find where it is, and give the right all the same: where it fails, its errors are thrown
   _ = try answer(["sh", "-c", command])
   print("once that was run it says \(try answer([path]))")
 }
 
 /// Prints the refusal of a start of those words, and gives the command in it, to be run in the folder of this process, as that says.
-func commandOfTheRefusal(of words: [String], _ command: Regex<(Substring, Substring)>) throws
+func commandOfTheRefusal(of words: [String], matching command: Regex<(Substring, Substring)>) throws
   -> String
 {
   let nowhere = OutputDestination.file("/dev/null")
@@ -1633,7 +1627,7 @@ func work() throws {
     default: _ = try program.endWhatItStartedThenItself()
     }
   case .waitedForElsewhereOnceTheCallHasSentASignal(let file, let call):
-    try waitedForElsewhereOnceTheCallHasSentASignal(call, file)
+    try waitedForElsewhereOnceTheCallHasSentASignal(call, beside: file)
   case .waitedForElsewhereOnceItIsKilledForItsTime(let file, let isAfterASignal):
     try waitedForElsewhereOnceItIsKilledForItsTime(file, isAfterASignal: isAfterASignal)
   case .aSignalComesAfterOneWasWaitedForElsewhere(let file),
@@ -2093,8 +2087,12 @@ func work() throws {
     raiseSignal(.int)
     letItEndOnceItHoldsText(file)
     _ = try program.endWhatItStartedThenItself()
-    let sent = try? String(contentsOfFile: "\(file).itself", encoding: .utf8)
-    print("the program itself was sent: \(sent ?? "nothing")")
+    let itself = "\(file).itself"
+    // no file is made where no signal reached it
+    let sent =
+      FileManager.default.fileExists(atPath: itself)
+      ? try String(contentsOfFile: itself, encoding: .utf8) : "nothing"
+    print("the program itself was sent: \(sent)")
   case .theCleanupsProgramEndsByItselfAndLeavesAnotherGroup(let file):
     let script = """
       perl -e 'setpgrp(0, 0); open(F, ">$ARGV[0].part"); print F $$; close F; rename("$ARGV[0].part", $ARGV[0]);
@@ -2430,7 +2428,7 @@ func work() throws {
       descriptor: descriptor, removesItsFolder: removesItsFolder)
   #if os(Linux)
     case .givesATextThatIsMadeShorterAsItIsRead(let file, let call):
-      try giveATextThatIsMadeShorterAsItIsRead(by: call, file)
+      try giveATextThatIsMadeShorterAsItIsRead(by: call, writingTo: file)
   #endif
   case .givesWhatOnePrintedPastItsBoundThatHasEnded(let call, let status):
     try sayWhat(call, givesOfOnePastItsBoundThatHasEndedWith: status)
@@ -2518,9 +2516,9 @@ func work() throws {
       try holdUntilItHasEnded(program.pid)
       say(try program.end())
     case .holdsBackTheEndOfTheProgramOfAnotherPlace(let file, let call):
-      try holdBackTheEndOfTheProgramOfAnotherPlace(endedBy: call, file)
+      try holdBackTheEndOfTheProgramOfAnotherPlace(endedBy: call, beside: file)
     case .goesOnPastAKilledProgramThatIsNotOver(let file, let call):
-      try goOnPastAKilledProgramThatIsNotOver(endedBy: call, file)
+      try goOnPastAKilledProgramThatIsNotOver(endedBy: call, beside: file)
     case .startsOneWithAScoreOfItsOwn(let file, let score, let cannotBeWritten):
       let ofBoth = "cat /proc/self/oom_score_adj >&2; sh -c 'cat /proc/self/oom_score_adj >&2'"
       try startOneOfTheseWords(
@@ -2671,7 +2669,7 @@ func work() throws {
         defer { letFilesBeOpened() }
         for name in ["one", "two"] {
           let begun = "\(file).\(name)"
-          try waitForTheFile(begun) { FileManager.default.fileExists(atPath: begun) }
+          try waitForFile(begun)
         }
       }
       try letItEnd(beside: file)
@@ -2752,7 +2750,9 @@ func work() throws {
         errors: .ofThisProcess,
         endingWithin: timeThatOnlyAFaultTakes)
       // so that its number alone says that the processes could not be read
-      try waitForTheFile("the table") { try program.processes().count == 2 }
+      try holdUntilSo("the table holds two processes of the program") {
+        try program.processes().count == 2
+      }
       print("its number is \(program.pid)")
       let letFilesBeOpened = try leaveNoFileToOpen()
       defer { letFilesBeOpened() }
@@ -2773,7 +2773,9 @@ func work() throws {
           "sh", file,
         ], output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
       try untilReady(beside: file)
-      try waitForTheFile("the table") { try program.processes().count == 2 }
+      try holdUntilSo("the table holds two processes of the program") {
+        try program.processes().count == 2
+      }
       var letFilesBeOpened: (() -> Void)?
       defer { letFilesBeOpened?() }
       say(
@@ -2812,9 +2814,8 @@ func work() throws {
       _ = signal(SIGTERM, SIG_IGN)
       Thread {
         do {
-          try waitForTheFile("/proc/self/stat") {
-            (try? String(contentsOfFile: "/proc/self/stat", encoding: .utf8))?.contains(") Z ")
-              == true
+          try holdUntilSo("/proc/self/stat says that the main thread has ended") {
+            try String(contentsOfFile: "/proc/self/stat", encoding: .utf8).contains(") Z ")
           }
           try Data("\(getpid())".utf8).write(to: URL(fileURLWithPath: file), options: .atomic)
           sleep(UInt32(secondsThatAProgramRuns))
@@ -2857,7 +2858,9 @@ do {
   print("refused: \(error)")
 }
 // the cleanup of every place, which most reach after a signal
-try? run(
-  ["echo", "cleaned up"], output: .ofThisProcess, errors: .ofThisProcess,
-  stoppingAfter: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
+do {
+  try run(
+    ["echo", "cleaned up"], output: .ofThisProcess, errors: .ofThisProcess,
+    stoppingAfter: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
+} catch { print("the cleanup is refused: \(error)") }
 exit(interruptingSignal.map { 128 + $0 } ?? 0)
