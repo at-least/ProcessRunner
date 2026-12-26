@@ -136,6 +136,10 @@ struct RefusedStart {
       + "\(file.use.rawValue): another file. Or the system refused the program, and something has written to that file since this "
       + "start emptied it: look at the program with ls -l \(run) and file \(run), at what the system's manual says of this "
       + "error (man 2 execve), and at who writes to the file with \(showingWhoHolds(written))"
+      + (file.path.descriptorItNames == nil
+        ? ""
+        : ". Where these commands are run, \(written) names another file than in the program: give them the path of the file that "
+          + "the program has there")
       + whereTheCommandsAreRun(its) + whereTheCommandsAreRun(itsProgram)
   }
 

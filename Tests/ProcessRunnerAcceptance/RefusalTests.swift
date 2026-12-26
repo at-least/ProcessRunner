@@ -435,19 +435,47 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
     }
   }
 
+  /// Its descriptor, for the caller to close. The file holds "text".
+  private func aFileInMemoryThatMayNotBeEmptied() throws -> Int32 {
+    // Swift's Glibc has no name of it, nor of its numbers: MFD_CLOEXEC | MFD_ALLOW_SEALING, F_ADD_SEALS, F_SEAL_SHRINK
+    let found = try unsafe #require(dlsym(dlopen(nil, RTLD_NOW), "memfd_create"))
+    let makeAFileInMemory = unsafe unsafeBitCast(
+      found, to: (@convention(c) (UnsafePointer<CChar>, UInt32) -> Int32).self)
+    let sealed = unsafe makeAFileInMemory("sealed", 1 | 2)
+    try #require(sealed != -1)
+    let written = unsafe write(sealed, "text", 4)
+    try #require(written == 4)
+    try #require(fcntl(sealed, 1033, 2) == 0)
+    return sealed
+  }
+
+  /// The errors name the output, which is this process's own, so that the program has the very file. In a process of its own, as it
+  /// changes its output.
+  @Test func errorsThatNameAnOutputOfThisProcessThatMayNotBeEmptiedAreNamed() async {
+    await #expect(processExitsWith: .success) {
+      let (own, sealed) = (dup(1), try aFileInMemoryThatMayNotBeEmptied())
+      dup2(sealed, 1)
+      let refused = refusal {
+        try run(["true"], output: .ofThisProcess, errors: .file("/dev/stdout"))
+      }
+      dup2(own, 1)
+      let text = refused ?? "it was started"
+      #expect(
+        text.hasPrefix(
+          "cannot start true or open /dev/stdout: Operation not permitted: it has one of two causes, and which one is not known here. "
+            + "Either the file of its errors may be opened and not be emptied, "), "\(text)")
+      #expect(
+        text.hasSuffix(
+          ". Where these commands are run, /dev/stdout names another file than in the program: give them the path of the file that the "
+            + "program has there"), "\(text)")
+    }
+  }
+
   /// The file may be opened to be written, and not to be emptied, as the start opens it. The start did not come to the errors.
   @Test func anOutputThatMayNotBeEmptiedIsNamedAndTheErrorsFileIsNotMade() throws {
     try inFolder { folder in
-      // Swift's Glibc has no name of it, nor of its numbers: MFD_CLOEXEC | MFD_ALLOW_SEALING, F_ADD_SEALS, F_SEAL_SHRINK
-      let found = try unsafe #require(dlsym(dlopen(nil, RTLD_NOW), "memfd_create"))
-      let makeAFileInMemory = unsafe unsafeBitCast(
-        found, to: (@convention(c) (UnsafePointer<CChar>, UInt32) -> Int32).self)
-      let sealed = unsafe makeAFileInMemory("sealed", 1 | 2)
-      try #require(sealed != -1)
+      let sealed = try aFileInMemoryThatMayNotBeEmptied()
       defer { close(sealed) }
-      let written = unsafe write(sealed, "text", 4)
-      try #require(written == 4)
-      try #require(fcntl(sealed, 1033, 2) == 0)
       let (output, errors) = ("/proc/\(getpid())/fd/\(sealed)", "\(folder)/errors")
       let program = quoted(try programOnPath("true"))
       #expect(

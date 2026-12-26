@@ -214,6 +214,25 @@ private let causeNotKnown =
   "what mends it is not known here. Look at the program with ls -l /bin/sh and file /bin/sh, at whether "
 private let manual = "at what the system's manual says of this error (man 2 execve)"
 
+/// What it says of a file at `path` that holds something though it was to be emptied.
+private func refusalOfOneOfTwoCauses(_ path: String, as use: String) -> String {
+  let file = quotedForAShell(path)
+  #if canImport(Darwin)
+    let (showsIt, whoWrites) = ("ls -lO \(file) shows uappnd or sappnd for it", "lsof \(file)")
+  #else
+    let (showsIt, whoWrites) = (
+      "lsattr \(file) shows an a for it",
+      "fuser -v \(file) (of the package psmisc on Debian and Ubuntu)"
+    )
+  #endif
+  return
+    "cannot start tool or open \(path): Operation not permitted: it has one of two causes, and which one is not "
+    + "known here. Either the file of its \(use) may be opened and not be emptied, as one that may only be appended to "
+    + "(\(showsIt)): give \(use): another file. Or the system refused the program, and something has written to that "
+    + "file since this start emptied it: look at the program with ls -l /bin/sh and file /bin/sh, \(manual), and at who "
+    + "writes to the file with \(whoWrites)"
+}
+
 /// The system says the same of a file that may not be emptied. Something written to the output since the start emptied it
 /// looks the same, so neither is said to be the cause.
 @Test(arguments: ["output", "errors"])
@@ -227,24 +246,11 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
   )
   try Data("since".utf8).write(to: URL(fileURLWithPath: written))
   try Data().write(to: URL(fileURLWithPath: empty))
-  let file = quotedForAShell(written)
-  #if canImport(Darwin)
-    let (showsIt, whoWrites) = ("ls -lO \(file) shows uappnd or sappnd for it", "lsof \(file)")
-  #else
-    let (showsIt, whoWrites) = (
-      "lsattr \(file) shows an a for it",
-      "fuser -v \(file) (of the package psmisc on Debian and Ubuntu)"
-    )
-  #endif
   #expect(
     refusalWithEPERM(
       output: .file(use == "output" ? written : empty),
       errors: .file(use == "output" ? empty : written))
-      == "cannot start tool or open \(written): Operation not permitted: it has one of two causes, and which one is not "
-      + "known here. Either the file of its \(use) may be opened and not be emptied, as one that may only be appended to "
-      + "(\(showsIt)): give \(use): another file. Or the system refused the program, and something has written to that "
-      + "file since this start emptied it: look at the program with ls -l /bin/sh and file /bin/sh, \(manual), and at who "
-      + "writes to the file with \(whoWrites)")
+      == refusalOfOneOfTwoCauses(written, as: use))
   let textOfWritten = try String(contentsOfFile: written, encoding: .utf8)
   #expect(textOfWritten == "since")
   // no file holds anything where nothing was written since
@@ -283,24 +289,72 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
   #expect(FileManager.default.fileExists(atPath: errors))
 }
 
-/// The program has another file by that name than this process, whose own output holds text. In a process of its own, as it
-/// changes that.
+/// Does the work with a file that holds text as this process's own `descriptor`: in a process of its own, as it changes that.
+private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws -> Void) throws {
+  let file = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)")
+  try Data("of this process".utf8).write(to: file)
+  defer { try? FileManager.default.removeItem(at: file) }
+  let (own, opened) = (dup(descriptor), unsafe open(file.path, O_RDWR | O_APPEND))
+  try #require(own != -1)
+  try #require(opened != -1)
+  dup2(opened, descriptor)
+  defer { dup2(own, descriptor) }
+  try work()
+}
+
+/// The program has another file by that name than this process, whose own output holds text: /dev/null, which its output goes to.
 @Test func aFileNamedByItsDescriptorIsNotTakenForOneThatWasNotEmptied() async {
   await #expect(processExitsWith: .success) {
-    let file = FileManager.default.temporaryDirectory.appending(
-      path: "process-runner-tests-\(UUID().uuidString)")
-    try Data("of this process".utf8).write(to: file)
-    defer { try? FileManager.default.removeItem(at: file) }
-    let (own, opened) = (dup(1), unsafe open(file.path, O_WRONLY | O_APPEND))
-    dup2(opened, 1)
-    let refused = refusalWithEPERM(output: .ofThisProcess, errors: .file("/dev/stdout"))
-    dup2(own, 1)
+    var refused = ""
+    try havingAFileOfTextAsItsOwn(1) {
+      refused = refusalWithEPERM(output: .file("/dev/null"), errors: .file("/dev/stdout"))
+    }
     #expect(
       refused
-        == "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/stdout may be emptied and written, and "
-        + manual)
+        == "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/null and /dev/stdout may be emptied and "
+        + "written, and \(manual)")
   }
 }
+
+/// The program has this process's own output, and so the very file that holds text. macOS empties none by such a name.
+@Test func aFileOfThisProcessNamedByItsDescriptorIsNamedWhereItWasNotEmptied() async {
+  await #expect(processExitsWith: .success) {
+    var refused = ""
+    try havingAFileOfTextAsItsOwn(1) {
+      refused = refusalWithEPERM(output: .ofThisProcess, errors: .file("/dev/stdout"))
+    }
+    #if canImport(Darwin)
+      let wanted =
+        "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/stdout may be emptied and written, and "
+        + manual
+    #else
+      let wanted =
+        refusalOfOneOfTwoCauses("/dev/stdout", as: "errors")
+        + ". Where these commands are run, /dev/stdout names another file than in the program: give them the path of the file that the "
+        + "program has there"
+    #endif
+    #expect(refused == wanted)
+  }
+}
+
+#if os(Linux)
+  /// The output is the program's own input, /dev/null, and a regular file by that name in this process alone. That the errors file is
+  /// made shows that the look came to it. On macOS a start empties nothing by such a name, and the look never stops at one.
+  @Test func aLookAfterAStartRefusedWithEPERMComesPastAnOutputThatIsAFileInThisProcessAlone() async
+  {
+    await #expect(processExitsWith: .success) {
+      let errors = FileManager.default.temporaryDirectory.appending(
+        path: "process-runner-tests-\(UUID().uuidString)"
+      ).path
+      defer { try? FileManager.default.removeItem(atPath: errors) }
+      try havingAFileOfTextAsItsOwn(0) {
+        _ = refusalWithEPERM(output: .file("/dev/stdin"), errors: .file(errors))
+      }
+      #expect(FileManager.default.fileExists(atPath: errors))
+    }
+  }
+#endif
 
 /// A turn that is over does not end the wait.
 @Test func aWaitWithNoBoundOutlastsATurnOfItsOwn() throws {
