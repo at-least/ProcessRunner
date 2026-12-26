@@ -66,6 +66,18 @@ func aTextOfWhichThereIsLessThanAtTheProgramsEndIsNotGiven(printed: String) thro
   }
 }
 
+/// The system refused the size, and nothing says that something made the file shorter.
+@Test func anEndOfAFileWhoseSizeTheSystemRefusesIsNotTakenForAFileMadeShorter() {
+  let refused = BytesNotGiven(atItsEnd: 5) { () throws(FileNotRead) in throw FileNotRead(error: EIO)
+  }
+  #expect("\(refused)" == "\(BytesNotGiven.notRead(FileNotRead(error: EIO)))")
+  // what was printed since the read is behind that place
+  for (size, now) in [(3, 3), (5, 5), (8, 5)] {
+    let shorter = BytesNotGiven(atItsEnd: 5) { () throws(FileNotRead) in size }
+    #expect("\(shorter)" == "\(BytesNotGiven.shorter(now: now))")
+  }
+}
+
 /// This process has closed its input, whose number the file gets first, and may have no other. In a process of its own, as it changes both.
 @Test func aFileThatCannotBeMovedFromTheNumberOfAClosedInputIsRefusedAsNoneIsLeftToOpen() async {
   await #expect(processExitsWith: .success) {
