@@ -1,4 +1,5 @@
 import Foundation
+import SharedByTheTests
 import Testing
 
 @testable import ProcessRunner
@@ -62,6 +63,31 @@ func aTextOfWhichThereIsLessThanAtTheProgramsEndIsNotGiven(printed: String) thro
       return
     }
     #expect(found == printed.utf8.count)
+  }
+}
+
+/// This process has closed its input, whose number the file gets first, and may have no other. In a process of its own, as it changes both.
+@Test func aFileThatCannotBeMovedFromTheNumberOfAClosedInputIsRefusedAsNoneIsLeftToOpen() async {
+  await #expect(processExitsWith: .success) {
+    let path = FileManager.default.temporaryDirectory.appending(
+      path: "process-runner-tests-\(UUID().uuidString)"
+    ).path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    let own = dup(0)
+    let refused = try LimitOfThisProcess.ofOpenFiles.whileLowered(to: 3) {
+      close(0)
+      defer { dup2(own, 0) }
+      return #expect(throws: FileNotRead.self) {
+        try PrintedFile(making: path, for: [.output], bound: programOutputBound)
+      }
+    }
+    #expect(refused?.error == EMFILE)
+    #expect(
+      RefusedStart(
+        words: ["tool"], program: "", folder: nil, steps: [], error: try #require(refused).error
+      ).refusal(toOpen: FileOfAStart(use: .output, path: path, isOfThisLibrary: true)).description
+        == "cannot start tool: Too many open files: no file is left to open. Close files that this process holds open, or raise its "
+        + "limit of open files (ulimit -n), before this start")
   }
 }
 

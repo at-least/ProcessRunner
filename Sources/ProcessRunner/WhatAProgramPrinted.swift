@@ -34,7 +34,8 @@ final class PrintedFile: Sendable {
       // for that one
       let own = descriptor
       descriptor = fcntl(own, F_DUPFD_CLOEXEC, 3)
-      let error = errno
+      // from 3 up there is none to have where the limit of open files is 3 or less, and the system calls the 3 invalid for that
+      let error = errno == EINVAL ? EMFILE : errno
       close(own)
       errno = error
     }
