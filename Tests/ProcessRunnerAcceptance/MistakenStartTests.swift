@@ -530,7 +530,6 @@ private let namesThatHoldAnEqualsSign:
     // one character of Swift's with the mark behind it
     ("A=\u{301}", "1", "\"A\" (1 byte)", "2 bytes", "1 byte"),
     ("KEY=s\u{e9}cret\0rest", "a\0b", "\"KEY\" (3 bytes)", "12 bytes", "3 bytes"),
-    ("AB\0C=D", "1", "\"AB\\0C\" (4 bytes)", "1 byte", "1 byte"),
     ("=B\0C", "1", "\"\" (0 bytes)", "3 bytes", "1 byte"),
     ("=", "1", "\"\" (0 bytes)", "0 bytes", "1 byte"),
   ]
@@ -561,6 +560,32 @@ func aVariableWhoseNameHoldsAnEqualsSignIsRefusedWithAMendThatLosesNoPartOfItsVa
   }
 }
 
+/// What stands before the "=" would be refused for its NUL if it were given as the name. Behind the "=" may be a secret, and so may the
+/// value be, which is a part of it where a line was split at a later "=".
+@Test(arguments: [
+  (
+    "HOME\0FOO=s\u{e9}cret", "of 16 bytes and \"HOME\\0FOO\" (8 bytes)",
+    "\"HOME\" (4 bytes), and none of its value"
+  ),
+  ("A\0B=c\0D=e", "of 9 bytes and \"A\\0B\" (3 bytes)", "\"A\" (1 byte), and none of its value"),
+  ("\0C=", "of 3 bytes and \"\\0C\" (2 bytes)", "no variable of it"),
+])
+func aVariableWhoseNameHoldsANULBeforeAnEqualsSignIsRefusedForTheNUL(
+  name: String, shown: String, read: String
+) {
+  for environment in [
+    ProgramEnvironment.ofThisProcess(adding: [name: "beside"]),
+    .only([name: "beside", "PATH": "/usr/bin:/bin"]),
+  ] {
+    #expect(
+      refusal { try run(["true"], environment: environment, output: nowhere, errors: nowhere) }
+        == "cannot start true: the name of its variable, \(shown) up to its first \"=\", \(endsAtANUL)\(read). What stands behind the "
+        + "\"=\" and the value given beside the name are not shown, as they may be secrets: split the text that it was taken from at "
+        + "its NULs, as where they divide the variables that env -0 writes, and then each part at its first \"=\" into a name and its "
+        + "value, or give the name that was meant")
+  }
+}
+
 @Test func aVariableOfNoNameIsRefused() {
   #expect(
     refusal {
@@ -574,9 +599,7 @@ func aVariableWhoseNameHoldsAnEqualsSignIsRefusedWithAMendThatLosesNoPartOfItsVa
 private let nothingIsLeftOut =
   "No variable has such a name, so nothing would have been left out by it, and the program would have been given the variable that was meant"
 
-/// Who leaves a variable out mostly keeps a secret from the program, which would be started with it and no word of that. What stands behind
-/// the "=" may be that secret. The program, which is not to be started, would empty the file.
-@Test(arguments: [
+private let namesThatLeaveNothingOut: [(name: String, why: String)] = [
   (
     "API_KEY=s\u{e9}cret",
     " holds \"=\", at which the system ends a name: up to its first \"=\" it is \"API_KEY\" (7 bytes), with 7 bytes behind that. What "
@@ -593,11 +616,21 @@ private let nothingIsLeftOut =
       + "behind the \"=\" is not shown, as it may be a secret. \(nothingIsLeftOut): give the name of the variable that is to be left out"
   ),
   (
+    "HOME\0FOO=s\u{e9}cret\0B",
+    ", of 18 bytes and \"HOME\\0FOO\" (8 bytes) up to its first \"=\", holds a NUL, a byte of 0, before that. What stands behind the \"=\" is "
+      + "not shown, as it may be a secret. \(nothingIsLeftOut): split the text at its NULs, as where they divide the variables that "
+      + "env -0 writes, and give of each part only what stands before its first \"=\", or give the name that was meant"
+  ),
+  (
     "HOME\0PATH",
     ", \"HOME\\0PATH\" (9 bytes), holds a NUL, a byte of 0. \(nothingIsLeftOut): split the text at its NULs, as where they divide a list of "
       + "names, or give the name that was meant"
   ),
-])
+]
+
+/// Who leaves a variable out mostly keeps a secret from the program, which would be started with it and no word of that. What stands behind
+/// the "=" may be that secret. The program, which is not to be started, would empty the file.
+@Test(arguments: namesThatLeaveNothingOut)
 func aNameToLeaveOutThatNoVariableCanHaveIsRefusedAndNothingIsStarted(name: String, why: String)
   throws
 {

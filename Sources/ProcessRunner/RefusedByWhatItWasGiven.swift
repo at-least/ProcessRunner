@@ -96,13 +96,26 @@ func refuseWhatTheSystemReadsAsAnother(
       && variablesOfThisProcess().contains { own in
         own.name?.isEmpty == true && own.value?.bytesAre(value) == true
       }
-    if name.isEmpty || name.bytesHold("="), !isOfThisProcess {
+    let (upToAnEqualsSign, hasOne) = upToItsFirstEqualsSign(name)
+    if hasOne, let read = upToAnEqualsSign.bytesBeforeANUL {
+      throw refusalOfANUL(
+        in:
+          "the name of its variable, of \(bytes(of: name)) and \(counted(upToAnEqualsSign)) up to its first \"=\",",
+        read:
+          "\(ofAName(read)). What stands behind the \"=\" and the value given beside the name are not shown, as they may "
+          + "be secrets",
+        mend:
+          "split the text that it was taken from at its NULs, as where they divide the variables that env -0 writes, and then "
+          + "each part at its first \"=\" into a name and its value, or give the name that was meant",
+        before: words)
+    }
+    if name.isEmpty || hasOne, !isOfThisProcess {
       throw refusalOfAName(name, givenWith: value, before: words)
     }
     if let read = name.bytesBeforeANUL {
       throw refusalOfANUL(
         in: "the name of its variable, \(counted(name)),",
-        read: read.isEmpty ? "no variable of it" : "\(counted(read)), and none of its value",
+        read: ofAName(read),
         whole: "name", before: words)
     }
     if let read = value.bytesBeforeANUL {
@@ -118,14 +131,35 @@ func refuseWhatTheSystemReadsAsAnother(
 private func refusalOfANUL(
   in which: String, read: String, whole: String, before words: [String]
 ) -> Refused {
-  Refused(
-    "cannot start \(Running.firstWords(of: words)): \(which) holds a NUL, a byte of 0, at which the system ends what it reads, and it would have "
-      + "read \(read): split the text at its NULs, as where they divide the paths that find -print0 writes, or give the "
-      + "\(whole) that was meant")
+  refusalOfANUL(
+    in: which, read: read,
+    mend:
+      "split the text at its NULs, as where they divide the paths that find -print0 writes, or give the \(whole) that was meant",
+    before: words)
 }
 
-/// Of a name that is empty or holds a "=". Such a one is a whole NAME=value, or a line split at a later "=", which left the end
-/// of the value beside the name: neither part of the value is shown, as it may be a secret, and the mend loses none.
+private func refusalOfANUL(
+  in which: String, read: String, mend: String, before words: [String]
+) -> Refused {
+  Refused(
+    "cannot start \(Running.firstWords(of: words)): \(which) holds a NUL, a byte of 0, at which the system ends what it reads, and it would have "
+      + "read \(read): \(mend)")
+}
+
+/// What the system would have read of a variable whose name has this before its first NUL.
+private func ofAName(_ read: String) -> String {
+  read.isEmpty ? "no variable of it" : "\(counted(read)), and none of its value"
+}
+
+/// The whole of a name that holds no "=".
+private func upToItsFirstEqualsSign(_ name: String) -> (part: String, hasOne: Bool) {
+  guard let equals = name.utf8.firstIndex(of: UInt8(ascii: "=")) else { return (name, false) }
+  return (String(decoding: name.utf8[..<equals], as: UTF8.self), true)
+}
+
+/// Of a name that is empty or holds a "=", with no NUL before its first one. Such a one is a whole NAME=value, or a line split at a
+/// later "=", which left the end of the value beside the name: neither part of the value is shown, as it may be a secret, and the mend
+/// loses none.
 private func refusalOfAName(_ name: String, givenWith value: String, before words: [String])
   -> Refused
 {
@@ -152,22 +186,29 @@ private func refusalOfAName(_ name: String, givenWith value: String, before word
 }
 
 /// Nil for a name that a variable may have, also where this process has none of that name or the name is empty. What stands behind a "="
-/// is not shown, as who names a variable there mostly keeps a secret from the program.
+/// is not shown, as who names a variable there mostly keeps a secret from the program. A NUL before the first "=" is told of in the place
+/// of that: the name up to the "=" would be refused for it in its turn.
 private func refusalOfANameThatLeavesNothingOut(_ name: String, before words: [String]) -> Refused?
 {
   let start = "cannot start \(Running.firstWords(of: words)): a name given in leavingOut:"
   let whatFollows =
     "so nothing would have been left out by it, and the program would have been given the variable that was meant"
-  if let equals = name.utf8.firstIndex(of: UInt8(ascii: "=")) {
-    let upToIt = String(decoding: name.utf8[..<equals], as: UTF8.self)
-    let behindIt = String(decoding: name.utf8[equals...].dropFirst(), as: UTF8.self)
-    let mend =
-      upToIt.isEmpty
-      ? "give the name of the variable that is to be left out"
-      : "give \"\(PartOfAText(of: upToIt).shown)\" alone, without the \"=\" and what stands behind it"
+  let (upToAnEqualsSign, hasOne) = upToItsFirstEqualsSign(name)
+  if hasOne, upToAnEqualsSign.bytesHold("\0") {
     return Refused(
-      "\(start) holds \"=\", at which the system ends a name: up to its first \"=\" it is \(counted(upToIt)), with "
-        + "\(bytes(of: behindIt)) behind that. What stands behind the \"=\" is not shown, as it may be a secret. No variable has such a name, "
+      "\(start), of \(bytes(of: name)) and \(counted(upToAnEqualsSign)) up to its first \"=\", holds a NUL, a byte of 0, before that. What "
+        + "stands behind the \"=\" is not shown, as it may be a secret. No variable has such a name, \(whatFollows): split the text at "
+        + "its NULs, as where they divide the variables that env -0 writes, and give of each part only what stands before its first "
+        + "\"=\", or give the name that was meant")
+  }
+  if hasOne {
+    let mend =
+      upToAnEqualsSign.isEmpty
+      ? "give the name of the variable that is to be left out"
+      : "give \"\(PartOfAText(of: upToAnEqualsSign).shown)\" alone, without the \"=\" and what stands behind it"
+    return Refused(
+      "\(start) holds \"=\", at which the system ends a name: up to its first \"=\" it is \(counted(upToAnEqualsSign)), with "
+        + "\(bytes(name.utf8.count - upToAnEqualsSign.utf8.count - 1)) behind that. What stands behind the \"=\" is not shown, as it may be a secret. No variable has such a name, "
         + "\(whatFollows): \(mend)")
   }
   if name.bytesHold("\0") {
