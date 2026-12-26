@@ -63,6 +63,9 @@ no such wait takes with it what it left in its group.
 
 ## The calls
 
+`run`, `answer`, `attempt`, `attemptInBytes`, `attemptInOneLog` and the start of `Running` each take `input:`, the path of a file that the
+program reads. Without it the program reads nothing.
+
 - `run` runs a program to its end, and throws unless that is exit status 0. Its call says where the program writes.
   - With `output: .ofThisProcess, errors: .ofThisProcess` the program itself writes into your process's own output and errors. Your
     process neither sees nor changes what it writes.
@@ -99,8 +102,7 @@ status 0. The files are left as they were written also then, for you to read in 
 
 ### A program under way
 
-The start of `Running` takes `output:` and `errors:` as `run` does, and `input:`, the path of a file the program reads. Without `input:`
-the program reads nothing.
+The start of `Running` takes `input:`, `output:` and `errors:` as `run` does.
 
 - `wait(upTo:)` gives its end, or gives the program back where it still runs after that time.
 - `wait(stoppingAfter: programTimeBound)` ends a program that runs past the bound, here the hour that `run` and the four calls
@@ -115,8 +117,8 @@ the program reads nothing.
 - `killThenEndWhatItStarted()` kills the program at once, and lets the filters it writes to end by themselves.
 - `pid` is its number, and `processes()` gives those of all the processes it runs as, to look at one that hangs before it is ended.
 
-The bound of a wait begins once the program is started, and a start has none: a pipe with a name holds it as `input:` too, until something
-has opened that for writing.
+The bound of a wait begins once the program is started, and a start has none, that of the five calls neither: a pipe with a name holds it
+as `input:` too, until something has opened that for writing.
 
 ## How a program is found, and its variables
 

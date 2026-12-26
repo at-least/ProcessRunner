@@ -92,11 +92,17 @@ private func compilersErrors(
 }
 
 private let toFiles = "output: .ofThisProcess, errors: .ofThisProcess"
+/// Each of the calls that takes one, with an `input:` behind what stands before that argument.
+private func alsoWithAnInput(_ calls: [String], behind argument: String) -> [String] {
+  calls.filter { !$0.contains("programOnPath") }
+    .map { $0.replacing(argument, with: "\(argument), input: \"names\"") }
+}
+
 private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
 
 @Test func aDictionaryGivenAsTheEnvironmentIsRefusedByTheCompilerWithTheWordsToWrite() throws {
   let dictionary = "environment: [\"A\": \"1\"]"
-  let calls = [
+  let withNoInput = [
     "try run([\"true\"], \(dictionary), \(toFiles))",
     "try run([\"true\"], \(dictionary), \(toFiles), \(marked))",
     "try attempt([\"true\"], \(dictionary))",
@@ -110,6 +116,7 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
     "try Running([\"true\"], \(dictionary), \(toFiles))",
     "try programOnPath(\"true\", \(dictionary))",
   ]
+  let calls = withNoInput + alsoWithAnInput(withNoInput, behind: dictionary)
   let toWrite =
     "a dictionary does not say whether the program has this process's other variables too: write environment: "
     + ".ofThisProcess(adding: [...]) for these over this process's own, or .only([...]) for these alone"
@@ -127,7 +134,7 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
 @Test func aCallThatSaysWhoseItsProgramIsAndNamesNoBoundIsRefusedByTheCompilerWhichNamesTheBound()
   throws
 {
-  let calls = [".runsAsCleanup", "mark"].flatMap { mark in
+  let withNoInput = [".runsAsCleanup", "mark"].flatMap { mark in
     [
       "try run([\"true\"], \(toFiles), atASignal: \(mark))",
       "try attempt([\"true\"], atASignal: \(mark))",
@@ -136,6 +143,7 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
       "try answer([\"true\"], atASignal: \(mark))",
     ]
   }
+  let calls = withNoInput + alsoWithAnInput(withNoInput, behind: "[\"true\"]")
   let (errors, text) = try compilersErrors(ofEach: calls.map { "_ = \($0)" })
   for (call, itsErrors) in zip(calls, errors) {
     #expect(!itsErrors.isEmpty, "\(call): \(text)")
@@ -157,7 +165,7 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
   let ofTheUnderscore = "'_' can only appear in a pattern or on the left side of an assignment"
   let timeAndTheTwo =
     "stoppingAfter: takes a Duration: write .seconds(60) for 60, which is all where output or errors is read of it; and \(theTwo)"
-  let uses: [(use: String, names: String)] = [
+  let withNoInput: [(use: String, names: String)] = [
     ("_ = try program.wait()", "'stoppingAfter'"),
     ("_ = try program.wait(stoppingAfter: 60)", "'Duration'"),
     ("_ = try program.wait(upTo: 0.5)", "'Duration'"),
@@ -250,6 +258,12 @@ private let marked = "stoppingAfter: .seconds(60), atASignal: .runsAsCleanup"
     ("let asked = program; asked.askToEnd()", "'asked' is a 'let' constant"),
     ("handleSignals()", "'try'"),
   ]
+  // a call with an input is told the same of what is wrong in it
+  let uses =
+    withNoInput
+    + withNoInput.filter { $0.use.contains(/(?:attempt|answer|Running)\(\["true"\]/) }.map {
+      (use: $0.use.replacing("[\"true\"]", with: "[\"true\"], input: \"names\""), names: $0.names)
+    }
   let (errors, text) = try compilersErrors(ofEach: uses.map(\.use))
   for ((use, names), itsErrors) in zip(uses, errors) {
     #expect(!itsErrors.isEmpty, "\(use): \(text)")

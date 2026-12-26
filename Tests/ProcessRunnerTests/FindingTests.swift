@@ -31,7 +31,8 @@ private func inAFile(holding text: String, _ work: (PrintedFile) throws -> Void)
   defer { try? FileManager.default.removeItem(atPath: path) }
   let refused = #expect(throws: Refused.self) {
     _ = try Running(
-      ["true"], in: nil, environment: .ofThisProcess(), output: .file("\(path)/output"),
+      ["true"], in: nil, environment: .ofThisProcess(), input: "/dev/null",
+      output: .file("\(path)/output"),
       errors: .file("/dev/null"), atASignal: .endsAsWork, scratch: path)
   }
   #expect(
@@ -136,7 +137,7 @@ private func havingPrinted(
       by: [
         "sh", "-c", #"printf %s "$1"; printf %s "$1" >&2; exit "$2""#, "sh", printed, "\(status)",
       ],
-      in: nil, environment: .ofThisProcess(), isInOneFile: isInOneFile,
+      in: nil, environment: .ofThisProcess(), input: "/dev/null", isInOneFile: isInOneFile,
       isRefusedForItsFailure: false,
       outputUpTo: programOutputBound, stoppingAfter: programTimeBound, atASignal: .endsAsWork,
       scratch: folder), folder)

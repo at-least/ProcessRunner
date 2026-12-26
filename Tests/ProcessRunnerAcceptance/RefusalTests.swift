@@ -1261,6 +1261,18 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
   }
 }
 
+#if os(Linux)
+  /// macOS opens a descriptor again only for what it is open for already, and refuses the start.
+  @Test func aRunsRefusalNamesTheFileOfTheInputWhereTheErrorsWentToThatByItsDescriptor() {
+    #expect(
+      refusal {
+        try run(
+          ["sh", "-c", "exit 3"], input: "/dev/zero", output: .ofThisProcess,
+          errors: .file("/dev/stdin"))
+      } == "sh -c exit 3 ended with exit status 3; its errors went to /dev/zero")
+  }
+#endif
+
 /// The cause of its refusal is its end, so a caller that goes on where the processes could not be read does not go on here.
 @Test func theRefusalOfAProgramThatEndedWithAnotherStatusGivesNoCauseOfProcessesNotRead() {
   for refused in [

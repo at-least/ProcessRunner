@@ -10,6 +10,7 @@
 )
 public func run(
   _ words: [String], in folder: String? = nil, environment: [String: String],
+  input: String = "/dev/null",
   output: OutputDestination, errors: OutputDestination,
   stoppingAfter bound: Duration = programTimeBound
 ) throws { fatalError("unavailable") }
@@ -23,6 +24,7 @@ public func run(
 )
 public func run(
   _ words: [String], in folder: String? = nil, environment: [String: String],
+  input: String = "/dev/null",
   output: OutputDestination, errors: OutputDestination,
   stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws { fatalError("unavailable") }
@@ -36,6 +38,7 @@ public func run(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, output: String, errors: String) { fatalError("unavailable") }
 
@@ -48,6 +51,7 @@ public func attempt(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: [String: String],
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, output: String, errors: String) { fatalError("unavailable") }
 
@@ -60,6 +64,7 @@ public func attempt(
 )
 public func attemptInBytes(
   _ words: [String], in folder: String? = nil, environment: [String: String],
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, output: [UInt8], errors: String) { fatalError("unavailable") }
 
@@ -72,6 +77,7 @@ public func attemptInBytes(
 )
 public func attemptInBytes(
   _ words: [String], in folder: String? = nil, environment: [String: String],
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, output: [UInt8], errors: String) { fatalError("unavailable") }
 
@@ -84,6 +90,7 @@ public func attemptInBytes(
 )
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: [String: String],
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, log: String) { fatalError("unavailable") }
 
@@ -96,6 +103,7 @@ public func attemptInOneLog(
 )
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: [String: String],
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, log: String) { fatalError("unavailable") }
 
@@ -108,6 +116,7 @@ public func attemptInOneLog(
 )
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String],
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> String { fatalError("unavailable") }
 
@@ -120,6 +129,7 @@ public func answer(
 )
 public func answer(
   _ words: [String], in folder: String? = nil, environment: [String: String],
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> String { fatalError("unavailable") }
 

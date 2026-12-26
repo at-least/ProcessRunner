@@ -7,6 +7,11 @@ import Foundation
 /// first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, which another form
 /// of this takes as `atASignal:`.
 ///
+/// `input` is the path of the file that the program reads, as the start of `Running` takes it, whose words say in which folder it is read
+/// and which is refused: without it the program reads nothing. A pipe with a name holds the start, with no bound, until something has
+/// opened it for writing, as `OutputDestination.file` says: the time of `stoppingAfter:` has not begun by then. So it is at `attempt`,
+/// `attemptInBytes`, `attemptInOneLog` and `answer`.
+///
 /// A `stoppingAfter:` of 0 or less is refused before the program is started, here and at `attempt`, `attemptInBytes`, `attemptInOneLog`
 /// and `answer`.
 /// `Running.wait(stoppingAfter:)` refuses it too, but of a program that runs, which it ends.
@@ -19,30 +24,32 @@ import Foundation
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   output: OutputDestination, errors: OutputDestination,
   stoppingAfter bound: Duration = programTimeBound
 ) throws {
   try run(
-    words, in: folder, environment: environment, output: output, errors: errors,
+    words, in: folder, environment: environment, input: input, output: output, errors: errors,
     stoppingAfter: bound, atASignal: .endsAsWork)
 }
 
-/// As `run(_:in:environment:output:errors:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which tells
+/// As `run(_:in:environment:input:output:errors:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which tells
 /// too why the bound is to be named.
 public func run(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   output: OutputDestination, errors: OutputDestination,
   stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws {
   try refuseNoTime(bound, for: words)
   let end = try Running(
-    words, in: folder, environment: environment, output: output, errors: errors,
+    words, in: folder, environment: environment, input: input, output: output, errors: errors,
     atASignal: atASignal
   ).wait(stoppingAfter: bound)
   guard end == .exited(0) else {
     throw Refused(
       "\(Running.firstWords(of: words)) ended with "
-        + end.followed(by: whereItsWordsAre(output: output, errors: errors), or: nil),
+        + end.followed(by: whereItsWordsAre(input: input, output: output, errors: errors), or: nil),
       end: end)
   }
 }
@@ -57,9 +64,11 @@ private func refuseNoTime(_ bound: Duration, for words: [String]) throws(Refused
 
 /// Nothing where its errors went to this process's own, as they stand above the refusal then. The refusal of a program that this
 /// process stopped leaves it out: what ended that one is its bound, which the words of the stop say, and no error of its own.
-private func whereItsWordsAre(output: OutputDestination, errors: OutputDestination) -> String {
+private func whereItsWordsAre(input: String, output: OutputDestination, errors: OutputDestination)
+  -> String
+{
   let files = filesAsTheProgramHasThem(
-    StepOfAStart.all(input: "/dev/null", output: output, errors: errors, folder: nil))
+    StepOfAStart.all(input: input, output: output, errors: errors, folder: nil))
   guard let errors = files.first(where: { $0.file.use == .errors })?.path else { return "" }
   // a pipe's and a terminal's size say nothing of what was written there
   let status = fileStatus(errors)
@@ -83,6 +92,8 @@ private func whereItsWordsAre(output: OutputDestination, errors: OutputDestinati
 /// within a character, the call is refused, with the place of the first such byte, how the program ended, and the way to the bytes,
 /// which is `attemptInBytes`. So that is the call for an output that may hold any byte, as names of files and what a git repository
 /// holds. `errors` are for a reader, and have U+FFFD in place of such bytes.
+///
+/// `input` is the path of the file that the program reads, as at `run`: without it the program reads nothing.
 ///
 /// What runs on after the program's end, and what is ended past `bound`: see `Running.wait(stoppingAfter:)`. Of a program ended so
 /// `output` and `errors` are what it had printed by its end, in the time that it had to end too.
@@ -118,55 +129,63 @@ private func whereItsWordsAre(output: OutputDestination, errors: OutputDestinati
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, output: String, errors: String) {
   try attempt(
-    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    words, in: folder, environment: environment, input: input, outputUpTo: bytes,
+    stoppingAfter: bound,
     atASignal: .endsAsWork)
 }
 
-/// As `attempt(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which
+/// As `attempt(_:in:environment:input:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which
 /// tells too why the bound is to be named.
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, output: String, errors: String) {
   try attemptApart(
-    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    words, in: folder, environment: environment, input: input, outputUpTo: bytes,
+    stoppingAfter: bound,
     atASignal: atASignal, reading: { try $0.text(of: .output) })
 }
 
-/// As `attempt(_:in:environment:outputUpTo:stoppingAfter:)`, with `output` as every byte that the program wrote there, the line ends at
+/// As `attempt(_:in:environment:input:outputUpTo:stoppingAfter:)`, with `output` as every byte that the program wrote there, the line ends at
 /// its end too, whatever they are: for data that may be no UTF-8, as names of files and what a git repository holds, which `attempt`
 /// refuses. Whoever wants a text of it for a reader writes `String(decoding: output, as: UTF8.self)`, which has U+FFFD in place of
 /// bytes that are no UTF-8.
 ///
-/// `errors` are a text for a reader, as at `attempt`, and all else is as there: the bounds, what is refused, and the signals.
+/// `errors` are a text for a reader, as at `attempt`, and all else is as there: the `input`, the bounds, what is refused, and the signals.
 ///
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func attemptInBytes(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, output: [UInt8], errors: String) {
   try attemptInBytes(
-    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    words, in: folder, environment: environment, input: input, outputUpTo: bytes,
+    stoppingAfter: bound,
     atASignal: .endsAsWork)
 }
 
-/// As `attemptInBytes(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which
+/// As `attemptInBytes(_:in:environment:input:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which
 /// tells too why the bound is to be named.
 public func attemptInBytes(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, output: [UInt8], errors: String) {
   try attemptApart(
-    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    words, in: folder, environment: environment, input: input, outputUpTo: bytes,
+    stoppingAfter: bound,
     atASignal: atASignal, reading: { try $0.allBytes(of: .output) })
 }
 
 /// What `attempt` and `attemptInBytes` are but for what each gives of the output.
 private func attemptApart<Output>(
-  _ words: [String], in folder: String?, environment: ProgramEnvironment,
+  _ words: [String], in folder: String?, environment: ProgramEnvironment, input: String,
   outputUpTo bytes: Int, stoppingAfter bound: Duration, atASignal: AtASignal,
   reading output: (Printed) throws -> Output
 ) throws -> (end: End, output: Output, errors: String) {
@@ -174,7 +193,7 @@ private func attemptApart<Output>(
   try refuseNoOutput(bytes, for: words)
   return try inScratch(of: words) { scratch in
     let printed = try Printed(
-      by: words, in: folder, environment: environment, isInOneFile: false,
+      by: words, in: folder, environment: environment, input: input, isInOneFile: false,
       isRefusedForItsFailure: false, outputUpTo: bytes,
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     try printed.refuseWhatIsPastItsBound()
@@ -194,29 +213,32 @@ private func attemptApart<Output>(
 /// file as it was written also then.
 ///
 /// `outputUpTo` is how many bytes the two may have together. This process has the one file open. All else is as at
-/// `attempt(_:in:environment:outputUpTo:stoppingAfter:)`.
+/// `attempt(_:in:environment:input:outputUpTo:stoppingAfter:)`.
 ///
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, log: String) {
   try attemptInOneLog(
-    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    words, in: folder, environment: environment, input: input, outputUpTo: bytes,
+    stoppingAfter: bound,
     atASignal: .endsAsWork)
 }
 
-/// As `attemptInOneLog(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`,
+/// As `attemptInOneLog(_:in:environment:input:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`,
 /// which tells too why the bound is to be named.
 public func attemptInOneLog(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, log: String) {
   try refuseNoTime(bound, for: words)
   try refuseNoOutput(bytes, for: words)
   return try inScratch(of: words) { scratch in
     let printed = try Printed(
-      by: words, in: folder, environment: environment, isInOneFile: true,
+      by: words, in: folder, environment: environment, input: input, isInOneFile: true,
       isRefusedForItsFailure: false, outputUpTo: bytes,
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     try printed.refuseWhatIsPastItsBound()
@@ -235,6 +257,7 @@ public func attemptInOneLog(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   stoppingAfter bound: Duration = programTimeBound
 ) throws -> (end: End, text: String) { fatalError("no call of it compiles") }
 
@@ -245,6 +268,7 @@ public func attempt(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> (end: End, text: String) { fatalError("no call of it compiles") }
 
@@ -255,6 +279,7 @@ public func attempt(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   stoppingAfter seconds: Int
 ) throws -> (end: End, text: String) { fatalError("no call of it compiles") }
 
@@ -265,6 +290,7 @@ public func attempt(
 )
 public func attempt(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   stoppingAfter seconds: Int, atASignal: AtASignal
 ) throws -> (end: End, text: String) { fatalError("no call of it compiles") }
 
@@ -278,9 +304,11 @@ public func attempt(
 /// held. They have U+FFFD in place of bytes that are no UTF-8. They are the last 40 lines, and of those no more than the last
 /// 16 KiB; what is left out is said before them.
 ///
+/// `input` is the path of the file that the program reads, as at `run`: without it the program reads nothing.
+///
 /// What runs on after the program's end, and what is ended past `bound`: see `Running.wait(stoppingAfter:)`.
 ///
-/// `outputUpTo` is as at `attempt(_:in:environment:outputUpTo:stoppingAfter:)`: the bound of the output, and of the errors by
+/// `outputUpTo` is as at `attempt(_:in:environment:input:outputUpTo:stoppingAfter:)`: the bound of the output, and of the errors by
 /// themselves, though they are not given. The `end` of the refusal is the `.stoppedByThisProcess` of a program that was ended for
 /// it, the program's own end where it had ended by itself first otherwise than with exit status 0, and nil where that was exit
 /// status 0. Refused, as there, where the output is no UTF-8, with `attemptInBytes` as the way to the bytes: that throws for no end,
@@ -299,24 +327,27 @@ public func attempt(
 /// A secret is no word of `words`: the start of `Running` says why, and how it goes to the program.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration = programTimeBound
 ) throws -> String {
   try answer(
-    words, in: folder, environment: environment, outputUpTo: bytes, stoppingAfter: bound,
+    words, in: folder, environment: environment, input: input, outputUpTo: bytes,
+    stoppingAfter: bound,
     atASignal: .endsAsWork)
 }
 
-/// As `answer(_:in:environment:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which tells
+/// As `answer(_:in:environment:input:outputUpTo:stoppingAfter:)`, for a program whose start says whose it is: see `AtASignal`, which tells
 /// too why the bound is to be named.
 public func answer(
   _ words: [String], in folder: String? = nil, environment: ProgramEnvironment = .ofThisProcess(),
+  input: String = "/dev/null",
   outputUpTo bytes: Int = programOutputBound, stoppingAfter bound: Duration, atASignal: AtASignal
 ) throws -> String {
   try refuseNoTime(bound, for: words)
   try refuseNoOutput(bytes, for: words)
   return try inScratch(of: words) { scratch in
     let printed = try Printed(
-      by: words, in: folder, environment: environment, isInOneFile: false,
+      by: words, in: folder, environment: environment, input: input, isInOneFile: false,
       isRefusedForItsFailure: true, outputUpTo: bytes,
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     let end = printed.end
@@ -361,7 +392,8 @@ struct Printed {
 
   /// `isRefusedForItsFailure` is of a caller that throws for each end but exit status 0 in any case.
   init(
-    by words: [String], in folder: String?, environment: ProgramEnvironment, isInOneFile: Bool,
+    by words: [String], in folder: String?, environment: ProgramEnvironment, input: String,
+    isInOneFile: Bool,
     isRefusedForItsFailure: Bool,
     outputUpTo bytes: Int, stoppingAfter bound: Duration, atASignal: AtASignal, scratch: String
   ) throws {
@@ -382,7 +414,7 @@ struct Printed {
     let output = try made(.output, for: isInOneFile ? [.output, .errors] : [.output])
     let errors = isInOneFile ? output : try made(.errors, for: [.errors])
     let (end, endedFor) = try Running(
-      words, in: folder, environment: environment, output: .file(output.path),
+      words, in: folder, environment: environment, input: input, output: .file(output.path),
       errors: .file(errors.path), atASignal: atASignal, scratch: scratch
     ).wait(stoppingAfter: bound, printingInto: isInOneFile ? [output] : [output, errors])
     self.words = words

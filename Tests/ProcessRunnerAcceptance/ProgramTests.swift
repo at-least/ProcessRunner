@@ -1081,6 +1081,86 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeE
   }
 }
 
+/// What each of the five gives of a program in both of its forms, the one that says whose the program is behind the other. `run` has it
+/// print into `output`.
+private func givenByEachOfTheFive(
+  of words: [String], reading input: String, into output: String
+) throws -> [String] {
+  func written() throws -> String { try String(contentsOfFile: output, encoding: .utf8) }
+  let bound = timeThatOnlyAFaultTakes
+  try run(words, input: input, output: .file(output), errors: .ofThisProcess)
+  let byRun = try written()
+  try run(
+    words, input: input, output: .file(output), errors: .ofThisProcess, stoppingAfter: bound,
+    atASignal: .runsAsCleanup)
+  let byRunMarked = try written()
+  return [
+    byRun, byRunMarked,
+    try attempt(words, input: input).output,
+    try attempt(words, input: input, stoppingAfter: bound, atASignal: .runsAsCleanup).output,
+    String(decoding: try attemptInBytes(words, input: input).output, as: UTF8.self),
+    String(
+      decoding: try attemptInBytes(
+        words, input: input, stoppingAfter: bound, atASignal: .runsAsCleanup
+      ).output, as: UTF8.self),
+    try attemptInOneLog(words, input: input).log,
+    try attemptInOneLog(words, input: input, stoppingAfter: bound, atASignal: .runsAsCleanup).log,
+    try answer(words, input: input),
+    try answer(words, input: input, stoppingAfter: bound, atASignal: .runsAsCleanup),
+  ]
+}
+
+@Test func eachCallThatRunsAProgramToItsEndHasItReadTheFileOfItsInput() throws {
+  try inFolder { folder in
+    let names = "\(folder)/names"
+    try Data("a name\0another".utf8).write(to: URL(fileURLWithPath: names))
+    let given = try givenByEachOfTheFive(of: ["cat"], reading: names, into: "\(folder)/output")
+    #expect(given == Array(repeating: "a name\0another", count: 10))
+  }
+}
+
+/// This process's own input is a file that holds a text, which the program is not given.
+@Test func eachCallThatNamesNoInputHasItsProgramReadNothing() async {
+  await #expect(processExitsWith: .success) {
+    try sayingWhatIsThrown {
+      try inFolder { folder in
+        let (own, output) = ("\(folder)/own", "\(folder)/output")
+        try Data("of this process".utf8).write(to: URL(fileURLWithPath: own))
+        dup2(unsafe open(own, O_RDONLY), 0)
+        try run(["cat"], output: .file(output), errors: .ofThisProcess)
+        let byRun = try String(contentsOfFile: output, encoding: .utf8)
+        #expect(byRun == "")
+        for call in CallThatGivesText.allCases {
+          let given = try call.texts(of: ["cat"])
+          #expect(given.joined() == "", "\(call)")
+        }
+        let ofItsOwn = try answer(["cat"], input: own)
+        #expect(ofItsOwn == "of this process")
+      }
+    }
+  }
+}
+
+/// In the words of the start of `Running`, which is given it, and before anything is started.
+@Test func anInputThatIsNotThereIsRefusedByEachCallAsByTheStartOfRunning() throws {
+  try inFolder { folder in
+    let (none, started) = ("\(folder)/none", "\(folder)/started")
+    let words = ["touch", started]
+    let byRunning = try #require(
+      refusal { _ = try Running(words, input: none, output: nowhere, errors: nowhere) })
+    #expect(byRunning.contains("it is the file of its input that cannot be opened"), "\(byRunning)")
+    let byTheFive = [
+      refusal { try run(words, input: none, output: nowhere, errors: nowhere) },
+      refusal { _ = try attempt(words, input: none) },
+      refusal { _ = try attemptInBytes(words, input: none) },
+      refusal { _ = try attemptInOneLog(words, input: none) },
+      refusal { _ = try answer(words, input: none) },
+    ]
+    #expect(byTheFive == Array(repeating: byRunning, count: 5))
+    #expect(!FileManager.default.fileExists(atPath: started))
+  }
+}
+
 @Test func aProgramReadsTheFileGivenAsItsInput() throws {
   try inFolder { folder in
     let input = "\(folder)/input"

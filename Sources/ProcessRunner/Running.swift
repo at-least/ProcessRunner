@@ -48,8 +48,8 @@ public enum OutputDestination: Equatable, Sendable {
   /// system opens the files before it runs the program. For so long the time of a `stoppingAfter:` has not begun, every other start of
   /// this process waits behind this one, and where the process has one thread the signals that `handleSignals()` names wait too. So
   /// two programs that this library starts are not joined by such a pipe as their files, as the start of the one would wait for that
-  /// of the other: have something else open the other end, which is there before this start or comes by itself. The `input:` of
-  /// `Running` is held up in the same way, until something has opened the pipe for writing.
+  /// of the other: have something else open the other end, which is there before this start or comes by itself. An `input:` is held up
+  /// in the same way, until something has opened the pipe for writing.
   case file(String)
 }
 
@@ -393,7 +393,7 @@ public struct Running: ~Copyable, Sendable {
   /// refusal does not ask the caller for another file then.
   init(
     _ words: [String], in folder: String?, environment: ProgramEnvironment,
-    input: String = "/dev/null",
+    input: String,
     output: OutputDestination, errors: OutputDestination,
     endingWithin grace: Duration = Self.timeToEnd,
     atASignal: AtASignal, scratch: String?
