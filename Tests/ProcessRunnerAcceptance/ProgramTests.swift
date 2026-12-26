@@ -394,6 +394,30 @@ func aPathNotFromTheRootIsReadInAFolderThatIsThereAndWhosePathIsNotToBeHad(
   #expect(text == "\(said)\ncleaned up")
 }
 
+#if os(Linux)
+  /// The program starts in another folder, and has its files opened in this process's.
+  @Test func aTemporaryFolderByAPathNotFromTheRootIsMadeUsedAndEmptiedWhereThatPathIsNotToBeHad()
+    throws
+  {
+    let text = try saidByThePlace(of: .temporaryFolder)
+    #expect(
+      text
+        == "attempt gives text\nattemptInBytes gives text\nattemptInOneLog gives text\nanswer gives text\nit holds []\n"
+        + "the work went on\ncleaned up")
+  }
+
+  @Test(.enabled(if: isNotRoot, "root may remove what is in every folder"))
+  func aFolderThatIsLeftBelowOneByAPathNotFromTheRootIsGivenAsThisProcessReadsIt() throws {
+    let text = try saidByThePlace(of: .temporaryFolderOfOneThatIsLeft)
+    #expect(
+      text
+        == "it is there: true\nsh -c SCRIPT ended with exit status 0; and LEFT cannot be removed: Permission denied (LEFT/in): what the "
+        + "program printed may still be in it: chmod -R u+rwx LEFT lets it be read there, and rm -rf LEFT after that removes it; where that is "
+        + "refused too, rm -rf LEFT run as root does. The path LEFT \(runTheseThere)\nLEFT is below: true\nit holds []\n"
+        + "the work went on\ncleaned up")
+  }
+#endif
+
 @Test(.enabled(if: isNotRoot, "root may enter every folder"), arguments: saidOfAClosedFolder)
 func aClosedFolderNamedInOneWhosePathIsNotToBeHadIsRefusedWithWhereItsCommandIsRun(
   use: PathReadInItsFolder, said: String

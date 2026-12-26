@@ -638,10 +638,11 @@ private func removeScratch(_ folder: String) throws {
 
 /// Of a folder of a program's output that is left. Some of it may be gone, as by a removal that came no further.
 private func readingAndRemoving(_ folder: String) -> String {
-  let folder = quotedForAShell(folder)
+  let quoted = quotedForAShell(folder)
   return
-    "what the program printed may still be in it: chmod -R u+rwx \(folder) lets it be read there, and rm -rf \(folder) after "
-    + "that removes it; where that is refused too, rm -rf \(folder) run as root does"
+    "what the program printed may still be in it: chmod -R u+rwx \(quoted) lets it be read there, and rm -rf \(quoted) after "
+    + "that removes it; where that is refused too, rm -rf \(quoted) run as root does"
+    + whereTheCommandsAreRun(folder)
 }
 
 private func makeScratch() throws(Refused) -> String {
@@ -652,7 +653,10 @@ private func makeScratch() throws(Refused) -> String {
         + lookAtTheTemporaryFolder())
   }
   do {
-    try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+    // by its path: the URL is refused where TMPDIR gives one that is not from the root and the system gives no path of this process's
+    // folder
+    try FileManager.default.createDirectory(
+      atPath: temporary.path, withIntermediateDirectories: true)
   } catch { throw refusal(systemsWords(of: error, at: temporary.path)) }
   var template = Array(temporary.appending(path: "process-runner-XXXXXX").path.utf8CString)
   guard let made = unsafe mkdtemp(&template) else {

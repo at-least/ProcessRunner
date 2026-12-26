@@ -61,6 +61,9 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// description. It is left where the system did not read back what was printed, and where it cannot be removed, also where the
   /// call is refused for another cause as well, whose values stand beside this one.
   ///
+  /// Where TMPDIR names the temporary folder by a path that is not from the root, and the system gives no path of the folder that this
+  /// process runs in, as that is too long, it is not from the root either: this process reads it in that folder.
+  ///
   /// So a caller whose own temporary folder holds this one, and is removed as the caller ends, knows by it what to keep. It is the caller's
   /// to remove from then on. Nil where no such folder is there: it was removed, by the call or by the program itself, or none was made.
   public private(set) var folderOfWhatWasPrinted: String?

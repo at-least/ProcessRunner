@@ -1362,6 +1362,27 @@ func nameAPathReadInThisFolder(of use: PathReadInItsFolder) throws {
   case .programWithNoRightToRunInAFolderNamedAsAnOption:
     // an interpreter takes a path that begins so for its options
     try startOnceItsRefusalIsMended("-folder/text", by: "./-folder/text")
+  #if os(Linux)
+    case .temporaryFolder:
+      unsafe setenv("TMPDIR", "temporary", 1)
+      for call in CallThatGivesText.allCases {
+        print("\(call) gives \(try call.texts(of: ["cat", "text"], in: "folder")[0].prefix(4))")
+      }
+      print("it holds \(try FileManager.default.contentsOfDirectory(atPath: "temporary"))")
+    case .temporaryFolderOfOneThatIsLeft:
+      unsafe setenv("TMPDIR", "temporary", 1)
+      // a folder that may not be read cannot be removed with what it holds
+      let script =
+        "for made in temporary/*; do mkdir $made/in && : > $made/in/file && chmod 0 $made/in; done"
+      do { _ = try attempt(["sh", "-c", script]) } catch let refused as Refused {
+        guard let left = refused.folderOfWhatWasPrinted else { throw refused }
+        print("it is there: \(FileManager.default.fileExists(atPath: left))")
+        print(refused.description.replacing(script, with: "SCRIPT").replacing(left, with: "LEFT"))
+        print("LEFT is below: \(left.hasPrefix("temporary/process-runner-"))")
+        _ = try answer(["sh", "-c", "chmod -R u+rwx \(left) && rm -rf \(left)"])
+      }
+      print("it holds \(try FileManager.default.contentsOfDirectory(atPath: "temporary"))")
+  #endif
   case .programInAClosedFolder:
     let command = try commandOfTheRefusal(of: ["./closed/tool"], #/\((ls -ld .+?) shows /#)
     print("\(command) shows \(try answer(["sh", "-c", command]).prefix(10))")

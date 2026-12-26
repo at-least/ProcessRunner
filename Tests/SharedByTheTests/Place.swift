@@ -431,46 +431,47 @@ public enum CallThatGivesText: String, WordOfAFew {
 
   /// Bytes that are no UTF-8 have U+FFFD in their place.
   public func texts(
-    of words: [String], outputUpTo bytes: Int = programOutputBound,
+    of words: [String], in folder: String? = nil, outputUpTo bytes: Int = programOutputBound,
     stoppingAfter bound: Duration = timeThatOnlyAFaultTakes, atASignal: AtASignal = .endsAsWork
   ) throws -> [String] {
     try given(
-      of: words, outputUpTo: bytes, stoppingAfter: bound, atASignal: atASignal, text: { $0 },
+      of: words, in: folder, outputUpTo: bytes, stoppingAfter: bound, atASignal: atASignal,
+      text: { $0 },
       bytes: { String(decoding: $0, as: UTF8.self) })
   }
 
   /// How many bytes each has. Nothing is copied for it, as a test of this process's memory calls it.
   public func countsOfBytes(of words: [String]) throws -> [Int] {
     try given(
-      of: words, outputUpTo: programOutputBound, stoppingAfter: timeThatOnlyAFaultTakes,
+      of: words, in: nil, outputUpTo: programOutputBound, stoppingAfter: timeThatOnlyAFaultTakes,
       atASignal: .endsAsWork, text: \.utf8.count, bytes: \.count)
   }
 
   private func given<Made>(
-    of words: [String], outputUpTo bound: Int, stoppingAfter time: Duration,
+    of words: [String], in folder: String?, outputUpTo bound: Int, stoppingAfter time: Duration,
     atASignal: AtASignal, text: (String) -> Made, bytes: ([UInt8]) -> Made
   ) throws -> [Made] {
     switch self {
     case .attempt:
       let (_, output, errors) = try ProcessRunner.attempt(
-        words, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal)
+        words, in: folder, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal)
       return [text(output), text(errors)]
     case .attemptInBytes:
       let (_, output, errors) = try ProcessRunner.attemptInBytes(
-        words, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal)
+        words, in: folder, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal)
       return [bytes(output), text(errors)]
     case .attemptInOneLog:
       return [
         text(
           try ProcessRunner.attemptInOneLog(
-            words, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal
+            words, in: folder, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal
           ).log)
       ]
     case .answer:
       return [
         text(
           try ProcessRunner.answer(
-            words, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal))
+            words, in: folder, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal))
       ]
     }
   }
@@ -541,6 +542,10 @@ public enum PathReadInItsFolder: String, WordOfAFew {
   case programOfNoInterpreter, programThatIsATextInAFolder, inItsOwnPath, noProgramInAFolder
   case programInAFolder, errorsOfARefusedEnd, programWithNoRightToRun, programInAClosedFolder
   case folderInAClosedFolder
+  #if os(Linux)
+    /// Which TMPDIR names. On Linux alone, as Foundation gives a Mac's user one folder whatever TMPDIR says.
+    case temporaryFolder, temporaryFolderOfOneThatIsLeft
+  #endif
   case closedFolderNamedAsAnOption, programWithNoRightToRunInAFolderNamedAsAnOption
 }
 
