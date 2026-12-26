@@ -722,7 +722,12 @@ func anAttemptPastItsBoundWhoseFolderCannotBeRemovedSaysThatItWasStopped() throw
     }
     let itsFolder = try String(contentsOfFile: named, encoding: .utf8)
     guard case .stoppedByThisProcess(let stop) = refused.end else {
-      Issue.record("the end is \(String(describing: refused.end))")
+      let itsEnd = refused.end.map { "\($0)" } ?? "nil"
+      let wrong: String =
+        "attempt(\(Running.firstWords(of: words)), stoppingAfter: \(bound)) was to be refused with an end of "
+        + ".stoppedByThisProcess, as its program runs past that bound, and the end of its refusal is \(itsEnd). "
+        + "The refusal says: \(refused)"
+      Issue.record("\(wrong)")
       return
     }
     #expect(stop.after == bound)

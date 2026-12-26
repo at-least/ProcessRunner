@@ -55,14 +55,15 @@ private func inAFile(holding text: String, _ work: (PrintedFile) throws -> Void)
 @Test(arguments: ["", "a\n", String(repeating: "a", count: 200_000)])
 func aTextOfWhichThereIsLessThanAtTheProgramsEndIsNotGiven(printed: String) throws {
   try inAFile(holding: printed) { file in
-    let thrown = #expect(throws: BytesNotGiven.self) {
-      try file.text(upTo: printed.utf8.count + 1, isToShow: false)
+    let size = printed.utf8.count
+    var found = "gave a text"
+    do throws(BytesNotGiven) { _ = try file.text(upTo: size + 1, isToShow: false) } catch {
+      if case .shorter(now: size) = error { return }
+      found = "threw \(error)"
     }
-    guard case .shorter(let found) = thrown else {
-      Issue.record("it was not read: \(String(describing: thrown))")
-      return
-    }
-    #expect(found == printed.utf8.count)
+    Issue.record(
+      "text(upTo: \(size + 1), isToShow: false) of a file that holds \(bytes(size)) was to throw \(BytesNotGiven.shorter(now: size)), and \(found)"
+    )
   }
 }
 
