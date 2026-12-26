@@ -154,6 +154,7 @@ public struct Running: ~Copyable, Sendable {
     // directly before the first signal, as `endIsTaken(of:)` says
     do { ended.endBefore = try itsEndNow() } catch { ended.isTaken = true }
     if ended.isTaken {
+      freeTheSlot()
       // the caller that kills it is refused, and nothing says that it ended this one
       return endedAsItsEndIsTaken(ended, notRead: others.notRead, isToldOf: !isKilledFirst)
     }
@@ -196,11 +197,10 @@ public struct Running: ~Copyable, Sendable {
   }
 
   /// Of one whose end this process took by another way, before this call sent it anything or after: nothing is sent from here on, neither
-  /// to its number nor to a group that it had started.
+  /// to its number nor to a group that it had started. Its slot is given up before this.
   private borrowing func endedAsItsEndIsTaken(
     _ ended: Ended, notRead: ProcessesNotRead?, isToldOf: Bool
   ) -> Ended {
-    freeTheSlot()
     var ended = ended
     ended.mayStillRun = Self.leftOfOneWhoseEndIsTaken(pid, notRead: notRead)
     if isToldOf { tell(ended, itsEnd: nil) }
@@ -1067,6 +1067,9 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// Where another wait of this process takes the program's end meanwhile, `isTaken` says so at once, and nothing more is sent: a SIGKILL
   /// to the number would go to whose it is by then. What was killed before that `isKilled` still tells.
+  ///
+  /// The slot is given up by this, once on each path: another start may have it from then on. Where the end is taken that is done directly
+  /// after it is seen, as the handler of a second signal goes by the slot.
   private borrowing func endGroup(droppingThoseGoneFrom others: inout Set<pid_t>) -> EndOfAGroup {
     let times = TimesOfAnEnd(onceAsked: grace)
     var made = EndOfAGroup()
@@ -1081,19 +1084,22 @@ public struct Running: ~Copyable, Sendable {
       if !isWaitedFor {
         switch ItsEnd.now(of: pid) {
         case .runs: break
-        case .notGiven: made.isTaken = true
+        case .notGiven:
+          freeTheSlot()
+          made.isTaken = true
+          return made
         case .hasEnded(let end):
           // before it is waited for, as the handler finds no end of it after that
           unsafe programs[slot].markAsWaitedFor()
-          // another thread may have taken it since the look
-          if waitpid(pid, nil, WNOHANG) == pid {
-            made.itsEnd = end
-            isWaitedFor = true
-          } else {
+          guard waitpid(pid, nil, WNOHANG) == pid else {
+            // another thread has taken it since the look, and the mark says that this library did
+            freeTheSlot()
             made.isTaken = true
+            return made
           }
+          made.itsEnd = end
+          isWaitedFor = true
         }
-        if made.isTaken { return made }
       }
       // the program is a process of the group too until it is waited for
       if isWaitedFor {
@@ -1130,6 +1136,7 @@ public struct Running: ~Copyable, Sendable {
       case .runs: stillRuns = true
       case .hasEnded: break
       case .notGiven:
+        freeTheSlot()
         made.isTaken = true
         return made
       }
@@ -1151,7 +1158,7 @@ public struct Running: ~Copyable, Sendable {
     /// The program's own, nil where it was not over in time or is taken.
     var itsEnd: End?
     var isKilled = false
-    /// This process took the program's end by another way, and the rest was left as it was then. The slot is still the program's.
+    /// This process took the program's end by another way, and the rest was left as it was then.
     var isTaken = false
     var known: [MayStillRun.Group] = []
     var notRead: ProcessesNotRead?
