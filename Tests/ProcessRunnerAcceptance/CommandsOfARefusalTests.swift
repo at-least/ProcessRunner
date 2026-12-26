@@ -150,6 +150,20 @@ enum TextWithCommands: String, CaseIterable {
   }
 }
 
+#if canImport(Darwin)
+  /// The first of the two folders of the system's reports that this process cannot read, with why, or nil. The command that shows both ends
+  /// with 1 then, with the library right: a user has none in the home folder before the first report, and the other is open to root and to
+  /// administrators alone. `~` is $HOME to a shell.
+  private func whyAFolderOfReportsCannotBeRead() -> String? {
+    let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
+    for folder in [home, ""].map({ "\($0)/Library/Logs/DiagnosticReports" })
+    where unsafe access(folder, R_OK | X_OK) != 0 {
+      return unsafe "this process cannot read \(folder): \(String(cString: strerror(errno)))"
+    }
+    return nil
+  }
+#endif
+
 /// What a reader does with a refusal is to copy its commands: one that a shell or the program refuses, or that shows another thing,
 /// sends the reader away from the cause.
 @Test(arguments: TextWithCommands.allCases)
@@ -160,6 +174,11 @@ func eachCommandToLookThatARefusalGivesShowsWhatItIsGivenFor(of text: TextWithCo
       try Test.cancel("\($0)")
     }
   }
+  #if canImport(Darwin)
+    if text == .ofAProgramThatASIGKILLEnded, let why = whyAFolderOfReportsCannotBeRead() {
+      try sayAndCancel(why, inTheCase: itsCase) { try Test.cancel("\($0)") }
+    }
+  #endif
   try inFolder { folder in
     try text.hand(in: folder) { text, shown in
       let looked = try LookByCommands(of: text, toShow: shown)
