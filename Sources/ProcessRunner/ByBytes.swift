@@ -24,3 +24,15 @@ extension String {
     utf8.firstIndex(of: 0).map { String(decoding: utf8[..<$0], as: UTF8.self) }
   }
 }
+
+extension OutputDestination {
+  /// By the bytes of a path, as the system reads it: two spellings of one letter are two files. A file is not looked at, so that two
+  /// paths of one file are not the same.
+  public static func == (one: Self, other: Self) -> Bool {
+    switch (one, other) {
+    case (.ofThisProcess, .ofThisProcess): true
+    case (.file(let path), .file(let otherPath)): path.bytesAre(otherPath)
+    case (.ofThisProcess, .file), (.file, .ofThisProcess): false
+    }
+  }
+}

@@ -136,6 +136,10 @@ struct RefusedStart {
       + "\(file.use.rawValue): another file. Or the system refused the program, and something has written to that file since this "
       + "start emptied it: look at the program with ls -l \(run) and file \(run), at what the system's manual says of this "
       + "error (man 2 execve), and at who writes to the file with \(showingWhoHolds(written))"
+      + (file.path.descriptorItNames == nil
+        ? ""
+        : ". Where these commands are run, \(written) names another file than in the program: give them the path of the file that "
+          + "the program has there")
       + whereTheCommandsAreRun(its) + whereTheCommandsAreRun(itsProgram)
   }
 
@@ -145,7 +149,7 @@ struct RefusedStart {
       return
         "\(its), which this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
     }
-    if error == ENOENT, !file.path.isEmpty, !file.path.bytesEnd(with: "/"),
+    if error == ENOENT, !file.path.isEmpty, !file.path.isOfAFolder,
       let read = readInAFolderWithNoPath(
         fromTheRoot(file.path),
         whereThatIsThere: "make what is missing of \(file.path), or of the path it links to",
@@ -190,7 +194,7 @@ extension FileOfAStart {
     switch error {
     case ENOENT where path.isEmpty: return "the path is empty: \(another)"
     case EISDIR,
-      ENOENT where path.bytesEnd(with: "/"):
+      ENOENT where path.isOfAFolder || withWhatItsLinksName(path).isOfAFolder:
       return "that path is one of a folder, not of a file: \(another)"
     case ENOENT where use == .input:
       return "no file is at that path: write it before this start, or \(another)"
@@ -280,6 +284,11 @@ func withWhatItsLinksName(_ path: String) -> String {
 }
 
 extension String {
+  /// Whether a path names a folder by its end, whatever is there: by a "/", or by a last name of "." or "..".
+  fileprivate var isOfAFolder: Bool {
+    ["/", "/.", "/.."].contains { bytesEnd(with: $0) } || bytesAre(".") || bytesAre("..")
+  }
+
   /// The one that a path is in.
   fileprivate var folder: String {
     URL(fileURLWithPath: self).deletingLastPathComponent().path

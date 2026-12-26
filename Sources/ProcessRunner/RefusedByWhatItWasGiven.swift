@@ -198,8 +198,9 @@ private func beginning(_ read: String) -> String {
 /// What a refusal shows of a text that may be of any length, as a list of files that was not split at its NULs is, or a script
 /// given as a word.
 struct PartOfAText {
-  /// Around the first NUL, or from the beginning where there is none. With "…" at each end where it was cut, and `\0` for each
-  /// NUL, of which its reader would see nothing.
+  /// All of it where it has no more than 400 bytes. Of a longer one 400: around the first NUL, or the last ones where that stands
+  /// near the end, or from the beginning where there is none. With "…" at each end where it was cut, and `\0` for each NUL, of which
+  /// its reader would see nothing.
   let shown: String
   let isAll: Bool
 
@@ -207,7 +208,8 @@ struct PartOfAText {
     let bytes = text.utf8
     var start = bytes.startIndex
     if let nul = bytes.firstIndex(of: 0) {
-      start = bytes.index(nul, offsetBy: -200, limitedBy: start) ?? start
+      let startOfTheLast = bytes.index(bytes.endIndex, offsetBy: -400, limitedBy: start) ?? start
+      start = min(bytes.index(nul, offsetBy: -200, limitedBy: start) ?? start, startOfTheLast)
     }
     var end = bytes.index(start, offsetBy: 400, limitedBy: bytes.endIndex) ?? bytes.endIndex
     // not in the midst of the bytes of one of Unicode's scalars, which would be shown as another

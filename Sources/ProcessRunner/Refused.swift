@@ -56,6 +56,11 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
     public let program: String
     /// The PATH it was looked for on.
     public let path: String
+
+    /// By the bytes of both, as the system reads them: two spellings of one letter are two names.
+    public static func == (one: Self, other: Self) -> Bool {
+      one.program.bytesAre(other.program) && one.path.bytesAre(other.path)
+    }
   }
 
   public init(_ description: String) { self.init(description, end: nil) }

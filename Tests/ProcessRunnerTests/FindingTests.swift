@@ -1,4 +1,5 @@
 import Foundation
+import SharedByTheTests
 import Testing
 
 @testable import ProcessRunner
@@ -54,14 +55,52 @@ private func inAFile(holding text: String, _ work: (PrintedFile) throws -> Void)
 @Test(arguments: ["", "a\n", String(repeating: "a", count: 200_000)])
 func aTextOfWhichThereIsLessThanAtTheProgramsEndIsNotGiven(printed: String) throws {
   try inAFile(holding: printed) { file in
-    let thrown = #expect(throws: BytesNotGiven.self) {
-      try file.text(upTo: printed.utf8.count + 1, isToShow: false)
+    let size = printed.utf8.count
+    var found = "gave a text"
+    do throws(BytesNotGiven) { _ = try file.text(upTo: size + 1, isToShow: false) } catch {
+      if case .shorter(now: size) = error { return }
+      found = "threw \(error)"
     }
-    guard case .shorter(let found) = thrown else {
-      Issue.record("it was not read: \(String(describing: thrown))")
-      return
+    Issue.record(
+      "text(upTo: \(size + 1), isToShow: false) of a file that holds \(bytes(size)) was to throw \(BytesNotGiven.shorter(now: size)), and \(found)"
+    )
+  }
+}
+
+/// The system refused the size, and nothing says that something made the file shorter.
+@Test func anEndOfAFileWhoseSizeTheSystemRefusesIsNotTakenForAFileMadeShorter() {
+  let refused = BytesNotGiven(atItsEnd: 5) { () throws(FileNotRead) in throw FileNotRead(error: EIO)
+  }
+  #expect("\(refused)" == "\(BytesNotGiven.notRead(FileNotRead(error: EIO)))")
+  // what was printed since the read is behind that place
+  for (size, now) in [(3, 3), (5, 5), (8, 5)] {
+    let shorter = BytesNotGiven(atItsEnd: 5) { () throws(FileNotRead) in size }
+    #expect("\(shorter)" == "\(BytesNotGiven.shorter(now: now))")
+  }
+}
+
+/// This process has closed its input, whose number the file gets first, and may have no other. In a process of its own, as it changes both.
+@Test func aFileThatCannotBeMovedFromTheNumberOfAClosedInputIsRefusedAsNoneIsLeftToOpen() async {
+  await #expect(processExitsWith: .success) {
+    let path = FileManager.default.temporaryDirectory.appending(
+      path: "process-runner-tests-\(UUID().uuidString)"
+    ).path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    let own = dup(0)
+    let refused = try LimitOfThisProcess.ofOpenFiles.whileLowered(to: 3) {
+      close(0)
+      defer { dup2(own, 0) }
+      return #expect(throws: FileNotRead.self) {
+        try PrintedFile(making: path, for: [.output], bound: programOutputBound)
+      }
     }
-    #expect(found == printed.utf8.count)
+    #expect(refused?.error == EMFILE)
+    #expect(
+      RefusedStart(
+        words: ["tool"], program: "", folder: nil, steps: [], error: try #require(refused).error
+      ).refusal(toOpen: FileOfAStart(use: .output, path: path, isOfThisLibrary: true)).description
+        == "cannot start tool: Too many open files: no file is left to open. Close files that this process holds open, or raise its "
+        + "limit of open files (ulimit -n), before this start")
   }
 }
 
@@ -214,6 +253,25 @@ private let causeNotKnown =
   "what mends it is not known here. Look at the program with ls -l /bin/sh and file /bin/sh, at whether "
 private let manual = "at what the system's manual says of this error (man 2 execve)"
 
+/// What it says of a file at `path` that holds something though it was to be emptied.
+private func refusalOfOneOfTwoCauses(_ path: String, as use: String) -> String {
+  let file = quotedForAShell(path)
+  #if canImport(Darwin)
+    let (showsIt, whoWrites) = ("ls -lO \(file) shows uappnd or sappnd for it", "lsof \(file)")
+  #else
+    let (showsIt, whoWrites) = (
+      "lsattr \(file) shows an a for it",
+      "fuser -v \(file) (of the package psmisc on Debian and Ubuntu)"
+    )
+  #endif
+  return
+    "cannot start tool or open \(path): Operation not permitted: it has one of two causes, and which one is not "
+    + "known here. Either the file of its \(use) may be opened and not be emptied, as one that may only be appended to "
+    + "(\(showsIt)): give \(use): another file. Or the system refused the program, and something has written to that "
+    + "file since this start emptied it: look at the program with ls -l /bin/sh and file /bin/sh, \(manual), and at who "
+    + "writes to the file with \(whoWrites)"
+}
+
 /// The system says the same of a file that may not be emptied. Something written to the output since the start emptied it
 /// looks the same, so neither is said to be the cause.
 @Test(arguments: ["output", "errors"])
@@ -227,24 +285,11 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
   )
   try Data("since".utf8).write(to: URL(fileURLWithPath: written))
   try Data().write(to: URL(fileURLWithPath: empty))
-  let file = quotedForAShell(written)
-  #if canImport(Darwin)
-    let (showsIt, whoWrites) = ("ls -lO \(file) shows uappnd or sappnd for it", "lsof \(file)")
-  #else
-    let (showsIt, whoWrites) = (
-      "lsattr \(file) shows an a for it",
-      "fuser -v \(file) (of the package psmisc on Debian and Ubuntu)"
-    )
-  #endif
   #expect(
     refusalWithEPERM(
       output: .file(use == "output" ? written : empty),
       errors: .file(use == "output" ? empty : written))
-      == "cannot start tool or open \(written): Operation not permitted: it has one of two causes, and which one is not "
-      + "known here. Either the file of its \(use) may be opened and not be emptied, as one that may only be appended to "
-      + "(\(showsIt)): give \(use): another file. Or the system refused the program, and something has written to that "
-      + "file since this start emptied it: look at the program with ls -l /bin/sh and file /bin/sh, \(manual), and at who "
-      + "writes to the file with \(whoWrites)")
+      == refusalOfOneOfTwoCauses(written, as: use))
   let textOfWritten = try String(contentsOfFile: written, encoding: .utf8)
   #expect(textOfWritten == "since")
   // no file holds anything where nothing was written since
@@ -283,23 +328,135 @@ func aFileThatHoldsSomethingAfterAStartRefusedWithEPERMIsNamedAsOneOfTwoCauses(u
   #expect(FileManager.default.fileExists(atPath: errors))
 }
 
-/// The program has another file by that name than this process, whose own output holds text. In a process of its own, as it
-/// changes that.
+/// Does the work with a file that holds text as this process's own `descriptor`: in a process of its own, as it changes that.
+private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws -> Void) throws {
+  let file = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)")
+  try Data("of this process".utf8).write(to: file)
+  defer { try? FileManager.default.removeItem(at: file) }
+  let (own, opened) = (dup(descriptor), unsafe open(file.path, O_RDWR | O_APPEND))
+  try #require(own != -1)
+  try #require(opened != -1)
+  dup2(opened, descriptor)
+  defer { dup2(own, descriptor) }
+  try work()
+}
+
+/// The program has another file by that name than this process, whose own output holds text: /dev/null, which its output goes to.
 @Test func aFileNamedByItsDescriptorIsNotTakenForOneThatWasNotEmptied() async {
   await #expect(processExitsWith: .success) {
-    let file = FileManager.default.temporaryDirectory.appending(
-      path: "process-runner-tests-\(UUID().uuidString)")
-    try Data("of this process".utf8).write(to: file)
-    defer { try? FileManager.default.removeItem(at: file) }
-    let (own, opened) = (dup(1), unsafe open(file.path, O_WRONLY | O_APPEND))
-    dup2(opened, 1)
-    let refused = refusalWithEPERM(output: .ofThisProcess, errors: .file("/dev/stdout"))
-    dup2(own, 1)
+    var refused = ""
+    try havingAFileOfTextAsItsOwn(1) {
+      refused = refusalWithEPERM(output: .file("/dev/null"), errors: .file("/dev/stdout"))
+    }
     #expect(
       refused
-        == "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/stdout may be emptied and written, and "
-        + manual)
+        == "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/null and /dev/stdout may be emptied and "
+        + "written, and \(manual)")
   }
+}
+
+/// The program has this process's own output, and so the very file that holds text. macOS empties none by such a name.
+@Test func aFileOfThisProcessNamedByItsDescriptorIsNamedWhereItWasNotEmptied() async {
+  await #expect(processExitsWith: .success) {
+    var refused = ""
+    try havingAFileOfTextAsItsOwn(1) {
+      refused = refusalWithEPERM(output: .ofThisProcess, errors: .file("/dev/stdout"))
+    }
+    #if canImport(Darwin)
+      let wanted =
+        "cannot start tool: Operation not permitted: \(causeNotKnown)/dev/stdout may be emptied and written, and "
+        + manual
+    #else
+      let wanted =
+        refusalOfOneOfTwoCauses("/dev/stdout", as: "errors")
+        + ". Where these commands are run, /dev/stdout names another file than in the program: give them the path of the file that the "
+        + "program has there"
+    #endif
+    #expect(refused == wanted)
+  }
+}
+
+#if os(Linux)
+  /// The output is the program's own input, /dev/null, and a regular file by that name in this process alone. That the errors file is
+  /// made shows that the look came to it. On macOS a start empties nothing by such a name, and the look never stops at one.
+  @Test func aLookAfterAStartRefusedWithEPERMComesPastAnOutputThatIsAFileInThisProcessAlone() async
+  {
+    await #expect(processExitsWith: .success) {
+      let errors = FileManager.default.temporaryDirectory.appending(
+        path: "process-runner-tests-\(UUID().uuidString)"
+      ).path
+      defer { try? FileManager.default.removeItem(atPath: errors) }
+      try havingAFileOfTextAsItsOwn(0) {
+        _ = refusalWithEPERM(output: .file("/dev/stdin"), errors: .file(errors))
+      }
+      #expect(FileManager.default.fileExists(atPath: errors))
+    }
+  }
+#endif
+
+/// Of no start of a test, as none can have the system refuse it a process for its memory. No look is made for a cause among the files.
+@Test func aStartForWhichTheSystemHasTooLittleMemorySaysSoAndMakesNoFile() {
+  let errors = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)"
+  ).path
+  defer { try? FileManager.default.removeItem(atPath: errors) }
+  #expect(
+    RefusedStart(
+      words: ["tool"], program: "/bin/sh", folder: nil,
+      steps: StepOfAStart.all(
+        input: "/dev/null", output: .file("/dev/null"), errors: .file(errors), folder: nil),
+      error: ENOMEM
+    ).refusal().description
+      == "cannot start tool: \(unsafe String(cString: strerror(ENOMEM))): the system has too little memory for one more process: "
+      + "end what holds much of it, or start the program where there is more")
+  #expect(!FileManager.default.fileExists(atPath: errors))
+}
+
+/// As one that was removed after the look for the program. No right is missing, so that none is to be given.
+@Test func aFolderThatCannotBeEnteredForAnotherCauseThanItsRightsIsToBeLookedAt() {
+  let folder = FileManager.default.temporaryDirectory.appending(
+    path: "process-runner-tests-\(UUID().uuidString)"
+  ).path
+  #expect(
+    RefusedStart(
+      words: ["tool"], program: "/bin/sh", folder: folder,
+      steps: StepOfAStart.all(
+        input: "/dev/null", output: .file("/dev/null"), errors: .file("/dev/null"), folder: folder),
+      error: ENOENT
+    ).refusal().description
+      == "cannot start tool in \(folder): No such file or directory: it is the folder it is to start in that this process cannot "
+      + "enter: look at it with ls -ld \(quotedForAShell(folder)), or give in: another folder")
+}
+
+/// The first of each two is one letter, and the second an "e" and a mark, which Swift takes for the same text.
+@Test func whatHoldsNamesValuesOrPathsIsComparedByTheirBytes() {
+  let (one, two) = ("\u{e9}", "e\u{301}")
+  typealias Environment = ProgramEnvironment
+  for (first, second) in [
+    (Environment.only([one: "1"]), Environment.only([two: "1"])),
+    (.only(["A": one]), .only(["A": two])),
+    (.ofThisProcess(adding: [one: "1"]), .ofThisProcess(adding: [two: "1"])),
+    (.ofThisProcess(adding: ["A": one]), .ofThisProcess(adding: ["A": two])),
+    (.ofThisProcess(leavingOut: [one]), .ofThisProcess(leavingOut: [two])),
+    // in its order, and as often as it is named
+    (.ofThisProcess(leavingOut: ["A", "B"]), .ofThisProcess(leavingOut: ["B", "A"])),
+    (.ofThisProcess(leavingOut: ["A"]), .ofThisProcess(leavingOut: ["A", "A"])),
+    (.only(["A": "1"]), .only(["A": "1", "B": "2"])), (.only([:]), .ofThisProcess()),
+  ] {
+    #expect(first != second)
+    #expect(first == first)
+    #expect(second == second)
+  }
+  #expect(Environment.only(["A": "1", "B": "2"]) == .only(["B": "2", "A": "1"]))
+  #expect(OutputDestination.file(one) != .file(two))
+  #expect(OutputDestination.file(two) == .file(two))
+  #expect(OutputDestination.file(one) != .ofThisProcess)
+  #expect(OutputDestination.ofThisProcess == .ofThisProcess)
+  let found = Refused.NotOnThePath(program: one, path: one)
+  #expect(found == found)
+  #expect(found != Refused.NotOnThePath(program: two, path: one))
+  #expect(found != Refused.NotOnThePath(program: one, path: two))
 }
 
 /// A turn that is over does not end the wait.

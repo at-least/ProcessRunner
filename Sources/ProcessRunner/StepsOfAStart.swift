@@ -94,12 +94,6 @@ struct FileOfAStart {
   /// have written there since the start emptied it. And it waits for no pipe with a name, as who had its other end may be
   /// gone by now.
   var flagsOfALook: Int32 { flags & ~O_TRUNC | O_NONBLOCK | O_NOCTTY }
-
-  /// After a refused start, of a regular file that is written to: whether it holds something though the start was to empty it. A
-  /// path that names a descriptor is of another file in the program than in this process, which finds nothing out about that one.
-  fileprivate var holdsSomethingThoughItWasToBeEmptied: Bool {
-    path.descriptorItNames == nil && (fileStatus(path)?.st_size ?? 0) > 0
-  }
 }
 
 #if canImport(Darwin)
@@ -184,21 +178,25 @@ func causeOfAStartRefused(with error: Int32, of steps: [StepOfAStart]) -> CauseO
     var started = pid_t()
     return unsafe posix_spawn(&started, program, &actions, nil, [name, nil], [nil])
   }
+  let files = filesAsTheProgramHasThem(steps)
   var done: [StepOfAStart] = []
   var notEmptied: FileOfAStart?
   // whether a regular file that is written to was opened, at which the start may have been refused, as at one that may not be
   // emptied: the look empties none, and so is not refused there. A device, as /dev/null or a terminal, has nothing to empty
   var mayHaveStopped = false
   for step in steps {
+    // by the path that names here the file which the program has: its own path may name another one of this process's
+    let opened: (file: FileOfAStart, path: String)? =
+      if case .opens(let file) = step { files.first { $0.file.use == file.use } } else { nil }
     // the start may not have come to this one, and the look would make it
-    if mayHaveStopped, case .opens(let file) = step, fileStatus(file.path) == nil { break }
+    if mayHaveStopped, let opened, fileStatus(opened.path) == nil { break }
     switch errorOfAStart(doing: done + [step]) {
     case error: return .step(step)
     case errorOfThePath:
       done.append(step)
-      if error == EPERM, case .opens(let file) = step, file.isEmptied, isRegularFile(file.path) {
+      if error == EPERM, let (file, path) = opened, file.isEmptied, isRegularFile(path) {
         mayHaveStopped = true
-        if notEmptied == nil, file.holdsSomethingThoughItWasToBeEmptied { notEmptied = file }
+        if notEmptied == nil, (fileStatus(path)?.st_size ?? 0) > 0 { notEmptied = file }
       }
     // one that fails otherwise by now, as a pipe that nobody reads any more, would hide those after it
     default: break

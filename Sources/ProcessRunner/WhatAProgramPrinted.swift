@@ -8,6 +8,12 @@ enum BytesNotGiven: Error {
   case notRead(FileNotRead)
   /// The file has become shorter since, as by what the program left running, and holds so many now, or did a moment ago.
   case shorter(now: Int)
+
+  /// Of a read that found the end of the file at `itsEnd`, before all that was asked for. `size` gives what the file holds now.
+  init(atItsEnd itsEnd: Int, size: () throws(FileNotRead) -> Int) {
+    // it may end before the part that was asked for
+    do { self = .shorter(now: min(itsEnd, try size())) } catch { self = .notRead(error) }
+  }
 }
 
 /// A file that the library has a program print into, to give what it holds. It is made and opened before the program is started,
@@ -34,7 +40,8 @@ final class PrintedFile: Sendable {
       // for that one
       let own = descriptor
       descriptor = fcntl(own, F_DUPFD_CLOEXEC, 3)
-      let error = errno
+      // from 3 up there is none to have where the limit of open files is 3 or less, and the system calls the 3 invalid for that
+      let error = errno == EINVAL ? EMFILE : errno
       close(own)
       errno = error
     }
@@ -74,9 +81,7 @@ final class PrintedFile: Sendable {
         throw .notRead(FileNotRead(error: errno))
       }
       if read == 0 {
-        let itsEnd = places.lowerBound + count
-        // it may end before the part that was asked for
-        throw .shorter(now: min(itsEnd, (try? size()) ?? itsEnd))
+        throw BytesNotGiven(atItsEnd: places.lowerBound + count, size: size)
       }
       count += read
     }
