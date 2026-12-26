@@ -790,6 +790,27 @@ func aStartOfTheWorksThrowsAfterASignalAndStartsNothing(place: Place) throws {
     ], "\(lines)")
 }
 
+#if os(Linux)
+  /// The cleanup may have removed the temporary folder by then: work that goes on is told of the signal, by which nothing is wrong. A
+  /// program of the cleanup's is to be started all the same, and what hinders that is to be mended.
+  @Test(arguments: CallThatGivesText.allCases, [false, true])
+  func aCallThatGivesATextSaysAfterASignalThatNoWorkIsBegunAlsoWhereItsFolderCannotBeMade(
+    call: CallThatGivesText, isOfTheCleanup: Bool
+  ) throws {
+    let (lines, _) = try signalled(
+      in: .printsAfterASignalWithNoTemporaryFolder(call: call, isOfTheCleanup: isOfTheCleanup),
+      endingWith: .exited(128 + SIGTERM))
+    let refused =
+      isOfTheCleanup
+      ? "refused: cannot make a folder for what the program prints in the temporary folder /dev/null/none: Not a directory: look at that "
+        + "one with ls -ld /dev/null/none, at the room it has left with df -h /dev/null/none and df -i /dev/null/none, at whether something "
+        + "removes what is made in it, and at this process's umask; or name another one in the variable TMPDIR"
+      : "refused: this process was asked to end by signal 15 (SIGTERM): true was not started, as no work is begun after a signal"
+    #expect(
+      lines == ["came first", "programs signaled first", refused, "cleaned up"], "\(lines)")
+  }
+#endif
+
 /// The program writes the file.
 @Test(arguments: [
   Place.runningInTheCleanup(file: itsFile), .runInTheCleanup(file: itsFile),

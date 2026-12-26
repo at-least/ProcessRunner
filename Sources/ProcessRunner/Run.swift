@@ -192,7 +192,7 @@ private func attemptApart<Output>(
 ) throws -> (end: End, output: Output, errors: String) {
   try refuseNoTime(bound, for: words)
   try refuseNoOutput(bytes, for: words)
-  return try inScratch(of: words) { scratch in
+  return try inScratch(of: words, atASignal) { scratch in
     let printed = try Printed(
       by: words, in: folder, environment: environment, input: input, isInOneFile: false,
       isRefusedForItsFailure: false, outputUpTo: bytes,
@@ -237,7 +237,7 @@ public func attemptInOneLog(
 ) throws -> (end: End, log: String) {
   try refuseNoTime(bound, for: words)
   try refuseNoOutput(bytes, for: words)
-  return try inScratch(of: words) { scratch in
+  return try inScratch(of: words, atASignal) { scratch in
     let printed = try Printed(
       by: words, in: folder, environment: environment, input: input, isInOneFile: true,
       isRefusedForItsFailure: false, outputUpTo: bytes,
@@ -348,7 +348,7 @@ public func answer(
 ) throws -> String {
   try refuseNoTime(bound, for: words)
   try refuseNoOutput(bytes, for: words)
-  return try inScratch(of: words) { scratch in
+  return try inScratch(of: words, atASignal) { scratch in
     let printed = try Printed(
       by: words, in: folder, environment: environment, input: input, isInOneFile: false,
       isRefusedForItsFailure: true, outputUpTo: bytes,
@@ -409,12 +409,8 @@ struct Printed {
     func made(_ name: FileOfAStart.Use, for holds: [FileOfAStart.Use]) throws -> PrintedFile {
       let path = "\(scratch)/\(name.rawValue)"
       do { return try PrintedFile(making: path, for: holds, bound: bytes) } catch {
-        // the start, which comes after this, is what looks for a signal: a program of the work's is not started after one, whatever
-        // files are left. Looked for here alone, and not before each open: where files are left, a call of no such program says that
-        // first after a signal too
-        if atASignal == .endsAsWork, theWorksProgramsWereAskedToEndAtASignal() {
-          throw refusalOfTheSignal(toStart: words)
-        }
+        // as where the folder is not made (`inScratch`)
+        try refuseAStartOfTheWorksAfterASignal(of: words, atASignal)
         throw RefusedStart(
           words: words, program: "", folder: folder, steps: [], error: error.error
         ).refusal(toOpen: FileOfAStart(use: name, path: path, isOfThisLibrary: true))
@@ -582,12 +578,19 @@ private func onlyAStop(_ end: End) -> End? {
 /// The work gives how `words` ended beside what it made: a refusal for the folder has a stop as its `end` and another end as its
 /// `endThatIsNotTheCause`, as where the output could not be read. Its words say the end where the caller is given it (`isItsEndSaid`).
 private func inScratch<Made>(
-  of words: [String],
+  of words: [String], _ atASignal: AtASignal,
   _ work: (String) throws -> (
     made: Made, end: End, isItsEndSaid: Bool
   )
 ) throws -> Made {
-  let folder = try makeScratch()
+  let folder: String
+  do { folder = try makeScratch() } catch {
+    // the start, which comes after the folder and its files are made, is what looks for a signal: a program of the work's is not started
+    // after one, whatever could not be made for it, and the cleanup may have removed the temporary folder. Looked for here and where a
+    // file is not made, and not before each is: where all can be made, a call of no such program says that first after a signal too
+    try refuseAStartOfTheWorksAfterASignal(of: words, atASignal)
+    throw error
+  }
   let made = Result { try work(folder) }
   if case .failure(let error as NotReadBack) = made {
     let refused = Refused(

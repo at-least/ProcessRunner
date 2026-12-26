@@ -102,6 +102,15 @@ func refusalOfTheSignal(
     mayStillRun: mayStillRun)
 }
 
+/// Refuses the start of a program of the work's once a signal has asked this process to end, and none of the cleanup's. Holds, where one
+/// has come, until the programs were asked.
+func refuseAStartOfTheWorksAfterASignal(of words: [String], _ atASignal: AtASignal) throws(Refused)
+{
+  if atASignal == .endsAsWork, theWorksProgramsWereAskedToEndAtASignal() {
+    throw refusalOfTheSignal(toStart: words)
+  }
+}
+
 /// SIGPIPE too, as a process whose reader is gone ends with its cleanup done.
 let signalsThatEnd = [SIGINT, SIGTERM, SIGHUP, SIGPIPE]
 

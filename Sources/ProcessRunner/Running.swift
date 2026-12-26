@@ -486,12 +486,10 @@ public struct Running: ~Copyable, Sendable {
     // flush, as the words on this start ask: fflush(nil) would wait for the lock of each stream there is, and one that
     // another thread reads would hold the start until its read ends
     flushStandardOutputAndErrors()
-    let isOfTheCleanup = atASignal == .runsAsCleanup
     // looked for once: at a signal that comes after this look a program of the work's is asked to end by the handler,
     // where it is in the handler's list by then, and by this start, below, where it is not
-    if !isOfTheCleanup, theWorksProgramsWereAskedToEndAtASignal() {
-      throw ProcessRunner.refusalOfTheSignal(toStart: words)
-    }
+    try refuseAStartOfTheWorksAfterASignal(of: words, atASignal)
+    let isOfTheCleanup = atASignal == .runsAsCleanup
     let started: pid_t
     let slot: Int
     let status: Int32

@@ -2383,6 +2383,12 @@ func work() throws {
     raiseSignal(.int)
     try withNoFileLeftToOpen { try sayWhat(call, givesOf: ["echo", "printed"]) }
   #if os(Linux)
+    case .printsAfterASignalWithNoTemporaryFolder(let call, let isOfTheCleanup):
+      try handleSignals()
+      raiseSignal(.term)
+      // a folder below what is no folder
+      unsafe setenv("TMPDIR", "/dev/null/none", 1)
+      _ = try call.texts(of: ["true"], atASignal: isOfTheCleanup ? .runsAsCleanup : .endsAsWork)
     case .waitedForElsewhereAsItIsKilledFirst:
       let program = try Running(["true"], output: .ofThisProcess, errors: .ofThisProcess)
       print("its number is \(program.pid)")

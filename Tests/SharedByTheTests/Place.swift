@@ -83,6 +83,11 @@ public enum Place: Codable, Sendable {
   case answerRefusedAfterASignal(file: String)
   case manyWordsRefusedAfterASignal
   case noSuchProgramAfterASignal
+  #if os(Linux)
+    /// Nothing can be made in the temporary folder that TMPDIR names then. On Linux alone, as Foundation gives a Mac's user one folder
+    /// whatever TMPDIR says.
+    case printsAfterASignalWithNoTemporaryFolder(call: CallThatGivesText, isOfTheCleanup: Bool)
+  #endif
 
   // MARK: programs of the cleanup's
 
@@ -332,6 +337,7 @@ public enum Place: Codable, Sendable {
       case .goesOnPastAKilledProgramThatIsNotOver(_, let call),
         .holdsBackTheEndOfTheProgramOfAnotherPlace(_, let call):
         return call == .waitAfterASignal ? [.int] : []
+      case .printsAfterASignalWithNoTemporaryFolder: return [.term]
       case .endsOneWithNoFileLeftToOpen, .endsOneAfterWhatItStartedUntilNoFileIsLeftToOpen,
         .endsOneThatHadEndedWithNoFileLeftToOpen, .asksOneToEndWithNoFileLeftToOpen,
         .asksAndEndsThoseWaitedForElsewhereWithNoFileLeftToOpen,
@@ -426,10 +432,10 @@ public enum CallThatGivesText: String, WordOfAFew {
   /// Bytes that are no UTF-8 have U+FFFD in their place.
   public func texts(
     of words: [String], outputUpTo bytes: Int = programOutputBound,
-    stoppingAfter bound: Duration = timeThatOnlyAFaultTakes
+    stoppingAfter bound: Duration = timeThatOnlyAFaultTakes, atASignal: AtASignal = .endsAsWork
   ) throws -> [String] {
     try given(
-      of: words, outputUpTo: bytes, stoppingAfter: bound, text: { $0 },
+      of: words, outputUpTo: bytes, stoppingAfter: bound, atASignal: atASignal, text: { $0 },
       bytes: { String(decoding: $0, as: UTF8.self) })
   }
 
@@ -437,28 +443,35 @@ public enum CallThatGivesText: String, WordOfAFew {
   public func countsOfBytes(of words: [String]) throws -> [Int] {
     try given(
       of: words, outputUpTo: programOutputBound, stoppingAfter: timeThatOnlyAFaultTakes,
-      text: \.utf8.count, bytes: \.count)
+      atASignal: .endsAsWork, text: \.utf8.count, bytes: \.count)
   }
 
   private func given<Made>(
     of words: [String], outputUpTo bound: Int, stoppingAfter time: Duration,
-    text: (String) -> Made, bytes: ([UInt8]) -> Made
+    atASignal: AtASignal, text: (String) -> Made, bytes: ([UInt8]) -> Made
   ) throws -> [Made] {
     switch self {
     case .attempt:
       let (_, output, errors) = try ProcessRunner.attempt(
-        words, outputUpTo: bound, stoppingAfter: time)
+        words, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal)
       return [text(output), text(errors)]
     case .attemptInBytes:
       let (_, output, errors) = try ProcessRunner.attemptInBytes(
-        words, outputUpTo: bound, stoppingAfter: time)
+        words, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal)
       return [bytes(output), text(errors)]
     case .attemptInOneLog:
       return [
-        text(try ProcessRunner.attemptInOneLog(words, outputUpTo: bound, stoppingAfter: time).log)
+        text(
+          try ProcessRunner.attemptInOneLog(
+            words, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal
+          ).log)
       ]
     case .answer:
-      return [text(try ProcessRunner.answer(words, outputUpTo: bound, stoppingAfter: time))]
+      return [
+        text(
+          try ProcessRunner.answer(
+            words, outputUpTo: bound, stoppingAfter: time, atASignal: atASignal))
+      ]
     }
   }
 }
