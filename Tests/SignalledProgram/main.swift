@@ -580,6 +580,16 @@ func letAStartGoOn(
   }.start()
 }
 
+/// Opens the pipe to write once something has it open to read, which the start of a program that is to read it does. False,
+/// with nothing opened, once `isRefused`: that start was refused, and no reader comes.
+func openOnceItIsRead(_ input: String, unless isRefused: borrowing Atomic<Bool>) -> Bool {
+  while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 {
+    if isRefused.load(ordering: .sequentiallyConsistent) { return false }
+    usleep(1_000)
+  }
+  return true
+}
+
 /// Begins the start of another program on a thread of its own, and returns once that is under way. It goes on as
 /// `letAStartGoOn` says, once `programEnded` is signalled. `otherEnded` is once the other program has ended.
 func holdAnotherStartUntilTheProgramHasEnded(beside file: String) throws -> (
@@ -587,16 +597,20 @@ func holdAnotherStartUntilTheProgramHasEnded(beside file: String) throws -> (
 ) {
   let (input, output) = try pipesOfAStart(beside: file)
   let otherEnded = DispatchSemaphore(value: 0)
+  let isRefused = Atomic<Bool>(false)
   Thread {
     do {
       _ = try Running(["true"], input: input, output: .file(output), errors: .ofThisProcess).wait(
         stoppingAfter: programTimeBound)
     } catch {
       print("the other start: \(error)")
+      isRefused.store(true, ordering: .sequentiallyConsistent)
     }
     otherEnded.signal()
   }.start()
-  while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
+  guard openOnceItIsRead(input, unless: isRefused) else {
+    throw Refused("the other start was refused before it opened its input")
+  }
   let programEnded = DispatchSemaphore(value: 0)
   letAStartGoOn(ofTheOutput: output, once: programEnded) { isInTime in
     print(isInTime ? "it ended during the other start" : "the other start had to end first")
@@ -863,7 +877,8 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
   typealias Prctl = @convention(c) (Int32, UInt, UInt, UInt, UInt) -> Int32
 
   /// Holds the process at its end, where a kill has it go to and no further: it is there and is no zombie, as one that waits for a
-  /// disk that does not answer. By a thread of its own, as the system knows who traces by the thread. Gives what lets it end.
+  /// disk that does not answer. By a thread of its own, as the system knows who traces by the thread. Gives what ends it, by
+  /// SIGKILL where nothing has sent it one, and returns once it is over. Refuses where the process cannot be traced.
   func holdAtItsEnd(_ process: pid_t) throws -> () -> Void {
     let ptrace = try ofTheCLibrary("ptrace", as: Ptrace.self)
     // <linux/ptrace.h>, which Swift's Glibc leaves out
@@ -871,17 +886,31 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     let (isSeized, mayEnd, hasEnded) = (
       DispatchSemaphore(value: 0), DispatchSemaphore(value: 0), DispatchSemaphore(value: 0)
     )
+    // 0 where it is traced, else why not
+    let notSeized = Atomic<Int32>(0)
     Thread {
       if ptrace(seize, process, 0, stopAtTheEnd) != 0 {
-        print("it cannot be traced: \(errno): /proc/sys/kernel/yama/ptrace_scope has to be below 2")
+        notSeized.store(errno, ordering: .sequentiallyConsistent)
+        isSeized.signal()
+        return
       }
       isSeized.signal()
       mayEnd.wait()
-      _ = ptrace(goOn, process, 0, 0)
-      waitpid(process, nil, 0)
+      // one that runs on, or is stopped by a signal that it was to be given, would be waited for as long as it runs
+      kill(process, SIGKILL)
+      // it stops at its end, if it has not by now, and is let go on from each stop. The low byte of the status is 0x7f then
+      var status: Int32 = 0
+      while unsafe waitpid(process, &status, 0) == process, status & 0xff == 0x7f {
+        _ = ptrace(goOn, process, 0, 0)
+      }
       hasEnded.signal()
     }.start()
     isSeized.wait()
+    let why = notSeized.load(ordering: .sequentiallyConsistent)
+    if why != 0 {
+      throw Refused(
+        "it cannot be traced: \(why): /proc/sys/kernel/yama/ptrace_scope has to be below 2")
+    }
     return {
       mayEnd.signal()
       hasEnded.wait()
@@ -1083,8 +1112,13 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     try Data("\(score)".utf8).write(to: scoreOfThisProcess)
     let (input, output) = try pipesOfAStart(beside: file)
     let (isOver, isDone) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+    let isRefused = Atomic<Bool>(false)
     Thread {
-      while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
+      // of a start that is refused before this, the catch below says why
+      guard openOnceItIsRead(input, unless: isRefused) else {
+        isDone.signal()
+        return
+      }
       do {
         let after = try meanwhile(output)
         isOver.wait()
@@ -1109,6 +1143,7 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
         "the program ended with \(isToEndItself ? try program.wait(stoppingAfter: timeThatOnlyAFaultTakes) : try program.end())"
       )
     } catch {
+      isRefused.store(true, ordering: .sequentiallyConsistent)
       print("no child is left: \(waitpid(-1, nil, WNOHANG) == -1 && errno == ECHILD)")
       print("its number is \(getpid())")
       if let refused = error as? Refused {
@@ -1137,27 +1172,36 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     try Data("500".utf8).write(to: scoreOfThisProcess)
     let input = try pipesOfAStart(beside: file).input
     let isDone = DispatchSemaphore(value: 0)
+    let isRefused = Atomic<Bool>(false)
     Thread {
       do {
         try waitForTheFile("the score that a start raises") {
-          (try? String(contentsOf: scoreOfThisProcess, encoding: .utf8)) == "900\n"
+          try isRefused.load(ordering: .sequentiallyConsistent)
+            || String(contentsOf: scoreOfThisProcess, encoding: .utf8) == "900\n"
+        }
+        // of a start that was refused with no score raised, what called it says why
+        if isRefused.load(ordering: .sequentiallyConsistent) {
+          isDone.signal()
+          return
         }
         let closeTheReader = try haveTheScoreWaitToBeWrittenBack()
         defer { closeTheReader() }
         // the start has the program open it, before or after this
-        while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
-        // the one child of this process, which is left to be waited for
-        var end = unsafe siginfo_t()
-        let status = unsafe waitid(P_ALL, 0, &end, WEXITED | WNOWAIT)
-        if status != 0 { print("the program was not waited for: \(errno)") }
+        if openOnceItIsRead(input, unless: isRefused) {
+          // the one child of this process, which is left to be waited for
+          var end = unsafe siginfo_t()
+          let status = unsafe waitid(P_ALL, 0, &end, WEXITED | WNOWAIT)
+          if status != 0 { print("the program was not waited for: \(errno)") }
+        }
       } catch {
         print("meanwhile: \(error)")
-        while unsafe open(input, O_WRONLY | O_NONBLOCK) == -1 { usleep(1_000) }
+        _ = openOnceItIsRead(input, unless: isRefused)
       }
       isDone.signal()
     }.start()
     defer { isDone.wait() }
     do { print("it gave \(try attempt(["perl", "-e", script, file], input: input))") } catch {
+      isRefused.store(true, ordering: .sequentiallyConsistent)
       if let refused = error as? Refused {
         sayTheEnd(of: refused)
         sayWhetherItsProgramRan(refused)
