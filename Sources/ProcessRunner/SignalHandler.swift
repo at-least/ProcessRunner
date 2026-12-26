@@ -26,7 +26,7 @@ func handleASignal(
   defer { setErrorNumber(errorBefore) }
   let shared = unsafe sharedWithTheSignalHandler().assumingMemoryBound(
     to: SharedWithTheHandler.self)
-  let isFirst = unsafe shared.pointee.isTheFirst(signal)
+  let isFirst = unsafe shared.pointee.recordWhereNoneCameBefore(signal)
   // neither asks for the end to be forced, as handleSignals() says: one taken for a second signal would kill the
   // programs in their cleanup, the cleanup's own too, and end this process
   if !isFirst, signal == SIGPIPE || signal == SIGHUP { return }
@@ -86,8 +86,9 @@ struct SharedWithTheHandler: ~Copyable {
     report.store(UInt(bitPattern: new), ordering: .sequentiallyConsistent)
   }
 
-  /// By the handler, once for each signal.
-  fileprivate func isTheFirst(_ signal: Int32) -> Bool {
+  /// By the handler, once for each signal: writes it as the first, and gives whether it is that. One that comes after another
+  /// changes nothing.
+  fileprivate func recordWhereNoneCameBefore(_ signal: Int32) -> Bool {
     interruption.compareExchange(
       expected: 0, desired: signal, ordering: .sequentiallyConsistent
     ).exchanged
