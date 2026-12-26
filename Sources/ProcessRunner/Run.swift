@@ -101,7 +101,8 @@ private func whereItsWordsAre(input: String, output: OutputDestination, errors: 
 /// `outputUpTo` is how many bytes the output may have, and as many the errors, each of the two by itself, as both are held in
 /// this process's memory. A program that prints more is ended as one past its time is, and the call is refused, as a part is
 /// never given as the whole: the refusal says which of the two it was, how much that held and how the program ended. Its `end`
-/// is the `.stoppedByThisProcess` of a program that was ended, and nil where the program had ended by itself first. The sizes
+/// is the `.stoppedByThisProcess` of a program that was ended, and nil where the program had ended by itself first, whose end is its
+/// `endThatIsNotTheCause`. The sizes
 /// are looked at each time that this call looks whether the program has ended, some milliseconds apart, and once more
 /// after its end: what it writes between two looks, and in its time to end, stands beyond the bound on the disk of the
 /// temporary folder until this call is over. What is larger is had by the same call of `run`, with both files named, which the
@@ -120,8 +121,8 @@ private func whereItsWordsAre(input: String, output: OutputDestination, errors: 
 /// into is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
 /// Refused too where that folder cannot be removed, which may hold what was printed still. `Refused.folderOfWhatWasPrinted` is the
 /// folder that is left, by either. Of a program that was ended
-/// either refusal has the `.stoppedByThisProcess` as its `end`; an end of the program's own is in its words alone, as it is not
-/// the cause.
+/// either refusal has the `.stoppedByThisProcess` as its `end`; an end of the program's own is not the cause, and is its
+/// `endThatIsNotTheCause`.
 ///
 /// The signals that the first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, which
 /// another form of this takes as `atASignal:`.
@@ -198,7 +199,7 @@ private func attemptApart<Output>(
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     try printed.refuseWhatIsPastItsBound()
     let (output, errors) = (try output(printed), try printed.textToShow(of: .errors))
-    return (made: (printed.end, output, errors), endToSay: printed.end)
+    return (made: (printed.end, output, errors), end: printed.end, isItsEndSaid: true)
   }
 }
 
@@ -242,7 +243,9 @@ public func attemptInOneLog(
       isRefusedForItsFailure: false, outputUpTo: bytes,
       stoppingAfter: bound, atASignal: atASignal, scratch: scratch)
     try printed.refuseWhatIsPastItsBound()
-    return (made: (printed.end, try printed.textToShow(of: .output)), endToSay: printed.end)
+    return (
+      made: (printed.end, try printed.textToShow(of: .output)), end: printed.end, isItsEndSaid: true
+    )
   }
 }
 
@@ -311,7 +314,7 @@ public func attempt(
 /// `outputUpTo` is as at `attempt(_:in:environment:input:outputUpTo:stoppingAfter:)`: the bound of the output, and of the errors by
 /// themselves, though they are not given. The `end` of the refusal is the `.stoppedByThisProcess` of a program that was ended for
 /// it, the program's own end where it had ended by itself first otherwise than with exit status 0, and nil where that was exit
-/// status 0. Refused, as there, where the output is no UTF-8, with `attemptInBytes` as the way to the bytes: that throws for no end,
+/// status 0, which is its `endThatIsNotTheCause` then. Refused, as there, where the output is no UTF-8, with `attemptInBytes` as the way to the bytes: that throws for no end,
 /// so its caller looks at the `end`.
 ///
 /// This process has the two files open, as at `attempt`, and the output is refused as there where something made it shorter
@@ -365,7 +368,7 @@ public func answer(
         end: end)
     }
     try printed.refuseWhatIsPastItsBound()
-    return (made: try printed.text(of: .output), endToSay: nil)
+    return (made: try printed.text(of: .output), end: end, isItsEndSaid: false)
   }
 }
 
@@ -389,6 +392,12 @@ struct Printed {
   private let isInOneFile: Bool
   /// The `end` of each refusal of what it printed: never exit status 0, as what is wrong is another thing then.
   private let endOfARefusal: End?
+
+  /// For what is wrong with what it printed.
+  private func refused(_ description: String) -> Refused {
+    Refused(
+      description, end: endOfARefusal, endThatIsNotTheCause: endOfARefusal == nil ? end : nil)
+  }
 
   /// `isRefusedForItsFailure` is of a caller that throws for each end but exit status 0 in any case.
   init(
@@ -452,12 +461,11 @@ struct Printed {
     let more = "more than the \(bound) of outputUpTo:, and a part of it is not given as the whole"
     let mend =
       "have it print less, give a larger outputUpTo:, or \(callingRun(intoOneFile: isInOneFile)), to be read in parts"
-    throw Refused(
+    throw refused(
       (said.map { "\($0)\n" } ?? "") + "\(Running.firstWords(of: words)) ended with "
         + end.followed(
           by: ", but \(held), \(more): \(mend)",
-          or: "\(held.prefix(1).uppercased() + held.dropFirst()), \(more): \(mend)"),
-      end: endOfARefusal)
+          or: "\(held.prefix(1).uppercased() + held.dropFirst()), \(more): \(mend)"))
   }
 
   private func refusal(of file: PrintedFile, thatHeld size: Int, andNowHolds now: Int) -> Refused {
@@ -468,12 +476,11 @@ struct Printed {
     let causeAndMend =
       "something that the program left running made the file shorter, and a part of it is not given as the whole: have the "
       + "program wait for what it starts before it ends, or have that write elsewhere, as by > /dev/null 2>&1"
-    return Refused(
+    return refused(
       "\(Running.firstWords(of: words)) ended with "
         + end.followed(
           by: ", but \(its): \(causeAndMend)",
-          or: "\(its.prefix(1).uppercased() + its.dropFirst()): \(causeAndMend)"),
-      end: endOfARefusal)
+          or: "\(its.prefix(1).uppercased() + its.dropFirst()): \(causeAndMend)"))
   }
 
   /// For a reader: with U+FFFD for what is no UTF-8.
@@ -490,10 +497,9 @@ struct Printed {
       + "\(printed(as: use).size), 0x\(String(first.byte, radix: 16)): "
       + "call attemptInBytes, which gives the output as the bytes that the program wrote, with its end and its errors, and throws for "
       + "no end: look at the end that it gives"
-    throw Refused(
+    throw refused(
       "\(Running.firstWords(of: words)) ended with "
-        + end.followed(by: ", but its \(said)", or: "Its \(said)"),
-      end: endOfARefusal)
+        + end.followed(by: ", but its \(said)", or: "Its \(said)"))
   }
 
   /// For whoever reads data that may be of any bytes: all that the program wrote, the line ends at its end too.
@@ -541,6 +547,8 @@ struct NotReadBack: Error {
   /// Where the call is refused for that in any case, and a stop always: nothing else tells the caller then that the bound was
   /// met, nor what may still run.
   let end: End?
+  /// How the program ended where `end` is nil.
+  let endThatIsNotTheCause: End?
 
   init(
     _ path: String, _ notRead: FileNotRead, printedBy words: [String],
@@ -555,6 +563,7 @@ struct NotReadBack: Error {
       + itsEnd.followed(
         by: ", but what it printed \(causeAndMend)", or: "What it printed \(causeAndMend)")
     self.end = end
+    endThatIsNotTheCause = end == nil ? itsEnd : nil
   }
 }
 
@@ -569,17 +578,20 @@ private func onlyAStop(_ end: End) -> End? {
 }
 
 /// A folder for one program's output, deleted after, unless that could not be read.
-/// The work gives how `words` ended beside what it made where its caller is to be told that: a refusal for the folder says it then,
-/// and gives a stop as its `end`, as where the output could not be read.
+/// The work gives how `words` ended beside what it made: a refusal for the folder has a stop as its `end` and another end as its
+/// `endThatIsNotTheCause`, as where the output could not be read. Its words say the end where the caller is given it (`isItsEndSaid`).
 private func inScratch<Made>(
-  of words: [String], _ work: (String) throws -> (made: Made, endToSay: End?)
+  of words: [String],
+  _ work: (String) throws -> (
+    made: Made, end: End, isItsEndSaid: Bool
+  )
 ) throws -> Made {
   let folder = try makeScratch()
   let made = Result { try work(folder) }
   if case .failure(let error as NotReadBack) = made {
     let refused = Refused(
       "\(error.description). The folder \(folder) is not removed: \(readingAndRemoving(folder))",
-      end: error.end)
+      end: error.end, endThatIsNotTheCause: error.endThatIsNotTheCause)
     // the program may have removed it
     if fileStatus(folder) == nil, errno == ENOENT { throw refused }
     throw refused.leaving(theFolderOfWhatWasPrinted: folder)
@@ -594,14 +606,14 @@ private func inScratch<Made>(
       let said = "\(first); and \(isLeft)"
       throw ((first as? Refused)?.replacingDescription(with: said) ?? Refused(said))
         .leaving(theFolderOfWhatWasPrinted: folder)
-    case .success(let (_, endToSay)):
-      guard let endToSay else {
-        throw Refused(isLeft).leaving(theFolderOfWhatWasPrinted: folder)
-      }
-      throw Refused(
-        "\(Running.firstWords(of: words)) ended with \(endToSay.followed(by: "; and \(isLeft)", or: isLeft))",
-        end: onlyAStop(endToSay)
-      ).leaving(theFolderOfWhatWasPrinted: folder)
+    case .success(let (_, end, isItsEndSaid)):
+      let said =
+        isItsEndSaid
+        ? "\(Running.firstWords(of: words)) ended with \(end.followed(by: "; and \(isLeft)", or: isLeft))"
+        : isLeft
+      let stop = onlyAStop(end)
+      throw Refused(said, end: stop, endThatIsNotTheCause: stop == nil ? end : nil)
+        .leaving(theFolderOfWhatWasPrinted: folder)
     }
   }
   return try made.get().made

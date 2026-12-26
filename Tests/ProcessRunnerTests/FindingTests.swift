@@ -166,6 +166,7 @@ func aTextMadeShorterAfterTheProgramsEndIsRefusedWithBothSizes(left: Int) throws
           == "\(Running.firstWords(of: printed.words)) ended with exit status 0, but \(its): \(causeAndMend)"
       )
       #expect(refused?.end == nil)
+      #expect(refused?.endThatIsNotTheCause == .exited(0))
     }
   }
 }

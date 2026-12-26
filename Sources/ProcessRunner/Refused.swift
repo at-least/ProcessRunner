@@ -19,7 +19,8 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// more than `outputUpTo:` allows, it was made shorter after the program's end, it could not be read, its folder could not be
   /// removed, or, of `attempt` alone, the output is no UTF-8. For each of these this is the `.stoppedByThisProcess` of a program that
   /// was ended, for its time or for what it printed, as nothing else gives it then; and nil where the program ended by itself, however
-  /// it did, which the description says. What `answer` throws for one of these has nil too where the program ended with exit status 0.
+  /// it did: `endThatIsNotTheCause` has that end. What `answer` throws for one of these is so too where the program ended with exit
+  /// status 0.
   /// So `.exited(0)` is never the end of what `run` or one of these four throws: it says that all went well, and what is wrong is
   /// another thing.
   ///
@@ -30,6 +31,14 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// What `Running`'s `end()` throws, and the two calls beside it, may have it: that tells how the
   /// program had ended before the call, where something of what it left may still run.
   public let end: End?
+  /// How the program had ended by itself where that is not why the call is refused: where `attempt`, `attemptInBytes`, `attemptInOneLog` or
+  /// `answer` cannot give what it printed, as said at `end`. It is `.exited` or `.signaled`, `.exited(0)` too; of `answer` it is
+  /// `.exited(0)` alone, as each other end is the cause there, which `end` has. For a caller that says how the program ended, or goes by it,
+  /// though what it printed is not given.
+  ///
+  /// Of this and `end` one at the most is not nil. Both are nil where a signal asked this process to end, where this process took the
+  /// program's end by another way, and where a start is refused, but in the one case said at `end`.
+  public let endThatIsNotTheCause: End?
   /// What may still run of what was to be ended, whose words the description holds too, but in the refusal of a signal: that leaves
   /// out what mends that the processes could not be read, which `NotKnown.mend` has here. That of `end` where that is a
   /// `.stoppedByThisProcess`; and beside a signal as the cause, or beside an `end` of the program's own, what was ended with
@@ -99,11 +108,12 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   }
 
   init(
-    _ description: String, end: End? = nil, mayStillRun: MayStillRun? = nil,
-    notOnThePath: NotOnThePath? = nil
+    _ description: String, end: End? = nil, endThatIsNotTheCause: End? = nil,
+    mayStillRun: MayStillRun? = nil, notOnThePath: NotOnThePath? = nil
   ) {
     self.description = description
     self.end = end
+    self.endThatIsNotTheCause = endThatIsNotTheCause
     if case .stoppedByThisProcess(let stop) = end, mayStillRun == nil {
       self.mayStillRun = stop.mayStillRun
     } else {

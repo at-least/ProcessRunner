@@ -744,10 +744,16 @@ private func descriptorOfThisProcess(of path: String) throws -> Int32 {
 func sayWhat(
   _ call: CallThatGivesText, givesOf itsWords: [String], outputUpTo bytes: Int = programOutputBound
 ) throws {
-  do {
+  try sayingTheValuesOfItsRefusal {
     print("it gave \(try call.texts(of: itsWords, outputUpTo: bytes))")
-  } catch let refused as Refused {
+  }
+}
+
+/// Before the test program says its words. The end is said also where there is none, each other value where it is there.
+func sayingTheValuesOfItsRefusal(_ work: () throws -> Void) throws {
+  do { try work() } catch let refused as Refused {
     print("the end of its refusal: \(refused.end.map { "\($0)" } ?? "none")")
+    if let end = refused.endThatIsNotTheCause { print("the end that is not its cause: \(end)") }
     if let left = refused.folderOfWhatWasPrinted { print("the folder that it leaves: \(left)") }
     throw refused
   }
@@ -797,7 +803,9 @@ func sayWhat(_ call: CallThatGivesText, givesOfOnePastItsBoundThatHasEndedWith s
         select undef, undef, undef, 0.001;
       }
       """#
-    print("it gave \(try call.countsOfBytes(of: ["perl", "-e", script, file])) bytes")
+    try sayingTheValuesOfItsRefusal {
+      print("it gave \(try call.countsOfBytes(of: ["perl", "-e", script, file])) bytes")
+    }
   }
 #endif
 
@@ -1312,7 +1320,9 @@ func work() throws {
     try run(sendingSIGINTToItsParent, output: .ofThisProcess, errors: .ofThisProcess)
   case .attemptsOneThatSendsTheSignal(let file, let script):
     defer { sayTheTimeSinceTheSignal() }
-    print("it gave \(try attempt(["perl", "-e", script, file]))")
+    try sayingTheValuesOfItsRefusal {
+      print("it gave \(try attempt(["perl", "-e", script, file]))")
+    }
   case .looksForAProgramAndWaitsWithNoBoundAfterTheSignal:
     let program = try Running(
       ["sh", "-c", "exit 4"], output: .ofThisProcess, errors: .ofThisProcess,

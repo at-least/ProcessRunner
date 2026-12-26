@@ -727,10 +727,35 @@ func theFolderThatCannotBeRemovedIsAValueOfTheRefusal(call: CallThatGivesText, e
     #expect(refused.folderOfWhatWasPrinted == left)
     #expect(refused.description.contains("\(left) cannot be removed: "), "\(refused)")
     #expect(FileManager.default.fileExists(atPath: "\(left)/in/file"))
-    #expect(refused.end == (call == .answer && ending == "exit 3" ? .exited(3) : nil))
+    let itsEnd = End.exited(ending == "exit 3" ? 3 : 0)
+    let isTheCause = call == .answer && itsEnd != .exited(0)
+    #expect(refused.end == (isTheCause ? itsEnd : nil))
+    #expect(refused.endThatIsNotTheCause == (isTheCause ? nil : itsEnd))
     let reworded = refused.replacingDescription(with: "it is kept")
     #expect(reworded.folderOfWhatWasPrinted == left)
   }
+}
+
+/// Its signal is no answer of its own, and what it printed is no UTF-8.
+@Test func aSignalThatEndedAProgramWhoseOutputIsNotGivenIsTheEndThatIsNotTheCauseOfAnAttemptAlone()
+{
+  let words = ["sh", "-c", #"printf '\377'; kill -TERM $$"#]
+  let ofAnAttempt = #expect(throws: Refused.self) { try attempt(words) }
+  #expect(ofAnAttempt?.end == nil)
+  #expect(ofAnAttempt?.endThatIsNotTheCause == .signaled(SIGTERM))
+  let ofAnAnswer = #expect(throws: Refused.self) { try answer(words) }
+  #expect(ofAnAnswer?.end == .signaled(SIGTERM))
+  #expect(ofAnAnswer?.endThatIsNotTheCause == nil)
+}
+
+@Test func aRefusalForTheEndOrOfAStartHasNoEndThatIsNotTheCause() {
+  let refusals = [
+    #expect(throws: Refused.self) { try run(["false"], output: nowhere, errors: nowhere) },
+    #expect(throws: Refused.self) { _ = try answer(["false"]) },
+    #expect(throws: Refused.self) { _ = try attempt(["no-such-program-of-the-tests"]) },
+  ]
+  #expect(refusals.map { $0?.end } == [.exited(1), .exited(1), nil])
+  #expect(refusals.allSatisfy { $0 != nil && $0?.endThatIsNotTheCause == nil })
 }
 
 /// A refusal of what was printed, one of an end and one of a start, and none has a folder left.
@@ -769,6 +794,7 @@ func anAttemptPastItsBoundWhoseFolderCannotBeRemovedSaysThatItWasStopped() throw
       return
     }
     #expect(stop.after == bound)
+    #expect(refused.endThatIsNotTheCause == nil)
     let said = "\(refused)"
     #expect(
       said.hasPrefix(
@@ -812,6 +838,10 @@ func aSignalIsToldAlsoWhereTheFolderOfAnAttemptCannotBeRemoved() throws {
       text.hasSuffix(
         "\nrefused: this process was asked to end by signal 2 (SIGINT); and \(cannotBeRemoved(left, "Permission denied\(deepIn)"))\ncleaned up"
       ), "\(text)")
+    // of the program, which had ended by itself once it was asked, neither end is given
+    #expect(
+      text.contains("the end of its refusal: none\nthe folder that it leaves: \(left)\nrefused: "),
+      "\(text)")
   }
 }
 
@@ -1062,7 +1092,7 @@ func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
     let temporary = quoted(FileManager.default.temporaryDirectory.path)
     #expect(
       text
-        == "its words are \(words)\nthe end of its refusal: \(call != .answer ? "none" : "exit status \(status)")\nthe folder that it leaves: \(left)\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
+        == "its words are \(words)\nthe end of its refusal: \(call != .answer ? "none" : "exit status \(status)")\n\(call == .answer ? "" : "the end that is not its cause: exit status \(status)\n")the folder that it leaves: \(left)\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
         + "from \(left)/\(file): Bad file descriptor: what mends it is not known here. Look at the disk that holds the temporary "
         + "folder, as with df -h \(temporary), and at what the system's log says of it. The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")
@@ -1206,6 +1236,32 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
   }
 }
 
+/// As above, by another thread as the call waits.
+@Test func anAttemptWhoseProgramsEndIsTakenByAnotherWayGivesNeitherEnd() async {
+  await #expect(processExitsWith: .success) {
+    try sayingWhatIsThrown {
+      try inFolder { folder in
+        let file = "\(folder)/file"
+        Thread {
+          do {
+            try waitForFile("\(file).ready")
+            _ = signal(SIGCHLD, SIG_IGN)
+            try Data().write(to: URL(fileURLWithPath: file))
+          } catch { Issue.record(error) }
+        }.start()
+        let words = [
+          "sh", "-c",
+          #": > "$1.ready"; \#(holdingInAShell(untilThereIs: #""$1""#)); exit 0"#, "sh", file,
+        ]
+        let refused = #expect(throws: Refused.self) { try attempt(words) }
+        #expect(refused?.mayStillRun?.isEndTakenElsewhere == true, "\(String(describing: refused))")
+        #expect(refused?.end == nil)
+        #expect(refused?.endThatIsNotTheCause == nil)
+      }
+    }
+  }
+}
+
 /// Where the errors' file is empty the output may say more. A path that is not from the root is told from there, as who reads
 /// the refusal may be in another folder.
 @Test func aRunsRefusalSaysWhichFileHoldsTheErrors() throws {
@@ -1345,8 +1401,11 @@ func aStartWhereTheEndsOfProgramsAreLostIsRefusedBeforeItsFilesAreEmptied(isIgno
     #expect(throws: Refused.self) { try run(["false"], output: nowhere, errors: nowhere) })
   let ofAProgramNotFound = try #require(
     #expect(throws: Refused.self) { try programOnPath("no-such-program-of-the-tests") })
+  let ofAnOutputNotGiven = try #require(
+    #expect(throws: Refused.self) { try attempt(["perl", "-e", #"print "\xff""#]) })
   for (refused, given) in [
-    (ofAnEnd, "end: Optional("), (Refused("it was stopped", end: stop), "mayStillRun: Optional("),
+    (ofAnEnd, "end: Optional("), (ofAnOutputNotGiven, "endThatIsNotTheCause: Optional("),
+    (Refused("it was stopped", end: stop), "mayStillRun: Optional("),
     (ofAProgramNotFound, "notOnThePath: Optional("),
   ] {
     let reworded = refused.replacingDescription(with: "install it by the package of the tests")

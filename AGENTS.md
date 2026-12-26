@@ -38,6 +38,8 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
 - The cause and the mend of every refusal as two values, or a second description for programs: which of the two a
   reader needs differs by the place that prints it, not by the refusal. A cause gets a value of its own (`end`,
   `mayStillRun`, `notOnThePath`, `folderOfWhatWasPrinted`) where a caller knows better than the library what follows from it.
+  `endThatIsNotTheCause` is no cause and so no `end`: a caller takes an `.exited` in `end` for the program's answer, which it is not
+  where what the program printed is not given.
 - A field of `Refused` that says whether the program was started: what the wait of `Running` throws is of one that was, and
   what `Running(…)` throws is of one that was not, but where it has an `end`, or a `mayStillRun` that is
   `isEndTakenElsewhere`. A caller of `run`, `attempt`, `attemptInBytes`, `attemptInOneLog` or `answer` that has to

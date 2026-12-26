@@ -162,7 +162,8 @@ of memory.
 
 `attempt`, `attemptInBytes`, `attemptInOneLog` and `answer` throw too for what the program printed, as for more than its bound. The
 `end` is there then where the program was stopped, and of `answer` also where it failed by itself. It is never `.exited(0)`, but in the
-rare case above: a program that ended so did what it was to do, and what is wrong is another thing.
+rare case above: a program that ended so did what it was to do, and what is wrong is another thing. Where the program ended by itself and
+that is not why the call is refused, `endThatIsNotTheCause` has its end, `.exited(0)` too.
 
 These four have the program print into a folder of their own, in the temporary folder, and remove it. Where the system does not read back
 what was printed, or refuses to remove the folder, that is left for you to look at. `folderOfWhatWasPrinted` of the `Refused` is its path

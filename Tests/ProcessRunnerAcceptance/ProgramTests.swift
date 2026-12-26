@@ -2063,6 +2063,7 @@ func aProgramThatPrintsMoreThanItsBoundIsEndedAndTheCallSaysWhatHeldMoreAndWhere
   #expect(stop.outputBoundPassed == 65_536)
   #expect(stop.after == nil)
   #expect(stop.mayStillRun == nil)
+  #expect(error.endThatIsNotTheCause == nil)
   let held = call.saidOfMore(
     stream, held: call == .attemptInOneLog ? 69_536 : 69_530, than: 65_536)
   let shown =
@@ -2157,7 +2158,11 @@ func aCallWithNoFileLeftForWhatItsProgramPrintsIsRefusedBeforeTheStart(
 func noRefusalOfACallThatGivesATextHasExitStatus0AsItsEnd(call: CallThatGivesText) throws {
   let text = try textInOneLog(
     of: try testProgram(in: .givesWhatOnePrintedPastItsBoundThatHasEnded(call: call, status: 0)))
-  #expect(text.hasPrefix("the end of its refusal: none\nrefused: perl -e "), "\(text)")
+  #expect(
+    text.hasPrefix(
+      "the end of its refusal: none\nthe end that is not its cause: exit status 0\nrefused: perl -e "
+    ),
+    "\(text)")
   #expect(
     text.hasSuffix(
       " 0 ended with exit status 0, but \(call.saidOfMore("output", held: 3000, than: 2000))\ncleaned up"
@@ -2167,6 +2172,7 @@ func noRefusalOfACallThatGivesATextHasExitStatus0AsItsEnd(call: CallThatGivesTex
   if call == .attempt || call == .answer {
     let refused = #expect(throws: Refused.self) { try noUTF8.get() }
     #expect(refused?.end == nil)
+    #expect(refused?.endThatIsNotTheCause == .exited(0))
   }
 }
 
@@ -2177,8 +2183,9 @@ func aProgramThatFailedPastItsBoundIsTheEndOfTheRefusalOfAnAnswerAlone(call: Cal
 {
   let text = try textInOneLog(
     of: try testProgram(in: .givesWhatOnePrintedPastItsBoundThatHasEnded(call: call, status: 3)))
-  let end = call == .answer ? "exit status 3" : "none"
-  #expect(text.hasPrefix("the end of its refusal: \(end)\nrefused: perl -e "), "\(text)")
+  let ends =
+    call == .answer ? "exit status 3" : "none\nthe end that is not its cause: exit status 3"
+  #expect(text.hasPrefix("the end of its refusal: \(ends)\nrefused: perl -e "), "\(text)")
   #expect(
     text.hasSuffix(
       " 3 ended with exit status 3, but \(call.saidOfMore("output", held: 3000, than: 2000))\ncleaned up"
@@ -2264,6 +2271,7 @@ func anOutputThatIsNoUTF8IsRefusedWithThePlaceOfItsFirstSuchByte(
     let refused = #expect(throws: Refused.self) { try given.get() }
     let error = try #require(refused)
     #expect(boundThatStopped(error.end) == bound)
+    #expect(error.endThatIsNotTheCause == nil)
     #expect(
       error.description.contains(
         ". Its output is no UTF-8: the first byte that is of no character is byte 1 of 1, 0xff: "),
@@ -3480,7 +3488,11 @@ private let runningInAGroupOfItsOwn =
           call == .attemptInOneLog
           ? "but its output and its errors together held 62914560 bytes as it ended, and hold "
           : "but its output held 62914560 bytes as it ended, and holds "
-        #expect(text.hasPrefix("refused: perl -e "), "\(text.prefix(300))")
+        #expect(
+          text.hasPrefix(
+            "the end of its refusal: none\nthe end that is not its cause: exit status 0\nrefused: perl -e "
+          ),
+          "\(text.prefix(300))")
         #expect(text.contains(" ended with exit status 0, \(held)"), "\(text.suffix(800))")
         return true
       }
