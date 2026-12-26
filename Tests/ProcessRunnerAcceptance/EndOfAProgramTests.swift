@@ -50,6 +50,39 @@ func onceTheEndOfAProgramIsTakenAsACallEndsItNothingMoreIsSent(call: CallWhosePr
   }
 }
 
+/// The system takes the end once the call has killed the program, as its time to end was over. The refusal says the kill, and so does the
+/// `EndedProgram` that the report is given after a signal: nothing else tells the caller that the program's cleanup is undone.
+@Test(arguments: [false, true])
+func aProgramKilledAsItsTimeToEndIsOverIsToldAsKilledAlsoWhereItsEndIsThenTaken(
+  isAfterASignal: Bool
+) throws {
+  try inFolder { folder in
+    let text = try textInOneLog(
+      of: try testProgram(
+        in: .waitedForElsewhereOnceItIsKilledForItsTime(
+          file: "\(folder)/file", isAfterASignal: isAfterASignal)),
+      endingWith: .exited(isAfterASignal ? 128 + SIGINT : 0))
+    let pid = try #require(
+      Int32(text.firstMatch(of: /its number is ([0-9]+)\n/)?.output.1 ?? ""), "\(text)")
+    let left = isSentNothingMore(leftBy: pid)
+    if isAfterASignal {
+      let words = try #require(text.firstMatch(of: /ended (sh -c .+) with an end not known/)).output
+        .1
+      #expect(
+        text.contains(
+          "ended \(words) with an end not known, killed true, may still run: \(left)\n"), "\(text)")
+      #expect(
+        text.hasSuffix(
+          "\nrefused: this process was asked to end by signal 2 (SIGINT). \(saidOfTheKill(of: String(words))). \(left)\ncleaned up"
+        ), "\(text)")
+    } else {
+      let refusal = refusalOfTheEndTakenElsewhere(pid).replacing(
+        left, with: "\(saidOfTheKillWithTheAdvice(of: "The program \(pid)")). \(left)")
+      #expect(text == "its number is \(pid)\nrefused: \(refusal)\ncleaned up")
+    }
+  }
+}
+
 #if os(Linux)
   /// Nothing is looked for of a program whose number may be another's, so no look can have failed. On Linux alone, where the processes
   /// are files.

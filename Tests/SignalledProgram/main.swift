@@ -417,6 +417,21 @@ func waitedForElsewhereOnceTheCallHasSentASignal(
   }
 }
 
+/// The program has no time to end, and says by a file that it ignores what asks it to: so its SIGKILL is what ends it, and the system takes
+/// its end only after that was sent.
+func waitedForElsewhereOnceItIsKilledForItsTime(_ file: String, isAfterASignal: Bool) throws {
+  let program = try Running(
+    ["sh", "-c", #"trap "" TERM INT; : > "$1.ready"; shift; exec "$@""#, "sh", file] + sleeping,
+    output: .ofThisProcess, errors: .ofThisProcess, endingWithin: .zero)
+  try untilReady(beside: file)
+  print("its number is \(program.pid)")
+  if isAfterASignal { raiseSignal(.int) }
+  // after the start, and given back before the cleanup, as in `waitedForElsewhereOnceTheCallHasSentASignal`
+  let leaveThemToTheLibrary = haveTheSystemTakeTheEndOfEachChild()
+  defer { leaveThemToTheLibrary() }
+  say(try program.end())
+}
+
 /// Lets a program that writes its signals end once it has written what it was sent, so that nothing hangs on how long that
 /// takes.
 func letItEndOnceItHoldsText(_ file: String) {
@@ -1545,6 +1560,8 @@ func work() throws {
     }
   case .waitedForElsewhereOnceTheCallHasSentASignal(let file, let call):
     try waitedForElsewhereOnceTheCallHasSentASignal(call, file)
+  case .waitedForElsewhereOnceItIsKilledForItsTime(let file, let isAfterASignal):
+    try waitedForElsewhereOnceItIsKilledForItsTime(file, isAfterASignal: isAfterASignal)
   case .aSignalComesAfterOneWasWaitedForElsewhere(let file),
     .twoSignalsComeAfterOneWasWaitedForElsewhere(let file):
     // what it started stays in its group, whose number is the program's still, and writes each signal

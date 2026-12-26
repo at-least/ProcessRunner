@@ -134,6 +134,8 @@ public enum Place: Codable, Sendable {
   /// in `<file>.in-its-group`, and one in a group of its own, in `<file>.in-another`. The first ignores each signal that asks, and the
   /// other so for `endWhatItStartedThenItself` alone.
   case waitedForElsewhereOnceTheCallHasSentASignal(file: String, call: CallWhoseProgramsEndIsTaken)
+  /// The program ignores what asks it to end, and `end()` is called, after a signal or with none.
+  case waitedForElsewhereOnceItIsKilledForItsTime(file: String, isAfterASignal: Bool)
 
   // MARK: another start holds meanwhile
 
@@ -291,6 +293,8 @@ public enum Place: Codable, Sendable {
       case .end, .waitPastItsBound, .killThenEndWhatItStarted, .endWhatItStartedThenItself, .letGo:
         return []
       }
+    case .waitedForElsewhereOnceItIsKilledForItsTime(_, let isAfterASignal):
+      return isAfterASignal ? [.int] : []
     case .beforeAWaitAsTheTerminalIsClosed(_, let first): return [first, .hup]
     case .twice(_, let first, let second), .twiceAsTheCleanupsProgramRuns(_, let first, let second):
       return [first, second]
