@@ -217,10 +217,10 @@ public enum Place: Codable, Sendable {
   case readsAPathOfALetterOfManyMarks
   case givesWhatOnePrintedPastItsBoundThatHasEnded(call: CallThatGivesText, status: Int)
   /// `script` is in perl: it writes the path of the folder that its program prints into to the file of its first word, which
-  /// is `<file>.folder`.
+  /// is `<file>.folder`. The program may remove that folder with what it printed, as the last that it does.
   case cannotReadBackWhatItsProgramPrinted(
     file: String, call: CallThatGivesText, status: Int, script: String, printsInto: FileOfAText,
-    descriptor: DescriptorThatIsNotRead)
+    descriptor: DescriptorThatIsNotRead, removesItsFolder: Bool)
   #if os(Linux)
     case givesATextThatIsMadeShorterAsItIsRead(file: String, call: CallThatGivesText)
     /// With a file it starts that, a script of no interpreter, whose output goes to `<file>.output`.

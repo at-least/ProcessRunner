@@ -37,7 +37,7 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
   turns alone knows which of its waits are to count, and writes the sum there.
 - The cause and the mend of every refusal as two values, or a second description for programs: which of the two a
   reader needs differs by the place that prints it, not by the refusal. A cause gets a value of its own (`end`,
-  `mayStillRun`, `notOnThePath`) where a caller knows better than the library what follows from it.
+  `mayStillRun`, `notOnThePath`, `folderOfWhatWasPrinted`) where a caller knows better than the library what follows from it.
 - A field of `Refused` that says whether the program was started: what the wait of `Running` throws is of one that was, and
   what `Running(…)` throws is of one that was not, but where it has an `end`, or a `mayStillRun` that is
   `isEndTakenElsewhere`. A caller of `run`, `attempt`, `attemptInBytes`, `attemptInOneLog` or `answer` that has to
@@ -48,7 +48,7 @@ Each was asked for or looked at, and has the reason beside it. It is not raised 
   from outside a call: a start by `Running` takes the first, and those five and `wait(stoppingAfter:)` take a bound of
   their own each.
 - `attempt`, `attemptInBytes`, `attemptInOneLog` and `answer` that give their result where only their folder could not
-  be removed: an error is an error, and the refusal names the folder.
+  be removed: an error is an error, and the refusal names the folder, by `folderOfWhatWasPrinted` too.
 - A second try of a start whose program is held open for writing: the refusal says how to see who holds it, and what to
   do for each cause.
 - Fewer declarations that refuse a dictionary for `environment:` than EnvironmentGivenAsADictionary.swift has: with one

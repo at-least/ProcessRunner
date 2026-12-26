@@ -698,12 +698,14 @@ private func peakOfMemory() throws -> Int {
 /// has printed, the descriptor that the library has of the file that it `printsInto` is one that may not be read.
 func readBackByADescriptorThatIsNotOpenForThat(
   _ file: String, by call: CallThatGivesText, endingWith status: Int,
-  writingThePathOfItsFolder: String, printsInto: FileOfAText, descriptor: DescriptorThatIsNotRead
+  writingThePathOfItsFolder: String, printsInto: FileOfAText, descriptor: DescriptorThatIsNotRead,
+  removesItsFolder: Bool
 ) throws {
   let itsWords = [
     "sh", "-c",
     #"perl -e "$3" "$1.folder" || exit 6; "#
-      + #"echo printed >&2; : > "$1.ready"; \#(holdingInAShell(untilThereIs: #""$1.may-end""#)); exit "$2""#,
+      + #"echo printed >&2; : > "$1.ready"; \#(holdingInAShell(untilThereIs: #""$1.may-end""#)); "#
+      + (removesItsFolder ? #"rm -r "$(cat "$1.folder")" || exit 7; "# : "") + #"exit "$2""#,
     "sh", file, "\(status)", writingThePathOfItsFolder,
   ]
   print("its words are \(Running.firstWords(of: itsWords))")
@@ -746,6 +748,7 @@ func sayWhat(
     print("it gave \(try call.texts(of: itsWords, outputUpTo: bytes))")
   } catch let refused as Refused {
     print("the end of its refusal: \(refused.end.map { "\($0)" } ?? "none")")
+    if let left = refused.folderOfWhatWasPrinted { print("the folder that it leaves: \(left)") }
     throw refused
   }
 }
@@ -2263,10 +2266,11 @@ func work() throws {
         "\(name) is \(lock.l_type == Int16(F_UNLCK) ? "not locked" : "locked by \(lock.l_pid)")")
     }
   case .cannotReadBackWhatItsProgramPrinted(
-    let file, let call, let status, let script, let printsInto, let descriptor):
+    let file, let call, let status, let script, let printsInto, let descriptor, let removesItsFolder
+  ):
     try readBackByADescriptorThatIsNotOpenForThat(
       file, by: call, endingWith: status, writingThePathOfItsFolder: script, printsInto: printsInto,
-      descriptor: descriptor)
+      descriptor: descriptor, removesItsFolder: removesItsFolder)
   #if os(Linux)
     case .givesATextThatIsMadeShorterAsItIsRead(let file, let call):
       try giveATextThatIsMadeShorterAsItIsRead(by: call, file)

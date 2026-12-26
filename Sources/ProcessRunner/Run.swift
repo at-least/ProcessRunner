@@ -107,7 +107,8 @@ private func whereItsWordsAre(output: OutputDestination, errors: OutputDestinati
 ///
 /// Refused too where the system does not read back what it printed, as from a disk that fails: the folder it printed
 /// into is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
-/// Refused too where that folder cannot be removed, which may hold what was printed still. Of a program that was ended
+/// Refused too where that folder cannot be removed, which may hold what was printed still. `Refused.folderOfWhatWasPrinted` is the
+/// folder that is left, by either. Of a program that was ended
 /// either refusal has the `.stoppedByThisProcess` as its `end`; an end of the program's own is in its words alone, as it is not
 /// the cause.
 ///
@@ -289,7 +290,8 @@ public func attempt(
 /// after the program's end. Of the errors of a program that failed what is there is shown then, and the output where nothing of
 /// them is. Refused too, with nothing of what it printed, where the system does not read that back: the folder it printed into
 /// is left then, for that to be read there, and the refusal says how both are done, to read it and to remove the folder.
-/// Refused too where that folder cannot be removed, which may hold what was printed still.
+/// Refused too where that folder cannot be removed, which may hold what was printed still. `Refused.folderOfWhatWasPrinted` is the
+/// folder that is left, by either.
 ///
 /// The signals that the first call takes for this process: see `handleSignals()`. The program is the work's: see `AtASignal`, which
 /// another form of this takes as `atASignal:`.
@@ -543,9 +545,12 @@ private func inScratch<Made>(
   let folder = try makeScratch()
   let made = Result { try work(folder) }
   if case .failure(let error as NotReadBack) = made {
-    throw Refused(
+    let refused = Refused(
       "\(error.description). The folder \(folder) is not removed: \(readingAndRemoving(folder))",
       end: error.end)
+    // the program may have removed it
+    if fileStatus(folder) == nil, errno == ENOENT { throw refused }
+    throw refused.leaving(theFolderOfWhatWasPrinted: folder)
   }
   do {
     try removeScratch(folder)
@@ -555,12 +560,16 @@ private func inScratch<Made>(
     switch made {
     case .failure(let first):
       let said = "\(first); and \(isLeft)"
-      throw (first as? Refused)?.replacingDescription(with: said) ?? Refused(said)
+      throw ((first as? Refused)?.replacingDescription(with: said) ?? Refused(said))
+        .leaving(theFolderOfWhatWasPrinted: folder)
     case .success(let (_, endToSay)):
-      guard let endToSay else { throw Refused(isLeft) }
+      guard let endToSay else {
+        throw Refused(isLeft).leaving(theFolderOfWhatWasPrinted: folder)
+      }
       throw Refused(
         "\(Running.firstWords(of: words)) ended with \(endToSay.followed(by: "; and \(isLeft)", or: isLeft))",
-        end: onlyAStop(endToSay))
+        end: onlyAStop(endToSay)
+      ).leaving(theFolderOfWhatWasPrinted: folder)
     }
   }
   return try made.get().made

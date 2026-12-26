@@ -57,6 +57,15 @@ let writingThePathOfItsFolder =
 
     """#
 
+/// The folder of the files that the program prints into cannot be removed after that, but by who gives back the right to it.
+let closingAFolderInItsOwn =
+  writingThePathOfItsFolder + #"""
+    mkdir "$folder/in" or die "$!";
+    open(F, ">$folder/in/file") or die "$!"; close F;
+    chmod 0500, "$folder/in" or die "$!";
+
+    """#
+
 /// The folder whose path a program wrote as it finds it, where macOS follows the links in it.
 private func asTheLibraryWritesIt(_ itsFolder: String) -> String {
   FileManager.default.temporaryDirectory.appending(
@@ -663,10 +672,7 @@ func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommands(isAnA
   try inFolder { folder in
     let named = "\(folder)/named"
     let closing =
-      writingThePathOfItsFolder + #"""
-        mkdir "$folder/in" or die "$!";
-        open(F, ">$folder/in/file") or die "$!"; close F;
-        chmod 0500, "$folder/in" or die "$!";
+      closingAFolderInItsOwn + #"""
         exit 3;
         """#
     let words = ["perl", "-e", closing, named]
@@ -700,16 +706,48 @@ func aFolderOfAnAttemptOrAnAnswerThatCannotBeRemovedIsNamedWithTheCommands(isAnA
   }
 }
 
+/// After a program that ended with exit status 0, and after another refusal of the call, for the end or for an output that is no
+/// UTF-8, whose own values are kept: who removes a temporary folder of its own reads there what to leave.
+@Test(
+  .enabled(if: isNotRoot, "root may remove what is in every folder"),
+  arguments: CallThatGivesText.allCases, ["exit 0", "exit 3", #"print "\xff"; exit 0"#])
+func theFolderThatCannotBeRemovedIsAValueOfTheRefusal(call: CallThatGivesText, ending: String)
+  throws
+{
+  try inFolder { folder in
+    let named = "\(folder)/named"
+    let words = ["perl", "-e", closingAFolderInItsOwn + ending, named]
+    let refused = try #require(
+      #expect(throws: Refused.self) { try call.texts(of: words) })
+    let left = asTheLibraryWritesIt(try String(contentsOfFile: named, encoding: .utf8))
+    defer {
+      unsafe chmod("\(left)/in", 0o700)
+      try? FileManager.default.removeItem(atPath: left)
+    }
+    #expect(refused.folderOfWhatWasPrinted == left)
+    #expect(refused.description.contains("\(left) cannot be removed: "), "\(refused)")
+    #expect(FileManager.default.fileExists(atPath: "\(left)/in/file"))
+    #expect(refused.end == (call == .answer && ending == "exit 3" ? .exited(3) : nil))
+    let reworded = refused.replacingDescription(with: "it is kept")
+    #expect(reworded.folderOfWhatWasPrinted == left)
+  }
+}
+
+/// A refusal of what was printed, one of an end and one of a start, and none has a folder left.
+@Test func aRefusalThatLeavesNoFolderOfWhatWasPrintedNamesNone() {
+  for words in [["perl", "-e", #"print "\xff""#], ["false"], ["no-such-program-of-the-tests"]] {
+    let refused = #expect(throws: Refused.self) { try answer(words) }
+    #expect(refused?.folderOfWhatWasPrinted == nil, "\(words)")
+  }
+}
+
 /// The attempt gives nothing but the refusal, so that says how the program ended as well, and gives the stop as its end.
 @Test(.enabled(if: isNotRoot, "root may remove what is in every folder"))
 func anAttemptPastItsBoundWhoseFolderCannotBeRemovedSaysThatItWasStopped() throws {
   try inFolder { folder in
     let named = "\(folder)/named"
     let closing =
-      writingThePathOfItsFolder + #"""
-        mkdir "$folder/in" or die "$!";
-        open(F, ">$folder/in/file") or die "$!"; close F;
-        chmod 0500, "$folder/in" or die "$!";
+      closingAFolderInItsOwn + #"""
         exec("sleep", "\#(secondsThatAProgramRuns)");
         """#
     let words = ["perl", "-e", closing, named]
@@ -749,10 +787,7 @@ func aSignalIsToldAlsoWhereTheFolderOfAnAttemptCannotBeRemoved() throws {
   try inFolder { folder in
     let named = "\(folder)/named"
     let closing =
-      writingThePathOfItsFolder + #"""
-        mkdir "$folder/in" or die "$!";
-        open(F, ">$folder/in/file") or die "$!"; close F;
-        chmod 0500, "$folder/in" or die "$!";
+      closingAFolderInItsOwn + #"""
         $SIG{INT} = $SIG{TERM} = sub {
           $SIG{INT} = $SIG{TERM} = "IGNORE";
           select(undef, undef, undef, \#(secondsToEndOnceAsked));
@@ -928,6 +963,29 @@ func anAttemptOrAnAnswerThatCannotMakeItsFilesNamesTheTemporaryFolder(isAnAttemp
 }
 
 #if os(Linux)
+  /// In a process of its own, whose temporary folder has a name that a shell is given in quotes. On Linux alone, for the reason below.
+  @Test(.enabled(if: isNotRoot, "root may remove what is in every folder"))
+  func theFolderThatIsLeftIsGivenAsItsPathAndNotAsAShellIsGivenIt() async {
+    await #expect(processExitsWith: .success) {
+      try sayingWhatIsThrown {
+        try inFolder { folder in
+          let temporary = "\(folder)/of the tool"
+          try FileManager.default.createDirectory(
+            atPath: temporary, withIntermediateDirectories: false)
+          unsafe setenv("TMPDIR", temporary, 1)
+          let refused = #expect(throws: Refused.self) {
+            try attempt(["perl", "-e", closingAFolderInItsOwn, "\(folder)/named"])
+          }
+          let left = try String(contentsOfFile: "\(folder)/named", encoding: .utf8)
+          defer { unsafe chmod("\(left)/in", 0o700) }
+          #expect(left.hasPrefix("\(temporary)/"))
+          #expect(refused?.folderOfWhatWasPrinted == left)
+          #expect(refused?.description.contains("rm -rf '\(left)'") == true)
+        }
+      }
+    }
+  }
+
   /// In a process of its own, whose temporary folder it is. On Linux alone, as Foundation gives a Mac's user one folder
   /// whatever TMPDIR says.
   @Test func anAttemptWhoseTemporaryFolderCannotBeUsedNamesIt() async {
@@ -995,7 +1053,7 @@ func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
       of: try testProgram(
         in: .cannotReadBackWhatItsProgramPrinted(
           file: "\(folder)/file", call: call, status: status, script: writingThePathOfItsFolder,
-          printsInto: file, descriptor: descriptor)))
+          printsInto: file, descriptor: descriptor, removesItsFolder: false)))
     let itsFolder = try String(contentsOfFile: "\(folder)/file.folder", encoding: .utf8)
     let left = asTheLibraryWritesIt(itsFolder)
     // the script among them is of many lines
@@ -1004,7 +1062,7 @@ func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
     let temporary = quoted(FileManager.default.temporaryDirectory.path)
     #expect(
       text
-        == "its words are \(words)\nthe end of its refusal: \(call != .answer ? "none" : "exit status \(status)")\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
+        == "its words are \(words)\nthe end of its refusal: \(call != .answer ? "none" : "exit status \(status)")\nthe folder that it leaves: \(left)\nrefused: \(words) ended with exit status \(status), but what it printed cannot be read "
         + "from \(left)/\(file): Bad file descriptor: what mends it is not known here. Look at the disk that holds the temporary "
         + "folder, as with df -h \(temporary), and at what the system's log says of it. The folder \(left) is not removed: "
         + "\(whatIsLeft(in: left))\ncleaned up")
@@ -1018,6 +1076,24 @@ func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
     try run(["sh", "-c", giveTheRight], output: nowhere, errors: .ofThisProcess)
     try run(["sh", "-c", remove], output: nowhere, errors: .ofThisProcess)
     #expect(!FileManager.default.fileExists(atPath: itsFolder))
+  }
+}
+
+/// The words are as where it is there, which `folderOfWhatWasPrinted` is not.
+@Test func aFolderThatTheProgramItselfRemovedIsNotGivenAsLeftWhereWhatItPrintedIsNotReadBack()
+  throws
+{
+  try inFolder { folder in
+    let text = try textInOneLog(
+      of: try testProgram(
+        in: .cannotReadBackWhatItsProgramPrinted(
+          file: "\(folder)/file", call: .attempt, status: 0, script: writingThePathOfItsFolder,
+          printsInto: .errors, descriptor: .forWriting, removesItsFolder: true)))
+    let itsFolder = try String(contentsOfFile: "\(folder)/file.folder", encoding: .utf8)
+    #expect(!FileManager.default.fileExists(atPath: itsFolder))
+    #expect(
+      text.contains(" ended with exit status 0, but what it printed cannot be read"), "\(text)")
+    #expect(!text.contains("the folder that it leaves"), "\(text)")
   }
 }
 

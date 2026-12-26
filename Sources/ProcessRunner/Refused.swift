@@ -44,6 +44,14 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
   /// give, and "install it" would send its reader away from that. It is there where what hindered the look is a folder that this process
   /// may not enter or a link to nothing, which the description names. Nil too where there was no PATH to look on.
   public let notOnThePath: NotOnThePath?
+  /// Where `attempt`, `attemptInBytes`, `attemptInOneLog` or `answer` leaves the folder that it made for what the program printed, that
+  /// folder: its path from the root, as a call that opens files takes it, and not quoted for a shell, as it is in the commands of the
+  /// description. It is left where the system did not read back what was printed, and where it cannot be removed, also where the
+  /// call is refused for another cause as well, whose values stand beside this one.
+  ///
+  /// So a caller whose own temporary folder holds this one, and is removed as the caller ends, knows by it what to keep. It is the caller's
+  /// to remove from then on. Nil where no such folder is there: it was removed, by the call or by the program itself, or none was made.
+  public private(set) var folderOfWhatWasPrinted: String?
 
   @available(
     *, unavailable,
@@ -79,6 +87,14 @@ public struct Refused: Error, CustomStringConvertible, Sendable {
     // a copy, so that a property added later is kept too
     var refused = self
     refused.description = description
+    return refused
+  }
+
+  /// This refusal with all that it says, of a call that leaves the folder too. The description is to name it, as nothing puts it there.
+  func leaving(theFolderOfWhatWasPrinted folder: String) -> Refused {
+    // a copy, for the same reason
+    var refused = self
+    refused.folderOfWhatWasPrinted = folder
     return refused
   }
 

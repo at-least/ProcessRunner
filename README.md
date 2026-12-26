@@ -162,6 +162,10 @@ of memory.
 `end` is there then where the program was stopped, and of `answer` also where it failed by itself. It is never `.exited(0)`, but in the
 rare case above: a program that ended so did what it was to do, and what is wrong is another thing.
 
+These four have the program print into a folder of their own, in the temporary folder, and remove it. Where the system does not read back
+what was printed, or refuses to remove the folder, that is left for you to look at. `folderOfWhatWasPrinted` of the `Refused` is its path
+then, and nil where none is left. Read it where your tool removes a temporary folder of its own as it ends, which may hold that one.
+
 A wait throws in three cases:
 
 - a signal ended it (see [Signals](#signals));
@@ -176,8 +180,8 @@ The `mayStillRun` of a `Refused` is the value of that name beside its words. Let
 still run.
 
 Where your tool knows better than a refusal, as which package holds a program that no folder of the PATH does, throw
-`refused.replacingDescription(with: "…")`. It has your words, and keeps the `notOnThePath`, the `end` and the `mayStillRun` of the refusal, which
-code further out may read. Where `mayStillRun` is not nil, have your words hold what it says too, as nothing puts it there.
+`refused.replacingDescription(with: "…")`. It has your words, and keeps each value of the refusal, as its `end`, which code further out may
+read. Where `mayStillRun` is not nil, have your words hold what it says too, as nothing puts it there.
 
 ## Signals
 
