@@ -1318,6 +1318,10 @@ func nameAPathReadInThisFolder(of use: PathReadInItsFolder) throws {
     let program = try Running(ending, input: "input", output: nowhere, errors: nowhere)
     print("it ended with \(try program.wait(stoppingAfter: programTimeBound))")
   case .output: try run(ending, output: .file("output"), errors: nowhere)
+  case .inputByALinkThatEndsInASlash:
+    try run(ending, input: "ending-in-a-slash", output: nowhere, errors: nowhere)
+  case .outputByALinkThatEndsInDots:
+    try run(ending, output: .file("ending-in-dots"), errors: nowhere)
   case .outputByALinkToNothing: try run(ending, output: .file("dangling"), errors: nowhere)
   case .outputThatIsAFolder: try run(ending, output: .file("folder"), errors: nowhere)
   case .outputInAClosedFolder: try run(ending, output: .file("closed/output"), errors: nowhere)

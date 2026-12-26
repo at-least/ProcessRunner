@@ -149,7 +149,7 @@ struct RefusedStart {
       return
         "\(its), which this library makes in the temporary folder: \(lookAtTheTemporaryFolder())"
     }
-    if error == ENOENT, !file.path.isEmpty, !file.path.isOfAFolder,
+    if error == ENOENT, !file.path.isEmpty, !file.path.isOfAFolderAsItsLinksName,
       let read = readInAFolderWithNoPath(
         fromTheRoot(file.path),
         whereThatIsThere: "make what is missing of \(file.path), or of the path it links to",
@@ -196,7 +196,7 @@ extension FileOfAStart {
     switch error {
     case ENOENT where path.isEmpty: return "the path is empty: \(another)"
     case EISDIR,
-      ENOENT where path.isOfAFolder || withWhatItsLinksName(path).isOfAFolder:
+      ENOENT where path.isOfAFolderAsItsLinksName:
       return "that path is one of a folder, not of a file: \(another)"
     case ENOENT where use == .input:
       return "no file is at that path: write it before this start, \(orInTheCall)"
@@ -290,6 +290,11 @@ extension String {
   /// Whether a path names a folder by its end, whatever is there: by a "/", or by a last name of "." or "..".
   fileprivate var isOfAFolder: Bool {
     ["/", "/.", "/.."].contains { bytesEnd(with: $0) } || bytesAre(".") || bytesAre("..")
+  }
+
+  /// Whether a path does so itself, or as `withWhatItsLinksName` gives it: no file can be made at either.
+  fileprivate var isOfAFolderAsItsLinksName: Bool {
+    isOfAFolder || withWhatItsLinksName(self).isOfAFolder
   }
 
   /// The one that a path is in.

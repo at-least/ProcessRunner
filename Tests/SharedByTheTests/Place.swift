@@ -518,6 +518,8 @@ public enum PathReadInItsFolder: String, WordOfAFew {
     programOfThePATH,
     programOfAnEmptyEntry
   case programOnPathThatIsThere, programThatIsALink, emptyInput, input, output
+  /// The folder that the link names is not there.
+  case inputByALinkThatEndsInASlash, outputByALinkThatEndsInDots
   case outputByALinkToNothing, outputThatIsAFolder, outputInAClosedFolder, closedFolder, folder
   case programOfNoInterpreter, programThatIsATextInAFolder, inItsOwnPath, noProgramInAFolder
   case programInAFolder, errorsOfARefusedEnd, programWithNoRightToRun, programInAClosedFolder

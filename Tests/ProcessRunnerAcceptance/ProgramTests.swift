@@ -200,6 +200,7 @@ private let withProgramsOfItsOwn = """
   mkdir folder && : > input && printf '#!/bin/sh\\necho the one here\\n' > true && chmod +x true && ln -s true link && \
   printf '#!/bin/sh\\necho the one in folder\\n' > folder/true && chmod +x folder/true && \
   printf '#!/bin/sh\\n' > tool && chmod +x tool && cp tool folder && ln -s none/deeper/output dangling && \
+  ln -s missing/ ending-in-a-slash && ln -s missing/.. ending-in-dots && \
   echo text > folder/text && chmod +x folder/text && printf '#!/bin/sh\\necho the text here\\n' > text && exec "$@"
   """
 
@@ -282,6 +283,16 @@ private let saidInAFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] 
   ),
   (.inItsOwnPath, "refused: \(refusalOfAnEmptyFolder)"),
   (.outputByALinkToNothing, "refused: \(notOpened("dangling", as: "output"))"),
+  (
+    .inputByALinkThatEndsInASlash,
+    "refused: \(endingAtOnce) or open ending-in-a-slash: No such file or directory: it is the file of its input that cannot be "
+      + "opened: that path is one of a folder, not of a file: give input: another file"
+  ),
+  (
+    .outputByALinkThatEndsInDots,
+    "refused: \(endingAtOnce) or open ending-in-dots: No such file or directory: it is the file of its output that cannot be "
+      + "opened: that path is one of a folder, not of a file: give output: another file"
+  ),
   (
     .outputThatIsAFolder,
     "refused: \(endingAtOnce) or open folder: Is a directory: it is the file of its output that cannot be opened: that "

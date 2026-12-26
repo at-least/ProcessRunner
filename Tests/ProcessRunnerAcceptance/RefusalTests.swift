@@ -211,11 +211,18 @@ private final class Held {
   }
 }
 
-/// Each name but the last is of a folder that is not there. No mkdir makes a file's path of one that ends so, nor of a link to one.
-@Test(arguments: ["missing/.", "missing/..", "missing/deeper/..", "link", "linked"])
+/// Each name before the links is of a folder that is not there. No mkdir makes a file's path of one that ends so, nor of a link to one,
+/// also where the way goes on from that link through a second one, which is the last name of what the first names or stands before it.
+@Test(arguments: [
+  "missing/.", "missing/..", "missing/deeper/..", "link", "linked", "byTwoLinks",
+  "byOneInTheMiddle",
+])
 func aPathThatEndsAsAFoldersIsRefusedAsOneBelowAFolderThatIsNotThereToo(name: String) throws {
   try inFolder { folder in
-    for (link, named) in [("link", "missing/.."), ("linked", "missing/")] {
+    for (link, named) in [
+      ("link", "missing/.."), ("linked", "missing/"), ("second", "missing"),
+      ("byTwoLinks", "second/"), ("byOneInTheMiddle", "second/deeper/"),
+    ] {
       try FileManager.default.createSymbolicLink(
         atPath: "\(folder)/\(link)", withDestinationPath: named)
     }

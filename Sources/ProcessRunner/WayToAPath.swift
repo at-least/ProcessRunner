@@ -8,24 +8,29 @@ struct WayToAPath {
 
   private let root: String
   private let names: [String]
+  /// By which a path names a folder, whatever is there. It is no name, so none of the places tells it.
+  private let endsInASlash: Bool
 
   init(_ path: String) {
     root = path.bytesBegin(with: "/") ? "/" : ""
     names = path.parts(betweenBytesOf: "/").filter { !$0.isEmpty }
+    endsInASlash = path.bytesEnd(with: "/")
   }
 
   var places: Range<Int> { names.indices }
 
   func path(upTo place: Int) -> String { root + names[...place].joined(separator: "/") }
 
-  /// The whole path with what the link there names in its place. Nil where no link is.
+  /// The whole path with what the link there names in its place, which ends in a "/" where the path does. Nil where no link is.
   func following(theLinkAt place: Int) -> String? {
     guard
       let named = try? FileManager.default.destinationOfSymbolicLink(atPath: path(upTo: place))
     else { return nil }
     let itsFolder = root + names[..<place].joined(separator: "/")
-    return ([asReadHere(named, in: itsFolder.isEmpty ? nil : itsFolder)] + names[(place + 1)...])
+    let followed =
+      ([asReadHere(named, in: itsFolder.isEmpty ? nil : itsFolder)] + names[(place + 1)...])
       .joined(separator: "/")
+    return endsInASlash && !followed.bytesEnd(with: "/") ? followed + "/" : followed
   }
 }
 
