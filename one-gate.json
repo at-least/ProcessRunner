@@ -16,7 +16,7 @@
           "run": ["swift", "test", "--skip-build", "--filter", "ProcessRunnerTests"],
           "stops-after": 300,
           "reads": ["Package.swift", "README.md", "Sources", "Tests/ProcessRunnerTests", "Tests/SharedByTheTests"],
-          "fix": "the failure above is of an #expect or a #require, which gives the call and its values (of a call that is itself true or false the call alone, as it was the other one), or an error that the test threw, which says what was refused: mend what the test calls in Sources, or the test where what it wants is wrong; where a test of NumbersInTheTextsTests.swift or SignalsTests.swift says that README.md or a comment does not say something, write there the words that it gives"
+          "fix": "the failure above is of an #expect or a #require, which gives the call and its values (of a call that is itself true or false the call alone, as it was the other one), or an error that the test threw, which says what was refused: mend what the test calls in Sources, or the test where what it wants is wrong; where a test of NumbersInTheTextsTests.swift or SignalsTests.swift says that README.md or a comment does not say something, write there the words that it gives; where a test of DeclarationsInTheSourcesTests.swift failed, mend in Sources/ProcessRunner the declaration that it names, or what the signal handler calls"
         },
         {
           "step": "acceptance",

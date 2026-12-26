@@ -75,14 +75,6 @@ func makeFileThatRuns(_ path: String, holding text: String) throws {
     errors: .ofThisProcess)
 }
 
-func inFolder<Made>(_ work: (String) throws -> Made) throws -> Made {
-  let folder = FileManager.default.temporaryDirectory.appending(
-    path: "process-runner-tests-\(UUID().uuidString)")
-  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-  defer { try? FileManager.default.removeItem(at: folder) }
-  return try work(folder.path)
-}
-
 /// The process whose number a program wrote to a file.
 func processNamed(in file: String) throws -> pid_t {
   let text = try String(contentsOfFile: file, encoding: .utf8)

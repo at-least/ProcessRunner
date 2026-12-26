@@ -12,6 +12,32 @@ import Testing
   }
 #endif
 
+/// What the library looks for the cause of a refused start by. Where a system does not do so, a refusal of a file that cannot
+/// be opened names the program.
+@Test func theSystemOpensTheFilesOfAStartBeforeItRefusesAProgramWhosePathIsTooLong() throws {
+  try inFolder { folder in
+    let tooLong = "/" + String(repeating: "a", count: Int(PATH_MAX))
+    func errorOfAStart(writingTo file: String) -> Int32 {
+      #if canImport(Darwin)
+        var actions: posix_spawn_file_actions_t?
+      #else
+        var actions = unsafe posix_spawn_file_actions_t()
+      #endif
+      unsafe posix_spawn_file_actions_init(&actions)
+      defer { unsafe posix_spawn_file_actions_destroy(&actions) }
+      unsafe posix_spawn_file_actions_addopen(&actions, 1, file, O_WRONLY | O_CREAT, 0o600)
+      var none: [UnsafeMutablePointer<CChar>?] = unsafe [nil]
+      var started = pid_t()
+      return unsafe posix_spawn(&started, tooLong, &actions, nil, &none, &none)
+    }
+    let orItDoesNot =
+      "this system refuses the path before it opens the files: RefusedStart has to look for the cause by another program"
+    #expect(errorOfAStart(writingTo: "\(folder)/none/file") == ENOENT, "\(orItDoesNot)")
+    #expect(errorOfAStart(writingTo: "\(folder)/file") == ENAMETOOLONG)
+    #expect(FileManager.default.fileExists(atPath: "\(folder)/file"), "\(orItDoesNot)")
+  }
+}
+
 /// As one that a program has printed `text` into.
 private func inAFile(holding text: String, _ work: (PrintedFile) throws -> Void) throws {
   let path = FileManager.default.temporaryDirectory.appending(
