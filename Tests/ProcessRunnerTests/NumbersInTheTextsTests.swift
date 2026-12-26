@@ -9,8 +9,8 @@ import Testing
 /// comes to do it more often: whoever changes what it waits for counts it anew in both.
 @Test func theTextsSayHowLongWhatWasKilledIsWaitedFor() throws {
   let once = Int(timeToBeOverOnceKilled / .seconds(1))
-  let atTheMost = Running.mostTimeToEnd(endingWithin: .zero)
-  let times = (Running.mostTimeToEnd(endingWithin: .seconds(1)) - atTheMost) / .seconds(1)
+  let atTheMost = try Running.mostTimeToEnd(endingWithin: .zero)
+  let times = (try Running.mostTimeToEnd(endingWithin: .seconds(1)) - atTheMost) / .seconds(1)
   try #require(
     times == 2,
     "the words on Running say two times the time to end: write there and here how many they are")

@@ -54,7 +54,7 @@ A program that cleans up when it is asked to end may need longer than that, as o
 what it started and waits for it. It is killed in the midst of its cleanup then. Give it its time at its start, by `Running`'s
 `endingWithin: .seconds(60)`.
 
-`Running.mostTimeToEnd(endingWithin: .seconds(60))` is the longest that ending such a program waits, beside the time that reading the
+`try Running.mostTimeToEnd(endingWithin: .seconds(60))` is the longest that ending such a program waits, beside the time that reading the
 system's processes takes. Your process needs that itself where another program ends it after a time, as systemd does by TimeoutStopSec.
 
 A program that ends by itself is another case. `run`, `answer`, `attempt`, `attemptInBytes`, `attemptInOneLog` and each wait that gives

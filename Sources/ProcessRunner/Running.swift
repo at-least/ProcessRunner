@@ -403,12 +403,10 @@ public struct Running: ~Copyable, Sendable {
         "no program to start: the words given are empty: give the program's name, or its path, as the first word"
       )
     }
-    if grace < .zero {
-      throw Refused(
-        "cannot start \(Self.firstWords(of: words)): endingWithin: is \(grace.inWords), and a time is 0 or more: write .zero for a "
-          + "program that is killed as soon as it was asked to end")
-    }
-    do { try handleSignals() } catch {
+    do {
+      try Self.refuseATimeToEndBelow0(grace)
+      try handleSignals()
+    } catch {
       throw error.replacingDescription(
         with: "cannot start \(Self.firstWords(of: words)): \(error)")
     }
@@ -541,6 +539,15 @@ public struct Running: ~Copyable, Sendable {
     }
     self.init(
       started: started, in: slot, of: words, grace: grace, isOfTheCleanup: isOfTheCleanup)
+  }
+
+  /// For each call that is given an `endingWithin:`. Which call it was is the caller's to say.
+  private static func refuseATimeToEndBelow0(_ grace: Duration) throws(Refused) {
+    if grace < .zero {
+      throw Refused(
+        "endingWithin: is \(grace.inWords), and a time is 0 or more: write .zero for a program that is killed as soon as it was "
+          + "asked to end")
+    }
   }
 
   /// The one refusal of a start whose program ran, so the one with an `end`: "cannot start" would say that nothing was done.
@@ -1189,9 +1196,14 @@ extension Running {
   ///
   /// It leaves out the time that reading the system's processes takes, which may be long, and what a `SignalReport` does as it is
   /// called. `endWhatItStartedThenItself()` may take longer than this, as it says itself.
-  public static func mostTimeToEnd(endingWithin grace: Duration = Self.timeToEnd) -> Duration {
+  ///
+  /// A time below 0 is refused, as a start with it is.
+  public static func mostTimeToEnd(
+    endingWithin grace: Duration = Self.timeToEnd
+  ) throws(Refused) -> Duration {
+    try refuseATimeToEndBelow0(grace)
     // the program's own group, and then all the groups that it had started
-    TimesOfAnEnd(onceAsked: grace).most * 2
+    return TimesOfAnEnd(onceAsked: grace).most * 2
   }
 }
 

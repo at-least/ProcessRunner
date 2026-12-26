@@ -975,11 +975,11 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
     defer { letTheOtherEnd?() }
     if which == .afterASignal { raiseSignal(.int) }
     if endingByItself != nil { try holdUntilItHasEnded(program.pid) }
+    let most = try Running.mostTimeToEnd(endingWithin: .seconds(secondsToEnd))
     let began = ContinuousClock.now
     func sayWhetherItWasGivenItsTimes() {
       let taken = ContinuousClock.now - began
       if which == .oneOfEachGroup {
-        let most = Running.mostTimeToEnd(endingWithin: .seconds(secondsToEnd))
         print("it was given the most time that an end takes: \(taken >= most)")
       } else {
         let isGiven = taken >= .seconds(secondsToEnd) + .seconds(10)
