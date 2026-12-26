@@ -64,7 +64,7 @@ enum NoFileThatRuns {
       "cannot be looked at, as \(mayNotEnter(folder)), or \(another)"
     // another path that is read in that folder would be refused as well
     case .isInAClosedFolderWithNoPath:
-      "cannot be looked at, as \(mayNotEnterItsOwnFolderWithTheMends(orGive: "the path from the root of a file that this process may run"))"
+      "cannot be looked at, as \(mayNotEnterItsOwnFolderWithTheMends("or give the path from the root of a file that this process may run"))"
     case .cannotBeLookedAt(let error):
       "cannot be looked at: \(unsafe String(cString: strerror(error))): \(another)"
     }

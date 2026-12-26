@@ -1371,7 +1371,7 @@ private func fileThatStarts(
     if environment.hasNoPATHAsThisProcessHasNone {
       throw Refused(
         "this process has no PATH, so there is none to look for \(Running.firstWords(of: [program])) on: start this process with "
-          + "one, as PATH=/usr/local/bin:/usr/bin:/bin; or, in the code of this call, add one by environment: "
+          + "one, as PATH=/usr/local/bin:/usr/bin:/bin; or, \(inTheCodeOfThisCall) add one by environment: "
           + ".ofThisProcess(adding: [\"PATH\": \"/usr/local/bin:/usr/bin:/bin\"]), or name the program by its path from the root"
       )
     }
@@ -1402,19 +1402,19 @@ private func refuseWhereThatIsNoFolder(_ folder: String) throws(Refused) {
   }
   if isReadInAClosedFolderWithNoPath(folder) {
     throw Refused(
-      "the folder \(folder) it is to start in cannot be looked at, as \(mayNotEnterItsOwnFolderWithTheMends(orGive: "in: a path from the root"))"
+      "the folder \(folder) it is to start in cannot be looked at, as \(mayNotEnterItsOwnFolderWithTheMends("or, \(inTheCodeOfThisCall) give in: a path from the root"))"
     )
   }
   if fileStatus(folder) == nil, errno == EACCES, let closed = firstClosedFolder(on: folder) {
     throw Refused(
-      "the folder \(folder) it is to start in cannot be looked at, as \(mayNotEnter(closed)), or give in: another folder"
+      "the folder \(folder) it is to start in cannot be looked at, as \(mayNotEnter(closed)), or, \(inTheCodeOfThisCall) give in: another folder"
         + whereTheCommandsAreRun(fromTheRoot(folder)))
   }
   let mend =
     readInAFolderWithNoPath(
       fromTheRoot(folder), whereThatIsThere: "\(folder) has to name a folder", givenAs: "in"
     ).map { "its path \($0)" }
-    ?? "make it before this start, or give in: another folder"
+    ?? "make it before this start, or, \(inTheCodeOfThisCall) give in: another folder"
   throw Refused("the folder \(folder) it is to start in is not there or is no folder: \(mend)")
 }
 

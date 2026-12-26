@@ -1,7 +1,9 @@
 import Foundation
 
 /// Why something was not done, in the words its reader acts on. A refusal of something that is wrong says what is wrong
-/// and how it is mended, for whoever has to mend it, also where that is in the call. A refusal after a signal is of
+/// and how it is mended, for whoever has to mend it, also where that is in the call. Who runs a tool that is built on this library has no
+/// call to change: a mend that names an argument or a call of the library stands behind what that one can do, and says "in the code of this
+/// call", but where the cause is itself in the call. A refusal after a signal is of
 /// nothing wrong, as this process was asked to end: it says what was not done, or that a program was killed with its cleanup
 /// undone, and no mend. Nor does one of a program
 /// that ended by itself otherwise than with exit status 0, as the library cannot know what mends that: it gives the

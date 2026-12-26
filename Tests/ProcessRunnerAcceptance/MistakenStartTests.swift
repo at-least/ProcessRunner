@@ -791,7 +791,9 @@ func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
     let refused = try #require(
       refusal { try run(["true"], output: .file(output), errors: nowhere) })
     let command = try #require(
-      refused.firstMatch(of: /as by (mkdir -p .+), or give output: another file/)?.output.1,
+      refused.firstMatch(
+        of: /as by (mkdir -p .+), or, in the code of this call, give output: another file/)?.output
+        .1,
       "\(refused)")
     try run(["sh", "-c", String(command)], output: nowhere, errors: .ofThisProcess)
     try run(["true"], output: .file(output), errors: nowhere)
@@ -825,7 +827,7 @@ func aProgramIsGivenTheVariablesOfThisProcessByteForByte(
       #expect(
         refused
           == "cannot start true or open \(errors): Operation not permitted: it is the file of its errors that cannot be "
-          + "opened: what mends it is not known here: look at it with ls -ld \(quoted(errors)), or give errors: another file"
+          + "opened: what mends it is not known here: look at it with ls -ld \(quoted(errors)), or, in the code of this call, give errors: another file"
       )
     }
   }

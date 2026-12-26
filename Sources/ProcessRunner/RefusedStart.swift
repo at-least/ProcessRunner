@@ -43,8 +43,8 @@ struct RefusedStart {
         error == EACCES
         ? "give it the right to (\(look) shows who has it)" : "look at it with \(look)"
       return Refused(
-        "\(start): \(systemsWords): it is the folder it is to start in that this process cannot enter: \(mend), or give "
-          + "in: another folder\(whereTheCommandsAreRun(path))")
+        "\(start): \(systemsWords): it is the folder it is to start in that this process cannot enter: \(mend), or, "
+          + "\(inTheCodeOfThisCall) give in: another folder\(whereTheCommandsAreRun(path))")
     case .emptyingItOrTheProgram(let file):
       return Refused(
         "\(start) or open \(file.path): \(systemsWords): \(bothCausesAndTheirMends(ofEmptying: file))"
@@ -132,8 +132,8 @@ struct RefusedStart {
     let (written, run) = (quotedForAShell(its), quotedForAShell(itsProgram))
     return
       "it has one of two causes, and which one is not known here. Either the file of its \(file.use.rawValue) may be opened "
-      + "and not be emptied, as one that may only be appended to (\(showingThatItIsAppendedTo(written)) for it): give "
-      + "\(file.use.rawValue): another file. Or the system refused the program, and something has written to that file since this "
+      + "and not be emptied, as one that may only be appended to (\(showingThatItIsAppendedTo(written)) for it): "
+      + "\(inTheCodeOfThisCall) give \(file.use.rawValue): another file. Or the system refused the program, and something has written to that file since this "
       + "start emptied it: look at the program with ls -l \(run) and file \(run), at what the system's manual says of this "
       + "error (man 2 execve), and at who writes to the file with \(showingWhoHolds(written))"
       + (file.path.descriptorItNames == nil
@@ -165,6 +165,8 @@ extension FileOfAStart {
   /// What is wrong of it too, where that is known.
   fileprivate func mendWhereTheCallerNamesIt(of error: Int32) -> String {
     let another = "give \(use.rawValue): another file"
+    // where who runs a tool that is built on this library can mend it too, or where it is no fault of the path that was given
+    let orInTheCall = "or, \(inTheCodeOfThisCall) \(another)"
     // the default of an input, so its caller may have named no file
     if use == .input, path.bytesAre("/dev/null"), fileStatus(path) == nil {
       return
@@ -197,31 +199,32 @@ extension FileOfAStart {
       ENOENT where path.isOfAFolder || withWhatItsLinksName(path).isOfAFolder:
       return "that path is one of a folder, not of a file: \(another)"
     case ENOENT where use == .input:
-      return "no file is at that path: write it before this start, or \(another)"
+      return "no file is at that path: write it before this start, \(orInTheCall)"
     case ENOENT:
       let toMake = withWhatItsLinksName(path).folder
       return
         "a folder of that path, or of the one it links to, is not there: make it before this start, as by mkdir -p "
-        + "\(quotedForAShell(toMake)), or \(another)"
+        + "\(quotedForAShell(toMake)), \(orInTheCall)"
     case EACCES where isReadInAClosedFolderWithNoPath(path):
-      return mayNotEnterItsOwnFolderWithTheMends(orGive: "\(use.rawValue): a path from the root")
+      return mayNotEnterItsOwnFolderWithTheMends(
+        "or, \(inTheCodeOfThisCall) give \(use.rawValue): a path from the root")
     case EACCES:
       // the file cannot be looked at then, so nothing is known of its own rights
       if let closed = firstClosedFolder(on: path) {
-        return "\(mayNotEnter(closed)), or \(another)\(whereTheCommandsAreRun(fromRoot))"
+        return "\(mayNotEnter(closed)), \(orInTheCall)\(whereTheCommandsAreRun(fromRoot))"
       }
       return
         "this process may not \(use == .input ? "read it" : "write it, or make it in its folder"): give it the right to "
-        + "(ls -ld \(quotedForAShell(fromRoot.folder)) \(file) shows who has it), or \(another)"
+        + "(ls -ld \(quotedForAShell(fromRoot.folder)) \(file) shows who has it), \(orInTheCall)"
         + whereTheCommandsAreRun(fromRoot)
     case ENOTDIR: return "a file stands where that path has a folder: \(another)"
     case ETXTBSY:
       return
-        "that is a program that runs, which \(showingWhoHolds(file)) shows: \(another), or end the program that "
-        + "runs first\(whereTheCommandsAreRun(fromRoot))"
+        "that is a program that runs, which \(showingWhoHolds(file)) shows: end that program first, "
+        + "\(orInTheCall)\(whereTheCommandsAreRun(fromRoot))"
     default:
       return
-        "what mends it is not known here: look at it with ls -ld \(file), or \(another)"
+        "what mends it is not known here: look at it with ls -ld \(file), \(orInTheCall)"
         + whereTheCommandsAreRun(fromRoot)
     }
   }
@@ -258,14 +261,14 @@ func lookAtTheTemporaryFolder() -> String {
   let folder = quotedForAShell(FileManager.default.temporaryDirectory.path)
   // a Mac's user has one folder, which Foundation gives whatever TMPDIR says
   #if canImport(Darwin)
-    let another =
-      "have the program print into files that you name: \(callingRun(intoOneFile: false))"
+    let orAnother =
+      "or, \(inTheCodeOfThisCall) have the program print into files that you name: \(callingRun(intoOneFile: false))"
   #else
-    let another = "name another one in the variable TMPDIR"
+    let orAnother = "or name another one in the variable TMPDIR"
   #endif
   return
     "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at "
-    + "whether something removes what is made in it, and at this process's umask; or \(another)"
+    + "whether something removes what is made in it, and at this process's umask; \(orAnother)"
 }
 
 /// The path from the root, with what a link in it names in its place where that is not there: a refusal names it, as mkdir makes
@@ -344,8 +347,8 @@ func isOneFile(_ first: String, _ second: String) -> Bool {
       + "library does not know which process it is. The most "
       + "frequent first: the program that writes the file, or what that left running, has not ended: wait for its end "
       + "before this start. Or this process has the file open: close it before this start. Or a process that was made, by "
-      + "another way than a start of this library, while this process had the file open for writing has it open too: have "
-      + "a program write the file, as in try run([\"cp\", from, to], output: …, errors: …), to a path where no file is, as "
+      + "another way than a start of this library, while this process had the file open for writing has it open too: in the "
+      + "code of this process, have a program write the file, as in try run([\"cp\", from, to], output: …, errors: …), to a path where no file is, as "
       + "one that is there stays held as long as that process has it open"
   }
 #endif
@@ -391,9 +394,14 @@ func isReadInAClosedFolderWithNoPath(_ path: String) -> Bool {
   return fileStatus(".") == nil && errno == EACCES
 }
 
-/// What a refusal says of a path for which `isReadInAClosedFolderWithNoPath` holds. `given` is what the call may be given in its place.
-func mayNotEnterItsOwnFolderWithTheMends(orGive given: String) -> String {
-  "\(mayNotEnterItsOwnFolder): \(givingTheRightToEnterThat), or \(startingInAnother), or give \(given)"
+/// What stands before a mend that names an argument or a call of this library, where the cause is not itself in the call: who runs a tool
+/// that is built on this library reads the refusal too, and has no call to change. What that one can do stands before it.
+let inTheCodeOfThisCall = "in the code of this call,"
+
+/// What a refusal says of a path for which `isReadInAClosedFolderWithNoPath` holds. `orAnother` says what to give in its place, with the
+/// "or" before it.
+func mayNotEnterItsOwnFolderWithTheMends(_ orAnother: String) -> String {
+  "\(mayNotEnterItsOwnFolder): \(givingTheRightToEnterThat), or \(startingInAnother), \(orAnother)"
 }
 
 let mayNotEnterItsOwnFolder =
@@ -412,7 +420,7 @@ func readInAFolderWithNoPath(
   return
     "is read in the folder that this process runs in, and the system gives no path of that folder, as it was removed, its "
     + "path is too long or, on macOS, a folder above it may not be entered. Where it was removed, start this process in a "
-    + "folder that is there. Where it is still there, \(mend). Or, in the code of this call, give "
+    + "folder that is there. Where it is still there, \(mend). Or, \(inTheCodeOfThisCall) give "
     + "\(argument.map { "\($0): " } ?? "")a path from the root"
 }
 

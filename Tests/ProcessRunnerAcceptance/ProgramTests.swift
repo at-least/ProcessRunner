@@ -84,7 +84,7 @@ private func end(of waited: consuming Waited) -> End? {
   } throws: {
     "\($0)"
       == "cannot start true: the folder /no-such-folder-of-the-tests it is to start in is not there or is no folder: "
-      + "make it before this start, or give in: another folder"
+      + "make it before this start, or, in the code of this call, give in: another folder"
   }
 }
 
@@ -299,18 +299,18 @@ private let saidOfAClosedFolder: [(use: PathReadInItsFolder, said: String)] = [
   (
     .outputInAClosedFolder,
     "refused: \(endingAtOnce) or open closed/output: Permission denied: it is the file of its output that cannot be "
-      + "opened: this process may not enter closed: give it the right to (ls -ld closed shows who has it), or give output: another "
+      + "opened: this process may not enter closed: give it the right to (ls -ld closed shows who has it), or, in the code of this call, give output: another "
       + "file. The path closed/output \(runTheseThere)"
   ),
   (
     .closedFolder,
     "refused: \(endingAtOnce) in closed: Permission denied: it is the folder it is to start in that this process cannot "
-      + "enter: give it the right to (ls -ld closed shows who has it), or give in: another folder. The path closed \(runTheseThere)"
+      + "enter: give it the right to (ls -ld closed shows who has it), or, in the code of this call, give in: another folder. The path closed \(runTheseThere)"
   ),
   (
     .folderInAClosedFolder,
     "refused: \(endingAtOnce): the folder closed/folder it is to start in cannot be looked at, as this process may not enter closed: "
-      + "give it the right to (ls -ld closed shows who has it), or give in: another folder. The path closed/folder \(runTheseThere)"
+      + "give it the right to (ls -ld closed shows who has it), or, in the code of this call, give in: another folder. The path closed/folder \(runTheseThere)"
   ),
 ]
 
@@ -318,11 +318,11 @@ private let saidOfAClosedFolder: [(use: PathReadInItsFolder, said: String)] = [
 private let mayNotEnterItsOwnFolder =
   "this process may not enter the folder that it runs in, of which the system gives no path: "
 private let givingTheRightOrStartingInAnother =
-  "give this process the right to enter that folder, or start this process in another folder, or give "
+  "give this process the right to enter that folder, or start this process in another folder, "
 
 private func mayNotBeLookedAtInItsOwnFolder(_ path: String) -> String {
   "refused: cannot start \(path): \(path.prefix { $0 != " " }) cannot be looked at, as \(mayNotEnterItsOwnFolder)"
-    + "\(givingTheRightOrStartingInAnother)the path from the root of a file that this process may run"
+    + "\(givingTheRightOrStartingInAnother)or give the path from the root of a file that this process may run"
 }
 
 private let saidOfAProgramInAClosedFolderWithNoPath: [(use: PathReadInItsFolder, said: String)] = [
@@ -342,12 +342,12 @@ private let saidOfAFileOrAFolderInAClosedFolderWithNoPath:
     (
       .output,
       "refused: \(endingAtOnce) or open output: Permission denied: it is the file of its output that cannot be opened: "
-        + "\(mayNotEnterItsOwnFolder)\(givingTheRightOrStartingInAnother)output: a path from the root"
+        + "\(mayNotEnterItsOwnFolder)\(givingTheRightOrStartingInAnother)or, in the code of this call, give output: a path from the root"
     ),
     (
       .folder,
       "refused: \(endingAtOnce): the folder folder it is to start in cannot be looked at, as \(mayNotEnterItsOwnFolder)"
-        + "\(givingTheRightOrStartingInAnother)in: a path from the root"
+        + "\(givingTheRightOrStartingInAnother)or, in the code of this call, give in: a path from the root"
     ),
   ]
 
@@ -968,9 +968,9 @@ func aPathReadInAFolderThatMayItselfNotBeEnteredIsRefusedWithThatFolder(
     let its = String(text.prefix { $0 != "\n" })
     #if os(Linux)
       let mayNotEnterIt =
-        "this process may not enter \(its): give it the right to (ls -ld \(its) shows who has it), or give "
+        "this process may not enter \(its): give it the right to (ls -ld \(its) shows who has it), or"
       func ofAPath(_ path: String) -> String {
-        "\(its)/\(path), \(path) read in the folder it starts in, cannot be looked at, as \(mayNotEnterIt)its path from that folder, "
+        "\(its)/\(path), \(path) read in the folder it starts in, cannot be looked at, as \(mayNotEnterIt) give its path from that folder, "
           + "or from the root"
       }
       let said =
@@ -979,9 +979,9 @@ func aPathReadInAFolderThatMayItselfNotBeEnteredIsRefusedWithThatFolder(
         case .programOfBin: "refused: cannot start bin/sh -c exit 0: \(ofAPath("bin/sh"))"
         case .output:
           "refused: \(endingAtOnce) or open output: Permission denied: it is the file of its output that cannot be opened: "
-            + "\(mayNotEnterIt)output: another file"
+            + "\(mayNotEnterIt), in the code of this call, give output: another file"
         case .folder:
-          "refused: \(endingAtOnce): the folder folder it is to start in cannot be looked at, as \(mayNotEnterIt)in: another folder"
+          "refused: \(endingAtOnce): the folder folder it is to start in cannot be looked at, as \(mayNotEnterIt), in the code of this call, give in: another folder"
         default:
           "refused: \(endingAtOnce): no folder of the PATH holds sh as a file that this process may run (bin). Whether the program is "
             + "at \(its)/bin/sh is not known, as this process may not enter \(its) (ls -ld \(its) shows who may): where it is there, "
@@ -1012,7 +1012,9 @@ func anOutputThatLinksToNothingIsNamedWithTheFolderToMakeThoughOneAboveMayNotBeE
     let its = String(text.prefix { $0 != "\n" })
     #if os(Linux)
       #expect(
-        text.contains(", as by mkdir -p \(its)/none/deeper, or give output: another file"),
+        text.contains(
+          ", as by mkdir -p \(its)/none/deeper, or, in the code of this call, give output: another file"
+        ),
         "\(text)")
     #else
       // which gives no path of that folder
@@ -1316,8 +1318,8 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
       + "with it. This library does not know which process it is. The most "
       + "frequent first: the program that writes the file, or what that left running, has not ended: wait for its end "
       + "before this start. Or this process has the file open: close it before this start. Or a process that was made, by "
-      + "another way than a start of this library, while this process had the file open for writing has it open too: have "
-      + "a program write the file, as in try run([\"cp\", from, to], output: …, errors: …), to a path where no file is, as "
+      + "another way than a start of this library, while this process had the file open for writing has it open too: in the "
+      + "code of this process, have a program write the file, as in try run([\"cp\", from, to], output: …, errors: …), to a path where no file is, as "
       + "one that is there stays held as long as that process has it open"
   }
 
@@ -1482,8 +1484,8 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   }
 
   private func programThatRuns(asIts use: String, asAShellReadsIt path: String) -> String {
-    "it is the file of its \(use) that cannot be opened: that is a program that runs, which fuser -v \(path) (of the package psmisc on Debian and Ubuntu) shows: give \(use): "
-      + "another file, or end the program that runs first"
+    "it is the file of its \(use) that cannot be opened: that is a program that runs, which fuser -v \(path) (of the package psmisc on Debian and Ubuntu) shows: end that "
+      + "program first, or, in the code of this call, give \(use): another file"
   }
 #endif
 
@@ -1985,7 +1987,7 @@ extension CallThatGivesText {
         )
       }
     return
-      "\(its), more than the \(bound) of outputUpTo:, and a part of it is not given as the whole: have it print less, give a larger "
+      "\(its), more than the \(bound) of outputUpTo:, and a part of it is not given as the whole: have it print less, or, in the code of this call, give a larger "
       + "outputUpTo:, or \(files)written also then, to be read in parts"
   }
 }
@@ -2249,7 +2251,7 @@ func anOutputThatIsNoUTF8IsRefusedWithThePlaceOfItsFirstSuchByte(
   #expect(
     refused?.description
       == "\(Running.firstWords(of: words)) ended with exit status 0, but its output is no UTF-8: the first byte that is of no "
-      + "character is byte \(printed.place) of \(printed.count), 0x\(printed.byte): call attemptInBytes, which gives the output as the bytes "
+      + "character is byte \(printed.place) of \(printed.count), 0x\(printed.byte): have it print UTF-8, or, in the code of this call, call attemptInBytes, which gives the output as the bytes "
       + "that the program wrote, with its end and its errors, and throws for no end: look at the end that it gives"
   )
   // it is not the cause

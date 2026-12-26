@@ -129,7 +129,8 @@ private final class Held {
     #expect(
       refused
         == "cannot start true or open \(input): No such file or directory: it is the file of its input that cannot be opened: no "
-        + "file is at that path: write it before this start, or give input: another file")
+        + "file is at that path: write it before this start, or, in the code of this call, give input: another file"
+    )
     let output2 = "\(folder)/output"
     #expect(
       refusal {
@@ -148,7 +149,8 @@ private final class Held {
       refused
         == "cannot start true or open \(errors): No such file or directory: it is the file of its errors that cannot be opened: a "
         + "folder of that path, or of the one it links to, is not there: make it before this start, as by mkdir -p "
-        + "\(quoted("\(folder)/it's none")), or give errors: another file")
+        + "\(quoted("\(folder)/it's none")), or, in the code of this call, give errors: another file"
+    )
   }
 }
 
@@ -170,7 +172,7 @@ private final class Held {
         refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
           == "cannot start true or open \(output): No such file or directory: it is the file of its output that cannot be "
           + "opened: a folder of that path, or of the one it links to, is not there: make it before this start, as by "
-          + "\(command), or give output: another file")
+          + "\(command), or, in the code of this call, give output: another file")
       try run(["sh", "-c", command], output: nowhere, errors: .ofThisProcess)
       try run(["true"], output: .file(output), errors: .ofThisProcess)
     }
@@ -246,7 +248,7 @@ func aFileThatThisProcessMayNotOpenIsRefusedWithWhoMay() throws {
     let status = unsafe chmod(file, 0)
     try #require(status == 0)
     let mend =
-      "give it the right to (ls -ld \(quoted(folder)) \(quoted(file)) shows who has it), or give"
+      "give it the right to (ls -ld \(quoted(folder)) \(quoted(file)) shows who has it), or, in the code of this call, give"
     #expect(
       refusal {
         _ = try Running(["true"], input: file, output: .ofThisProcess, errors: .ofThisProcess)
@@ -274,7 +276,7 @@ func aFolderThatThisProcessMayNotEnterIsRefusedAsTheCause() throws {
         try run(["true"], in: closed, output: .file("\(folder)/output"), errors: .ofThisProcess)
       }
         == "cannot start true in \(closed): Permission denied: it is the folder it is to start in that this process cannot "
-        + "enter: give it the right to (ls -ld \(quoted(closed)) shows who has it), or give in: another folder"
+        + "enter: give it the right to (ls -ld \(quoted(closed)) shows who has it), or, in the code of this call, give in: another folder"
     )
   }
 }
@@ -300,7 +302,7 @@ func whatAStartIsGivenBehindAClosedFolderIsRefusedWithThatFolder(
     defer { unsafe chmod(closed, 0o700) }
     let path = isByALink ? "\(folder)/link" : "\(closed)/between/\(name)"
     let mayNotEnterIt =
-      "this process may not enter \(closed): give it the right to (ls -ld \(quoted(closed)) shows who has it), or give "
+      "this process may not enter \(closed): give it the right to (ls -ld \(quoted(closed)) shows who has it), or, in the code of this call, give "
     let its =
       switch given {
       case .folder:
@@ -520,7 +522,7 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
         refusal { try run(["true"], output: .file(output), errors: .file(errors)) }
           == "cannot start true or open \(output): Operation not permitted: it has one of two causes, and which one is not "
           + "known here. Either the file of its output may be opened and not be emptied, as one that may only be appended to "
-          + "(lsattr \(output) shows an a for it): give output: another file. Or the system refused the program, and "
+          + "(lsattr \(output) shows an a for it): in the code of this call, give output: another file. Or the system refused the program, and "
           + "something has written to that file since this start emptied it: look at the program with ls -l \(program) and "
           + "file \(program), at what the system's manual says of this error (man 2 execve), and at who writes to the file "
           + "with fuser -v \(output) (of the package psmisc on Debian and Ubuntu)"
@@ -654,8 +656,8 @@ func aStartPastTheLimitOfProcessesIsRefusedWithThatCause() async {
       #expect(
         refusal { try run(["true"], output: .file(running), errors: .ofThisProcess) }
           == "cannot start true or open \(running): Text file busy: it is the file of its output that cannot be opened: that is a "
-          + "program that runs, which fuser -v \(quoted(running)) (of the package psmisc on Debian and Ubuntu) shows: give output: another file, or end the program that "
-          + "runs first")
+          + "program that runs, which fuser -v \(quoted(running)) (of the package psmisc on Debian and Ubuntu) shows: end that program first, or, in the "
+          + "code of this call, give output: another file")
       let endByNow = try program.howItEnded()
       #expect(endByNow == nil)
     }
@@ -924,7 +926,7 @@ func aRefusedStartIsNotHeldByAPipeWhoseOtherEndIsGone(first: FirstPipe) throws {
     #expect(
       refusal { try run(["true"], output: .file(output), errors: .ofThisProcess) }
         == "cannot start true or open \(output): File name too long: it is the file of its output that cannot be opened: "
-        + "what mends it is not known here: look at it with ls -ld \(quoted(output)), or give output: another file"
+        + "what mends it is not known here: look at it with ls -ld \(quoted(output)), or, in the code of this call, give output: another file"
     )
   }
 }
@@ -1129,15 +1131,15 @@ func whatTheSystemDoesNotReadBackIsRefusedAndItsFolderIsLeft(
 
 private func lookAtTheTemporaryFolder(_ folder: String) -> String {
   #if os(Linux)
-    let another = "name another one in the variable TMPDIR"
+    let orAnother = "or name another one in the variable TMPDIR"
   #else
-    let another =
-      "have the program print into files that you name: call run with output: .file(…) and errors: .file(…), which throws unless "
+    let orAnother =
+      "or, in the code of this call, have the program print into files that you name: call run with output: .file(…) and errors: .file(…), which throws unless "
       + "the program ends with exit status 0, and leaves the files as they were written also then"
   #endif
   return
     "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at whether "
-    + "something removes what is made in it, and at this process's umask; or \(another)"
+    + "something removes what is made in it, and at this process's umask; \(orAnother)"
 }
 
 @Test(arguments: [true, false])

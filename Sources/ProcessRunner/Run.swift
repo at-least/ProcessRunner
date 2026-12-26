@@ -460,7 +460,8 @@ struct Printed {
     }.joined(separator: " and ")
     let more = "more than the \(bound) of outputUpTo:, and a part of it is not given as the whole"
     let mend =
-      "have it print less, give a larger outputUpTo:, or \(callingRun(intoOneFile: isInOneFile)), to be read in parts"
+      "have it print less, or, \(inTheCodeOfThisCall) give a larger outputUpTo:, or "
+      + "\(callingRun(intoOneFile: isInOneFile)), to be read in parts"
     throw refused(
       (said.map { "\($0)\n" } ?? "") + "\(Running.firstWords(of: words)) ended with "
         + end.followed(
@@ -495,8 +496,8 @@ struct Printed {
     let said =
       "\(use.rawValue) is no UTF-8: the first byte that is of no character is byte \(first.place + 1) of "
       + "\(printed(as: use).size), 0x\(String(first.byte, radix: 16)): "
-      + "call attemptInBytes, which gives the output as the bytes that the program wrote, with its end and its errors, and throws for "
-      + "no end: look at the end that it gives"
+      + "have it print UTF-8, or, \(inTheCodeOfThisCall) call attemptInBytes, which gives the output as the bytes that the program "
+      + "wrote, with its end and its errors, and throws for no end: look at the end that it gives"
     throw refused(
       "\(Running.firstWords(of: words)) ended with "
         + end.followed(by: ", but its \(said)", or: "Its \(said)"))

@@ -269,7 +269,7 @@ private func refusalOfOneOfTwoCauses(_ path: String, as use: String) -> String {
   return
     "cannot start tool or open \(path): Operation not permitted: it has one of two causes, and which one is not "
     + "known here. Either the file of its \(use) may be opened and not be emptied, as one that may only be appended to "
-    + "(\(showsIt)): give \(use): another file. Or the system refused the program, and something has written to that "
+    + "(\(showsIt)): in the code of this call, give \(use): another file. Or the system refused the program, and something has written to that "
     + "file since this start emptied it: look at the program with ls -l /bin/sh and file /bin/sh, \(manual), and at who "
     + "writes to the file with \(whoWrites)"
 }
@@ -428,7 +428,8 @@ private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws ->
       error: ENOENT
     ).refusal().description
       == "cannot start tool in \(folder): No such file or directory: it is the folder it is to start in that this process cannot "
-      + "enter: look at it with ls -ld \(quotedForAShell(folder)), or give in: another folder")
+      + "enter: look at it with ls -ld \(quotedForAShell(folder)), or, in the code of this call, give in: another folder"
+  )
 }
 
 /// The first of each two is one letter, and the second an "e" and a mark, which Swift takes for the same text.
