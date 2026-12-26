@@ -17,16 +17,6 @@ private func wait(until isStopped: Bool, _ pid: pid_t) throws {
   }
 }
 
-/// Holds until a program has made the file.
-private func wait(untilThereIs file: String) throws {
-  let limit = ContinuousClock.now + timeThatOnlyAFaultTakes
-  while !FileManager.default.fileExists(atPath: file) {
-    try #require(
-      ContinuousClock.now < limit, "\(file) is not there after \(timeThatOnlyAFaultTakes)")
-    usleep(10_000)
-  }
-}
-
 /// macOS answers for a stopped child where its end alone is asked for, and Linux gives nothing. One that is killed as it is stopped
 /// has ended.
 @Test(arguments: [true, false])
@@ -54,7 +44,7 @@ func aStoppedChildHasNotEndedAndItsEndIsReadOnceItHas(isKilledAsItIsStopped: Boo
   // The /bin/sh of macOS is a small program that execs the real shell, and a SIGSTOP that comes while a process is in an exec is lost
   // there, though `kill` gives 0: the child would run on, and never be seen to be stopped. Once the shell runs its text, whose
   // first command makes this file, no exec of its own is left.
-  try wait(untilThereIs: "\(file.path).ready")
+  try waitForFile("\(file.path).ready")
   try #require(kill(pid, SIGSTOP) == 0)
   try wait(until: true, pid)
   let onceStopped = try read()

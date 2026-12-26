@@ -1378,16 +1378,11 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
         let refused = #expect(throws: Refused.self) {
           try run(["./true"], output: .file("sleep"), errors: .file("log"))
         }
-        let quoted =
-          "'"
-          + here.unicodeScalars.split(separator: "'", omittingEmptySubsequences: false).map(
-            String.init
-          ).joined(separator: #"'\''"#)
         #expect(
           refused?.description
             == "cannot start ./true or open sleep: Text file busy: "
-            + programThatRuns(asIts: "output", asAShellReadsIt: "\(quoted)/sleep'"))
-        let answered = try answer(["sh", "-c", "echo \(quoted)/sleep'"])
+            + programThatRuns(asIts: "output", asAShellReadsIt: quoted("\(here)/sleep")))
+        let answered = try answer(["sh", "-c", "echo \(quoted("\(here)/sleep"))"])
         #expect(answered == "\(here)/sleep")
         let endByNow = try program.howItEnded()
         #expect(endByNow == nil)
@@ -1398,7 +1393,8 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
         }
         #expect(
           ofTheProgram?.description
-            == "cannot start ./true: Text file busy: \(causesOfABusyFile(at: "\(quoted)/./true'"))")
+            == "cannot start ./true: Text file busy: \(causesOfABusyFile(at: quoted("\(here)/./true")))"
+        )
       }
     }
   }
