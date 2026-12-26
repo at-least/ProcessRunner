@@ -130,8 +130,8 @@ private let refusalOfAnEmptyFolder =
   "cannot start true: the path of the folder it is to start in is empty. FileManager.default.currentDirectoryPath is empty "
   + "where the system gives no path of the folder that this process runs in, as it was removed, its path is too long or, on "
   + "macOS, it or a folder above it may not be entered, and most often such a path comes from there. Where it was removed, start "
-  + "this process in a folder that is there. Where it is still there, leave in: out, and the program starts in it. Or, in "
-  + "the code of this start, give in: the path of a folder"
+  + "this process in a folder that is there. Where it is still there, in the code of this call, leave in: out, "
+  + "and the program starts in it. Or, in the code of this call, give in: the path of a folder"
 
 @Test func aProgramInAFolderWhosePathIsEmptyIsRefusedWithThatCauseBeforeItsFilesAreEmptied() throws
 {

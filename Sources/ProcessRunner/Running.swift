@@ -1402,8 +1402,8 @@ private func refuseWhereThatIsNoFolder(_ folder: String) throws(Refused) {
         + "FileManager.default.currentDirectoryPath is empty where the system gives no path of the folder that this "
         + "process runs in, as it was removed, its path is too long or, on macOS, it or a folder above it may not be entered, "
         + "and most often such a path comes from there. Where it was removed, start this process in a folder that is "
-        + "there. Where it is still there, leave in: out, and the program starts in it. Or, in the code of this start, "
-        + "give in: the path of a folder"
+        + "there. Where it is still there, \(inTheCodeOfThisCall) leave in: out, and the program starts in it. Or, "
+        + "\(inTheCodeOfThisCall) give in: the path of a folder"
     )
   }
   var isFolder: ObjCBool = false
