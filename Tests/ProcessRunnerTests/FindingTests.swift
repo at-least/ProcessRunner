@@ -558,3 +558,80 @@ private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws ->
   ]
   #expect(said.map { $0.0.inWords } == said.map(\.1))
 }
+
+/// The interpreter would take it for one of its options. No path from the root begins so, and one is given wherever this
+/// process has a folder with a path: so this one runs in a folder that was removed.
+@Test func aPathThatBeginsWithAHyphenIsGivenToAnInterpreterAfterDotSlash() async {
+  await #expect(processExitsWith: .success) {
+    try sayingWhatIsThrown(
+      by: { Issue.record($0) },
+      in: {
+        try inFolderThatWasRemoved {
+          let said = RefusedStart(
+            words: ["-folder/text"], program: "-folder/text", folder: nil, steps: [], error: ENOEXEC
+          ).refusal().description
+          #expect(
+            said.contains(
+              "or give the interpreter as the first word and ./-folder/text as the second."),
+            "\(said)")
+        }
+      })
+  }
+}
+
+#if os(Linux)
+  /// Its reader is in another folder. On Linux alone, as Foundation gives a Mac's user one folder, from the root, whatever
+  /// TMPDIR says. In a process of its own, whose temporary folder and whose folder it is.
+  @Test func theCommandsOfATemporaryFolderThatIsNotFromTheRootSayWhereTheyAreRun() async {
+    await #expect(processExitsWith: .success) {
+      try sayingWhatIsThrown(
+        by: { Issue.record($0) },
+        in: {
+          // set once a test's own folder is made, which is made in the temporary folder
+          func texts() -> [String] {
+            unsafe setenv("TMPDIR", "of the tool", 1)
+            defer { unsafe unsetenv("TMPDIR") }
+            return [
+              lookAtTheTemporaryFolder(),
+              NotReadBack(
+                "printed", FileNotRead(error: EIO), printedBy: ["tool"], whichEndedWith: .exited(0),
+                end: nil
+              ).description,
+            ]
+          }
+          try inFolder { folder in
+            try #require(FileManager.default.changeCurrentDirectoryPath(folder))
+            let fromRoot = "'\(FileManager.default.currentDirectoryPath)/of the tool'"
+            for said in texts() {
+              #expect(said.contains(" \(fromRoot)"), "\(said)")
+              #expect(!said.contains("is read in the folder"), "\(said)")
+            }
+          }
+          try inFolderThatWasRemoved {
+            for said in texts() {
+              #expect(said.contains(" 'of the tool'"), "\(said)")
+              #expect(
+                said.hasSuffix(
+                  ". The path of the tool is read in the folder that this process runs in, of which the system gives no "
+                    + "path: run these commands in that folder, once each folder above it may be entered"
+                ),
+                "\(said)")
+            }
+          }
+        })
+    }
+  }
+#endif
+
+/// The system gives no path of such a folder. It changes the folder of the whole process, so for a test in a process of
+/// its own.
+private func inFolderThatWasRemoved(_ work: () throws -> Void) throws {
+  try inFolder { folder in
+    let removed = "\(folder)/removed"
+    try FileManager.default.createDirectory(atPath: removed, withIntermediateDirectories: false)
+    try #require(FileManager.default.changeCurrentDirectoryPath(removed))
+    try FileManager.default.removeItem(atPath: removed)
+    defer { _ = FileManager.default.changeCurrentDirectoryPath("/") }
+    try work()
+  }
+}

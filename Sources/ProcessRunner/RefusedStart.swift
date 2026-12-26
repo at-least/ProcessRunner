@@ -83,7 +83,7 @@ struct RefusedStart {
         + "rule of the system's that keeps it from running, as one of SELinux or AppArmor"
     case ENOEXEC:
       // which reads it in the folder that the program starts in
-      let forTheInterpreter = path.bytesBegin(with: "/") ? path : program
+      let forTheInterpreter = (path.bytesBegin(with: "/") ? path : program).takenForNoOption
       return
         "the system can run neither the file nor what its first line names, which \(shownByItsBytes). Where "
         + "it is a script, #! has to be the first two bytes of that line (M-oM-;M-? before them is a byte order mark, to "
@@ -201,7 +201,14 @@ extension FileOfAStart {
     case ENOENT where use == .input:
       return "no file is at that path: write it before this start, \(orInTheCall)"
     case ENOENT:
-      let toMake = withWhatItsLinksName(path).folder
+      let named = withWhatItsLinksName(path)
+      #if os(Linux)
+        // no folder is to be made there
+        if named.isNoNameOfADescriptor {
+          return "no descriptor has such a name: \(inTheCodeOfThisCall) \(another)"
+        }
+      #endif
+      let toMake = named.folder
       return
         "a folder of that path, or of the one it links to, is not there: make it before this start, as by mkdir -p "
         + "\(quotedForAShell(toMake)), \(orInTheCall)"
@@ -235,12 +242,24 @@ extension String {
   var descriptorItNames: Int32? {
     let byName = [("/dev/stdin", Int32(0)), ("/dev/stdout", 1), ("/dev/stderr", 2)]
       .first { bytesAre($0.0) }
-    let byNumber = ["/dev/fd/", "/proc/self/fd/"].first { bytesBegin(with: $0) }
-    return byName?.1
-      ?? byNumber.flatMap {
-        String(decoding: utf8.dropFirst($0.utf8.count), as: UTF8.self).numberOfADescriptor
-      }
+    return byName?.1 ?? nameInAFolderOfDescriptors?.numberOfADescriptor
   }
+
+  /// What stands behind the folder that has a file for each descriptor. Nil for a path that is not below that.
+  private var nameInAFolderOfDescriptors: String? {
+    ["/dev/fd/", "/proc/self/fd/"].first { bytesBegin(with: $0) }
+      .map { String(decoding: utf8.dropFirst($0.utf8.count), as: UTF8.self) }
+  }
+
+  #if os(Linux)
+    /// Whether it is a name in that folder itself that no descriptor has.
+    fileprivate var isNoNameOfADescriptor: Bool {
+      guard let name = nameInAFolderOfDescriptors, !name.utf8.contains(UInt8(ascii: "/")) else {
+        return false
+      }
+      return name.numberOfADescriptor == nil
+    }
+  #endif
 
   /// Of a name in the folder that has a file for each descriptor. Nil where the system has no file of that name: with a sign on neither,
   /// and on Linux for digits that begin with 0 and are more than that. macOS opens "01" as 1.
@@ -269,7 +288,8 @@ func makingDevNull(inThePlaceOfAFile isAFileThere: Bool) -> String {
 
 /// Of the folder in which this library makes one for what a program prints, where the program's caller names no file.
 func lookAtTheTemporaryFolder() -> String {
-  let folder = quotedForAShell(FileManager.default.temporaryDirectory.path)
+  let temporary = FileManager.default.temporaryDirectory.path
+  let folder = quotedForAShell(temporary)
   // a Mac's user has one folder, which Foundation gives whatever TMPDIR says
   #if canImport(Darwin)
     let orAnother =
@@ -280,6 +300,7 @@ func lookAtTheTemporaryFolder() -> String {
   return
     "look at that one with ls -ld \(folder), at the room it has left with df -h \(folder) and df -i \(folder), at "
     + "whether something removes what is made in it, and at this process's umask; \(orAnother)"
+    + whereTheCommandsAreRun(temporary)
 }
 
 /// The path from the root, with what a link in it names in its place where that is not there: a refusal names it, as mkdir makes
@@ -369,12 +390,17 @@ func isOneFile(_ first: String, _ second: String) -> Bool {
   }
 #endif
 
+extension String {
+  /// The path with "./" before one that begins with "-", which a program would take for its options: it names the same file, and
+  /// as no path from the root begins so, it is one that is read in the folder that the program runs in.
+  var takenForNoOption: String { bytesBegin(with: "-") ? "./\(self)" : self }
+}
+
 /// The path as a word of a command that a shell runs: as it is where the shell reads it as one, and in quotes where it would take it apart or
-/// leave it out, as an empty one. With "./" before one that begins with "-", which the command would take for its options: it names the
-/// same file, and as no path from the root begins so, it is one that is read in the folder where the command is run.
+/// leave it out, as an empty one. As `takenForNoOption` has it.
 func quotedForAShell(_ path: String) -> String {
   if path.isEmpty { return "''" }
-  let path = path.bytesBegin(with: "-") ? "./\(path)" : path
+  let path = path.takenForNoOption
   let isPlain = path.utf8.allSatisfy { byte in
     switch byte {
     case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),

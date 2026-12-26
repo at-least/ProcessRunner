@@ -251,6 +251,26 @@ func aProgramGivenItsInputsFileToWriteIsRefusedAndTheFileIsKept(by path: String,
     }
   }
 
+  /// mkdir can make no such file, so it is not told to make a folder.
+  @Test func anOutputByANameThatIsOfNoDescriptorIsRefusedWithTheMendInTheCall() throws {
+    try inFolder { folder in
+      let link = "\(folder)/link"
+      try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/dev/fd/-1")
+      func said(_ path: String, as use: String) -> String {
+        "cannot start true or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: "
+          + "no descriptor has such a name: in the code of this call, give \(use): another file"
+      }
+      for path in ["/dev/fd/-1", "/proc/self/fd/+1", "/dev/fd/01", link] {
+        #expect(
+          refusal { try run(["true"], output: .file(path), errors: nowhere) }
+            == said(path, as: "output"))
+        #expect(
+          refusal { try run(["true"], output: nowhere, errors: .file(path)) }
+            == said(path, as: "errors"))
+      }
+    }
+  }
+
   /// Its link is another name to the system, and the same text to Swift. A Mac's file system holds no two such names.
   @Test func aLinkWhoseNameDiffersFromTheInputsByItsBytesAloneIsNamedInTheRefusal() throws {
     try inFolder { folder in

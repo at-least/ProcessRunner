@@ -551,10 +551,12 @@ struct NotReadBack: Error {
     _ path: String, _ notRead: FileNotRead, printedBy words: [String],
     whichEndedWith itsEnd: End, end: End?
   ) {
+    let temporary = FileManager.default.temporaryDirectory.path
     let causeAndMend =
       "cannot be read from \(path): \(unsafe String(cString: strerror(notRead.error))): what mends it is not known "
       + "here. Look at the disk that holds the temporary folder, as with df -h "
-      + "\(quotedForAShell(FileManager.default.temporaryDirectory.path)), and at what the system's log says of it"
+      + "\(quotedForAShell(temporary)), and at what the system's log says of it"
+      + whereTheCommandsAreRun(temporary)
     description =
       "\(Running.firstWords(of: words)) ended with "
       + itsEnd.followed(
