@@ -50,8 +50,15 @@ private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     "README.md calls it an hour: write there what it is, and here")
   let hour = "here the hour that `run`"
   #expect(readme.contains(hour), "README.md does not say programTimeBound: write \(hour)")
-  let bound = "\(programOutputBound >> 20) MiB for the output"
-  #expect(readme.contains(bound), "README.md does not say programOutputBound: write \(bound)")
+  let mebibytes = programOutputBound >> 20
+  for bound in [
+    "`answer`, `attempt` and `attemptInBytes` by \(mebibytes) MiB for the output and as many for the errors",
+    "`attemptInOneLog` by \(mebibytes) MiB for the output and the errors together",
+  ] {
+    #expect(
+      readme.contains(bound),
+      "README.md does not say what programOutputBound is the bound of: write \(bound)")
+  }
   let manifest = try String(contentsOf: root.appending(path: "Package.swift"), encoding: .utf8)
   let lowest = try #require(
     manifest.firstMatch(of: /platforms: \[\.macOS\(\.v([0-9]+)\)\]/)?.output.1,
