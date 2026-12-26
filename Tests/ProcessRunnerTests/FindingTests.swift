@@ -356,6 +356,36 @@ private func havingAFileOfTextAsItsOwn(_ descriptor: Int32, _ work: () throws ->
   }
 #endif
 
+/// The first of each two is one letter, and the second an "e" and a mark, which Swift takes for the same text.
+@Test func whatHoldsNamesValuesOrPathsIsComparedByTheirBytes() {
+  let (one, two) = ("\u{e9}", "e\u{301}")
+  typealias Environment = ProgramEnvironment
+  for (first, second) in [
+    (Environment.only([one: "1"]), Environment.only([two: "1"])),
+    (.only(["A": one]), .only(["A": two])),
+    (.ofThisProcess(adding: [one: "1"]), .ofThisProcess(adding: [two: "1"])),
+    (.ofThisProcess(adding: ["A": one]), .ofThisProcess(adding: ["A": two])),
+    (.ofThisProcess(leavingOut: [one]), .ofThisProcess(leavingOut: [two])),
+    // in its order, and as often as it is named
+    (.ofThisProcess(leavingOut: ["A", "B"]), .ofThisProcess(leavingOut: ["B", "A"])),
+    (.ofThisProcess(leavingOut: ["A"]), .ofThisProcess(leavingOut: ["A", "A"])),
+    (.only(["A": "1"]), .only(["A": "1", "B": "2"])), (.only([:]), .ofThisProcess()),
+  ] {
+    #expect(first != second)
+    #expect(first == first)
+    #expect(second == second)
+  }
+  #expect(Environment.only(["A": "1", "B": "2"]) == .only(["B": "2", "A": "1"]))
+  #expect(OutputDestination.file(one) != .file(two))
+  #expect(OutputDestination.file(two) == .file(two))
+  #expect(OutputDestination.file(one) != .ofThisProcess)
+  #expect(OutputDestination.ofThisProcess == .ofThisProcess)
+  let found = Refused.NotOnThePath(program: one, path: one)
+  #expect(found == found)
+  #expect(found != Refused.NotOnThePath(program: two, path: one))
+  #expect(found != Refused.NotOnThePath(program: one, path: two))
+}
+
 /// A turn that is over does not end the wait.
 @Test func aWaitWithNoBoundOutlastsATurnOfItsOwn() throws {
   let program = try Running(

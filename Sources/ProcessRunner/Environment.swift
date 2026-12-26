@@ -21,6 +21,22 @@ public enum ProgramEnvironment: Equatable, Sendable {
   /// These variables, and no other.
   case only([String: String])
 
+  /// Whether the two were given the same, by the bytes of each name and value, which are what a program is given: two spellings of
+  /// one letter are not the same. `leavingOut` is compared in its order.
+  public static func == (one: Self, other: Self) -> Bool {
+    func bytes(_ variables: [String: String]) -> [[UInt8]: [UInt8]] {
+      // no two names of a dictionary are of the same bytes, as those are one name to Swift too
+      Dictionary(uniqueKeysWithValues: variables.map { (Array($0.key.utf8), Array($0.value.utf8)) })
+    }
+    switch (one, other) {
+    case (.ofThisProcess(let added, let leftOut), .ofThisProcess(let otherAdded, let otherLeftOut)):
+      return leftOut.elementsEqual(otherLeftOut) { $0.bytesAre($1) }
+        && bytes(added) == bytes(otherAdded)
+    case (.only(let variables), .only(let others)): return bytes(variables) == bytes(others)
+    case (.ofThisProcess, .only), (.only, .ofThisProcess): return false
+    }
+  }
+
   /// Those that the caller of a start wrote, but what it leaves out itself, sorted by the bytes of their names.
   var given: [(name: String, value: String)] {
     let given: [(name: String, value: String)]
