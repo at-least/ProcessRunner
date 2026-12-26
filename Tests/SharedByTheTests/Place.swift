@@ -128,6 +128,11 @@ public enum Place: Codable, Sendable {
   #if os(Linux)
     case waitedForElsewhereAsItIsKilledFirst
   #endif
+  /// The place takes the end of each child as the system tells of it, from before the call on. The program ends as the call asks or kills
+  /// it, or, for `endWhatItStartedThenItself`, once what it started was asked. It leaves two that run on, one in its group, whose number is
+  /// in `<file>.in-its-group`, and one in a group of its own, in `<file>.in-another`. The first ignores each signal that asks, and the
+  /// other so for `endWhatItStartedThenItself` alone.
+  case waitedForElsewhereOnceTheCallHasSentASignal(file: String, call: CallWhoseProgramsEndIsTaken)
 
   // MARK: another start holds meanwhile
 
@@ -270,6 +275,12 @@ public enum Place: Codable, Sendable {
       return [signal]
     case .otherGroupThatWritesItsSignals(_, let signal, _, _): return signal.map { [$0] } ?? []
     case .aSignalComesAsOneThatStartedAGroupIsEnded: return [.hup]
+    case .waitedForElsewhereOnceTheCallHasSentASignal(_, let call):
+      switch call {
+      case .waitAsASignalComes, .killThenEndWhatItStartedAfterASignal: return [.int]
+      case .end, .waitPastItsBound, .killThenEndWhatItStarted, .endWhatItStartedThenItself, .letGo:
+        return []
+      }
     case .beforeAWaitAsTheTerminalIsClosed(_, let first): return [first, .hup]
     case .twice(_, let first, let second), .twiceAsTheCleanupsProgramRuns(_, let first, let second):
       return [first, second]
@@ -448,6 +459,12 @@ public enum EndOfTheCleanups: String, WordOfAFew {
 /// In the last `askToEnd()` comes before the signal, and `end()` after it.
 public enum EndOfOneThatStartedAGroup: String, WordOfAFew {
   case end, endWhatItStartedThenItself, killThenEndWhatItStarted, askToEndBeforeTheSignal
+}
+
+/// In `waitAsASignalComes` the wait is past its bound, and the program sends the signal as that has it asked to end.
+public enum CallWhoseProgramsEndIsTaken: String, WordOfAFew {
+  case end, waitPastItsBound, waitAsASignalComes, killThenEndWhatItStarted,
+    killThenEndWhatItStartedAfterASignal, endWhatItStartedThenItself, letGo
 }
 
 public enum CallThatThrowsForNoSignal: String, WordOfAFew {

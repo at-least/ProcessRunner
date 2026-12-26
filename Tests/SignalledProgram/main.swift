@@ -351,6 +351,83 @@ let startingOneInItsGroup = #"""
   sleep \#(secondsThatAProgramRuns);
   """#
 
+/// Starts one in its group and one in a group of its own, which write their numbers beside the file of the first word, and run on. The
+/// second word is a `CallWhoseProgramsEndIsTaken`, by which each does what `waitedForElsewhereOnceTheCallHasSentASignal` says.
+let leavingOneInItsGroupAndOneInAnother = #"""
+  my ($file, $call) = @ARGV;
+  my $end = time + \#(secondsThatAProgramRuns);
+  sub made { open(F, ">$_[0].part"); print F $$; close F; rename("$_[0].part", $_[0]) }
+  sub runs { while (time <= $end) { select(undef, undef, undef, 0.05) } exit 5 }
+  # before either says that it is there
+  $SIG{TERM} = sub { kill("INT", getppid()); exit 0 } if $call eq "waitAsASignalComes";
+  $SIG{INT} = "IGNORE";
+  defined(my $inItsGroup = fork) or exit 5;
+  if (!$inItsGroup) { $SIG{TERM} = "IGNORE"; made("$file.in-its-group"); runs() }
+  defined(my $inAnother = fork) or exit 5;
+  if (!$inAnother) {
+    setpgrp(0, 0);
+    $SIG{TERM} = $call eq "endWhatItStartedThenItself" ? sub { made("$file.asked") } : "DEFAULT";
+    made("$file.in-another");
+    runs();
+  }
+  while (time <= $end) {
+    exit 0 if -e "$file.asked";
+    select(undef, undef, undef, 0.01);
+  }
+  exit 5;
+  """#
+
+/// How many ends the handler of `takeTheEndOfEachChild` took.
+let endsTaken = Atomic<Int32>(0)
+
+/// As a process does that waits for any child as the system tells it that one has ended, until what this gives is called. The system
+/// tells of an end before a look finds it, and the handler comes on the main thread, which makes the calls of a place: so where one of
+/// those calls finds the end, this has taken it by the time that the call would.
+func takeTheEndOfEachChild() -> () -> Void {
+  signal(SIGCHLD) { _ in
+    // the thread that it interrupts may be about to read its own
+    let errorBefore = errno
+    while waitpid(-1, nil, WNOHANG) > 0 {
+      endsTaken.wrappingAdd(1, ordering: .sequentiallyConsistent)
+    }
+    errno = errorBefore
+  }
+  return { signal(SIGCHLD, SIG_DFL) }
+}
+
+func waitedForElsewhereOnceTheCallHasSentASignal(
+  _ call: CallWhoseProgramsEndIsTaken, _ file: String
+) throws {
+  // a time that no call is to wait out: each throws as soon as the end is taken
+  let program = try Running(
+    ["perl", "-e", leavingOneInItsGroupAndOneInAnother, file, call.rawValue],
+    output: .ofThisProcess, errors: .ofThisProcess, endingWithin: timeThatOnlyAFaultTakes)
+  try untilItHoldsText("\(file).in-its-group")
+  try untilItHoldsText("\(file).in-another")
+  print("its number is \(program.pid)")
+  if call == .killThenEndWhatItStartedAfterASignal { raiseSignal(.int) }
+  let leaveThemToTheLibrary = takeTheEndOfEachChild()
+  defer {
+    leaveThemToTheLibrary()
+    print("ends taken: \(endsTaken.load(ordering: .sequentiallyConsistent))")
+  }
+  do {
+    switch call {
+    case .end: say(try program.end())
+    case .waitPastItsBound, .waitAsASignalComes:
+      say(try program.wait(stoppingAfter: .milliseconds(1)))
+    case .killThenEndWhatItStarted, .killThenEndWhatItStartedAfterASignal:
+      say(try program.killThenEndWhatItStarted())
+    case .endWhatItStartedThenItself: say(try program.endWhatItStartedThenItself())
+    case .letGo: _ = consume program
+    }
+  } catch let refused as Refused {
+    sayTheEnd(of: refused)
+    print("it is sent nothing any more: \(refused.mayStillRun?.isEndTakenElsewhere == true)")
+    throw refused
+  }
+}
+
 /// Lets a program that writes its signals end once it has written what it was sent, so that nothing hangs on how long that
 /// takes.
 func letItEndOnceItHoldsText(_ file: String) {
@@ -1370,6 +1447,8 @@ func work() throws {
       _ = try program.killThenEndWhatItStarted()
     default: _ = try program.endWhatItStartedThenItself()
     }
+  case .waitedForElsewhereOnceTheCallHasSentASignal(let file, let call):
+    try waitedForElsewhereOnceTheCallHasSentASignal(call, file)
   case .aSignalComesAfterOneWasWaitedForElsewhere(let file),
     .twoSignalsComeAfterOneWasWaitedForElsewhere(let file):
     // what it started stays in its group, whose number is the program's still, and writes each signal

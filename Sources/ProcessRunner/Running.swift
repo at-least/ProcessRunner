@@ -126,7 +126,7 @@ public struct Running: ~Copyable, Sendable {
   private struct Ended {
     /// Its own, where it had ended by itself before this library sent it anything for that.
     var endBefore: End?
-    /// This process waited for it by another way: this call sent it nothing.
+    /// This process waited for it by another way: this call sent it nothing from then on, nor what it had left.
     var isTaken = false
     /// It had ended by itself with no signal come, and what it left in its group was left to run.
     var isLeft = false
@@ -149,11 +149,8 @@ public struct Running: ~Copyable, Sendable {
     // directly before the first signal, as `endIsTaken(of:)` says
     do { ended.endBefore = try itsEndNow() } catch { ended.isTaken = true }
     if ended.isTaken {
-      freeTheSlot()
-      ended.mayStillRun = Self.leftOfOneWhoseEndIsTaken(pid, notRead: others.notRead)
       // the caller that kills it is refused, and nothing says that it ended this one
-      if !isKilledFirst { tell(ended, itsEnd: nil) }
-      return ended
+      return endedAsItsEndIsTaken(ended, notRead: others.notRead, isToldOf: !isKilledFirst)
     }
     if leavesWhatOneThatHadEndedLeft, ended.endBefore != nil, !aSignalAskedItToEnd() {
       freeTheSlot()
@@ -168,6 +165,11 @@ public struct Running: ~Copyable, Sendable {
     }
     let group = endGroup(droppingThoseGoneFrom: &others.found)
     ended.isKilled = ended.isKilled || group.isKilled
+    if group.isTaken {
+      ended.isTaken = true
+      return endedAsItsEndIsTaken(
+        ended, notRead: others.notRead, isToldOf: !isKilledFirst || ended.isKilled)
+    }
     // read here, as a signal may have come while the program's own group was ended. Not held for its handler, which another thread may
     // be in: a group that ends meanwhile may have its number given to another before it is sent anything
     let came = isOfTheCleanup ? nil : interruptingSignal
@@ -179,6 +181,18 @@ public struct Running: ~Copyable, Sendable {
         program: pid, groups: group.known + left.known, notKnown: notRead?.notKnown)
     }
     tell(ended, itsEnd: group.itsEnd)
+    return ended
+  }
+
+  /// Of one whose end this process took by another way, before this call sent it anything or after: nothing is sent from here on, neither
+  /// to its number nor to a group that it had started.
+  private borrowing func endedAsItsEndIsTaken(
+    _ ended: Ended, notRead: ProcessesNotRead?, isToldOf: Bool
+  ) -> Ended {
+    freeTheSlot()
+    var ended = ended
+    ended.mayStillRun = Self.leftOfOneWhoseEndIsTaken(pid, notRead: notRead)
+    if isToldOf { tell(ended, itsEnd: nil) }
     return ended
   }
 
@@ -232,7 +246,8 @@ public struct Running: ~Copyable, Sendable {
     of words: String, _ pid: pid_t, _ ended: Ended
   ) throws(Refused) -> End {
     if ended.isTaken {
-      throw refusalOfTheEndNotGiven(of: pid, for: ECHILD, mayStillRun: ended.mayStillRun)
+      throw refusalOfTheEndNotGiven(
+        of: pid, for: ECHILD, isKilled: ended.isKilled, mayStillRun: ended.mayStillRun)
     }
     guard let own = ended.endBefore else { return .stoppedByThisProcess(ended.stop) }
     guard let left = ended.mayStillRun else { return own }
@@ -874,8 +889,11 @@ public struct Running: ~Copyable, Sendable {
         // `isEndedFirst` may take long. A program that handles signals as this library does asks what it started by the
         // signal, and a SIGTERM beside that would be a second one, which cuts the cleanup of such a one short
         if aSignalAskedItToEnd() { break }
-        // one that is still there is found again below, and said then. No signal had come by the look just before
-        _ = endGroups(groups, askedBy: SIGTERM, within: grace)
+        // one that is still there is found again below, and said then. No signal had come by the look just before. Where the program's
+        // end is taken meanwhile the next turn finds it so, and throws
+        _ = endGroups(groups, askedBy: SIGTERM, within: grace) {
+          if case .notGiven = ItsEnd.now(of: pid) { true } else { false }
+        }
         limit = limit ?? ContinuousClock.now + grace
       }
     } catch {
@@ -908,7 +926,8 @@ public struct Running: ~Copyable, Sendable {
   /// As there, an end of its own does not say that a process which it had left in its group was killed.
   ///
   /// Where this process waited for the program by another way it throws as the waits do, and nothing is sent to the
-  /// program's number, which may be another's: what the program left runs on, and the refusal says it. So it is after a signal too.
+  /// program's number from then on, which may be another's: what the program left runs on, and the refusal says it, and that this call
+  /// had killed the program where it had by then. So it is after a signal too.
   public consuming func killThenEndWhatItStarted() throws -> End {
     let ended = endForGood(isKilledFirst: true)
     return try Self.end(of: words, pid, ended)
@@ -952,17 +971,33 @@ public struct Running: ~Copyable, Sendable {
     return (found, notRead ?? lookThatFailed)
   }
 
-  /// Nil while it runs. Its number stays its own, as it is not waited for by this.
+  /// What the system says of a program's end as it is asked. It takes nothing: the number stays the program's own.
+  private enum ItsEnd {
+    case runs
+    case hasEnded(End)
+    /// With the system's number of its error: ECHILD, where this process took the end by another way. The program's number may be
+    /// another's by now.
+    case notGiven(error: Int32)
+
+    static func now(of pid: pid_t) -> ItsEnd {
+      var read = ChildEnd()
+      guard unsafe readChildEnd(pid, &read) == 0 else { return .notGiven(error: errno) }
+      if read.hasEnded == 0 { return .runs }
+      return .hasEnded(read.isBySignal == 1 ? .signaled(read.number) : .exited(read.number))
+    }
+  }
+
+  /// Nil while it runs.
   private borrowing func itsEndNow() throws(Refused) -> End? {
-    var end = ChildEnd()
-    guard unsafe readChildEnd(pid, &end) == 0 else {
-      let error = errno
+    switch ItsEnd.now(of: pid) {
+    case .runs: return nil
+    case .hasEnded(let end): return end
+    case .notGiven(let error):
       throw Self.refusalOfTheEndNotGiven(
         of: pid, for: error,
         mayStillRun: error == ECHILD
           ? Self.leftOfOneWhoseEndIsTaken(pid, notRead: lookThatFailed) : nil)
     }
-    return Self.end(as: end)
   }
 
   private static func leftOfOneWhoseEndIsTaken(
@@ -971,15 +1006,10 @@ public struct Running: ~Copyable, Sendable {
     MayStillRun(program: pid, notKnown: notRead?.notKnown, isEndTakenElsewhere: true)
   }
 
-  /// Nil while it runs.
-  private static func end(as read: ChildEnd) -> End? {
-    if read.hasEnded == 0 { return nil }
-    return read.isBySignal == 1 ? .signaled(read.number) : .exited(read.number)
-  }
-
-  /// By the system's number of its error, with what may still run of the program where nothing is sent to it from then on.
+  /// By the system's number of its error, with what may still run of the program where nothing is sent to it from then on. Of one that
+  /// the call had killed by then it says that too.
   private static func refusalOfTheEndNotGiven(
-    of pid: pid_t, for error: Int32, mayStillRun: MayStillRun?
+    of pid: pid_t, for error: Int32, isKilled: Bool = false, mayStillRun: MayStillRun?
   ) -> Refused {
     let mend =
       error == ECHILD
@@ -987,8 +1017,9 @@ public struct Running: ~Copyable, Sendable {
         + "ignored SIGCHLD at some time since the start: leave the wait for the programs of this library to the library, "
         + "and SIGCHLD at its default"
       : "what mends it is not known here: look at the program with ps -o pid,ppid,stat,args -p \(pid)"
+    let kill = isKilled ? ". \(Stop.saidOfTheKillWithTheAdvice(of: "The program \(pid)"))" : ""
     return Refused(
-      unsafe "cannot wait for the program \(pid): \(String(cString: strerror(error))): \(mend)"
+      unsafe "cannot wait for the program \(pid): \(String(cString: strerror(error))): \(mend)\(kill)"
         + (mayStillRun.map { ". \($0)" } ?? ""),
       mayStillRun: mayStillRun)
   }
@@ -1000,30 +1031,36 @@ public struct Running: ~Copyable, Sendable {
   ///
   /// The groups that it had started are asked only after this, by their numbers: one that is gone meanwhile is taken out at each
   /// turn, as its number may be given to another group by then.
-  private borrowing func endGroup(droppingThoseGoneFrom others: inout Set<pid_t>) -> (
-    itsEnd: End?, isKilled: Bool, known: [MayStillRun.Group], notRead: ProcessesNotRead?
-  ) {
+  ///
+  /// Where another wait of this process takes the program's end meanwhile, `isTaken` says so at once, and nothing more is sent: a SIGKILL
+  /// to the number would go to whose it is by then. What was killed before that `isKilled` still tells.
+  private borrowing func endGroup(droppingThoseGoneFrom others: inout Set<pid_t>) -> EndOfAGroup {
     let times = TimesOfAnEnd(onceAsked: grace)
-    var itsEnd: End?
+    var made = EndOfAGroup()
+    // by this library: its number is that of what is left of its group then
     var isWaitedFor = false
     var limit = ContinuousClock.now + times.onceAsked
     var isKillSent = false
-    var isKilled = false
     var hasEnded = false
     var looks: LooksForGroupsEnded?
     while true {
       others = others.filter(isThere)
       if !isWaitedFor {
-        var end = ChildEnd()
-        if unsafe readChildEnd(pid, &end) != 0 {
-          isWaitedFor = errno == ECHILD
-        } else if end.hasEnded == 1 {
-          itsEnd = Self.end(as: end)
+        switch ItsEnd.now(of: pid) {
+        case .runs: break
+        case .notGiven: made.isTaken = true
+        case .hasEnded(let end):
           // before it is waited for, as the handler finds no end of it after that
           unsafe programs[slot].markAsWaitedFor()
-          waitpid(pid, nil, WNOHANG)
-          isWaitedFor = true
+          // another thread may have taken it since the look
+          if waitpid(pid, nil, WNOHANG) == pid {
+            made.itsEnd = end
+            isWaitedFor = true
+          } else {
+            made.isTaken = true
+          }
         }
+        if made.isTaken { return made }
       }
       // the program is a process of the group too until it is waited for
       if isWaitedFor {
@@ -1041,29 +1078,47 @@ public struct Running: ~Copyable, Sendable {
           break
         }
         // refused where all that is left of it runs as another user
-        isKilled = kill(-pid, SIGKILL) == 0
+        made.isKilled = kill(-pid, SIGKILL) == 0
         isKillSent = true
         // a cleanup would meet it still writing
         limit = ContinuousClock.now + times.onceKilled
       }
       usleep(2_000)
     }
-    freeTheSlot()
     // asked before the last look at the program, as `groupsLeft(of:)` does
     let itself = MayStillRun.Group(number: pid, isOfAnotherUser: refusesSignals(pid))
-    let stillRuns = !isWaitedFor && isNotOver(pid)
+    var stillRuns = false
+    if !isWaitedFor {
+      switch ItsEnd.now(of: pid) {
+      case .runs: stillRuns = true
+      case .hasEnded: break
+      case .notGiven:
+        made.isTaken = true
+        return made
+      }
+    }
+    freeTheSlot()
     if !isWaitedFor { waitOnAThreadOfItsOwn(for: pid) }
-    if hasEnded { return (itsEnd, isKilled, [], nil) }
+    if hasEnded { return made }
     // its own number says that it is there: no look at the processes is needed for that
-    if stillRuns { return (itsEnd, isKilled, [itself], nil) }
-    let left = groupsLeft(of: [pid])
-    return (itsEnd, isKilled, left.known, left.notRead)
+    if stillRuns {
+      made.known = [itself]
+      return made
+    }
+    (made.known, made.notRead) = groupsLeft(of: [pid])
+    return made
   }
-}
 
-private func isNotOver(_ pid: pid_t) -> Bool {
-  var end = ChildEnd()
-  return unsafe readChildEnd(pid, &end) == 0 && end.hasEnded == 0
+  /// What it came to that the program's own group was ended.
+  private struct EndOfAGroup {
+    /// The program's own, nil where it was not over in time or is taken.
+    var itsEnd: End?
+    var isKilled = false
+    /// This process took the program's end by another way, and the rest was left as it was then. The slot is still the program's.
+    var isTaken = false
+    var known: [MayStillRun.Group] = []
+    var notRead: ProcessesNotRead?
+  }
 }
 
 /// How long what was killed is waited for: a busy machine takes a while to end it, and so does the system to take back the
@@ -1111,18 +1166,24 @@ private func waitOnAThreadOfItsOwn(for pid: pid_t) {
 /// Ends the groups a program started beside its own. Where its own is to be ended too, that is done first, but for those
 /// that `endWhatItStartedThenItself` ends first: one that handles signals as this library does ends what it started itself, and
 /// a second signal would cut its cleanup short.
+///
+/// While the program itself runs its end may be taken by another way, which `isGivenUp` says: they are sent nothing from then on, and
+/// nothing is said of them.
 private func endGroups(
-  _ groups: Set<pid_t>, askedBy asking: Int32, within grace: Duration
+  _ groups: Set<pid_t>, askedBy asking: Int32, within grace: Duration,
+  unless isGivenUp: () -> Bool = { false }
 ) -> (known: [MayStillRun.Group], notRead: ProcessesNotRead?) {
   let times = TimesOfAnEnd(onceAsked: grace)
   var looks = LooksForGroupsEnded()
   // one that is gone is not asked for again: its number may be given to another group before the second signal
   var left = groups.filter(isThere)
   for (signal, time) in [(asking, times.onceAsked), (SIGKILL, times.onceKilled)] {
+    if isGivenUp() { return ([], nil) }
     for group in left { kill(-group, signal) }
     let limit = ContinuousClock.now + time
     while !left.isEmpty, ContinuousClock.now < limit {
       usleep(2_000)
+      if isGivenUp() { return ([], nil) }
       left = looks.groupsNotFoundEnded(among: left.filter(isThere))
     }
     if left.isEmpty { return ([], nil) }
