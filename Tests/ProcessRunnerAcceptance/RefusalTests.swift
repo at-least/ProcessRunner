@@ -200,6 +200,35 @@ private final class Held {
   }
 }
 
+/// Each name but the last is of a folder that is not there. No mkdir makes a file's path of one that ends so, nor of a link to one.
+@Test(arguments: ["missing/.", "missing/..", "missing/deeper/..", "link", "linked"])
+func aPathThatEndsAsAFoldersIsRefusedAsOneBelowAFolderThatIsNotThereToo(name: String) throws {
+  try inFolder { folder in
+    for (link, named) in [("link", "missing/.."), ("linked", "missing/")] {
+      try FileManager.default.createSymbolicLink(
+        atPath: "\(folder)/\(link)", withDestinationPath: named)
+    }
+    let path = "\(folder)/\(name)"
+    // what Linux says of a path to write that ends in "/", also by a link
+    func inOneSystemsWords(_ refused: String?) -> String? {
+      refused?.replacing("Is a directory", with: "No such file or directory")
+    }
+    func refused(_ use: String) -> String {
+      "cannot start true or open \(path): No such file or directory: it is the file of its \(use) that cannot be opened: that "
+        + "path is one of a folder, not of a file: give \(use): another file"
+    }
+    #expect(
+      refusal { _ = try Running(["true"], input: path, output: nowhere, errors: nowhere) }
+        == refused("input"))
+    #expect(
+      inOneSystemsWords(refusal { try run(["true"], output: .file(path), errors: nowhere) })
+        == refused("output"))
+    #expect(
+      inOneSystemsWords(refusal { try run(["true"], output: nowhere, errors: .file(path)) })
+        == refused("errors"))
+  }
+}
+
 @Test(.enabled(if: isNotRoot, "root may read and write every file"))
 func aFileThatThisProcessMayNotOpenIsRefusedWithWhoMay() throws {
   try inFolder { folder in
