@@ -2535,7 +2535,24 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
     }
   }
 
-  private func startedWithAScoreOf500(in place: (_ file: String) -> Place) throws -> [String] {
+  /// A program of this library's that starts another by it has 900, and the first of a session that is to die before all others may have
+  /// 1000: lowered to 900, that one would die before what it started. At 900 there is nothing to write, and so nothing that has to be
+  /// written back, which is refused here.
+  @Test(arguments: [(1000, false), (900, true)])
+  func aProgramStartsWithTheScoreOfThisProcessWhereThatIsNoLowerThanTheOneItIsRaisedTo(
+    score: Int, cannotBeWritten: Bool
+  ) throws {
+    let lines = try startedInAFolderOfItsOwn {
+      .startsOneWithAScoreOfItsOwn(file: $0, score: score, cannotBeWritten: cannotBeWritten)
+    }
+    #expect(
+      lines == [
+        "\(score)", "\(score)", "the program ended with exit status 0", "the score is \(score)",
+        "the work went on", "cleaned up",
+      ])
+  }
+
+  private func startedInAFolderOfItsOwn(in place: (_ file: String) -> Place) throws -> [String] {
     try inFolder { folder in
       try textInOneLog(
         of: try testProgram(in: place("\(folder)/file"))
@@ -2546,7 +2563,7 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
   /// The score is written back by the descriptor that it was read by, so a start needs no file to open for that once its program
   /// is made. A process left at 900 is among the first that the kernel kills, and takes that for its own score at its next start.
   @Test func aProcessKeepsItsOwnScoreWhereAnotherThreadTakesTheLastFilesDuringTheStart() throws {
-    let lines = try startedWithAScoreOf500(in: Place.startsOneAsAnotherThreadTakesTheLastFiles)
+    let lines = try startedInAFolderOfItsOwn(in: Place.startsOneAsAnotherThreadTakesTheLastFiles)
     #expect(
       lines == [
         "the program ended with exit status 0", "the score is 500", "the work went on",
@@ -2562,7 +2579,7 @@ func anOutputThatIsNoUTF8IsReadToItsFirstSuchByteAlone(call: CallThatGivesText) 
   func aScoreThatCannotBeWrittenBackIsToldWithTheEndOfAProgramThatRan(program: ProgramOfAScore)
     throws
   {
-    let lines = try startedWithAScoreOf500 {
+    let lines = try startedInAFolderOfItsOwn {
       .startsOneWhoseScoreCannotBeWrittenBack(file: $0, program: program)
     }
     try #require(lines.count == 8, "\(lines)")

@@ -1070,16 +1070,17 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
 
   let scoreOfThisProcess = URL(fileURLWithPath: "/proc/self/oom_score_adj")
 
-  /// Starts a program with this process's score at 500, and has `meanwhile` done on another thread once the start has raised it
+  /// Starts a program with this process's score at `score`, and has `meanwhile` done on another thread once the start has raised it
   /// and has opened the program's input. The start goes on once that thread opens the output, whose path it is given. What
   /// `meanwhile` gives is done once the start is over. The score as it is then is printed, and of a start that is refused
   /// whether its program is no child of this process any more.
   func startOneOfTheseWords(
     _ itsWords: [String],
+    withAScoreOf score: Int = 500, isToEndItself: Bool = false,
     beside file: String, endingWithin grace: Duration = timeThatOnlyAFaultTakes,
     and meanwhile: @escaping @Sendable (_ output: String) throws -> () -> Void
   ) throws {
-    try Data("500".utf8).write(to: scoreOfThisProcess)
+    try Data("\(score)".utf8).write(to: scoreOfThisProcess)
     let (input, output) = try pipesOfAStart(beside: file)
     let (isOver, isDone) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
     Thread {
@@ -1104,7 +1105,6 @@ func asASignalComesWithNoFileLeftToOpen(_ work: () throws -> Void) throws {
       let program = try Running(
         itsWords, input: input, output: .file(output), errors: .ofThisProcess, endingWithin: grace)
       // one that a fault leaves running is stopped at once
-      let isToEndItself = itsWords == ["true"]
       print(
         "the program ended with \(isToEndItself ? try program.wait(stoppingAfter: timeThatOnlyAFaultTakes) : try program.end())"
       )
@@ -2477,10 +2477,19 @@ func work() throws {
       try holdBackTheEndOfTheProgramOfAnotherPlace(endedBy: call, file)
     case .goesOnPastAKilledProgramThatIsNotOver(let file, let call):
       try goOnPastAKilledProgramThatIsNotOver(endedBy: call, file)
+    case .startsOneWithAScoreOfItsOwn(let file, let score, let cannotBeWritten):
+      let ofBoth = "cat /proc/self/oom_score_adj >&2; sh -c 'cat /proc/self/oom_score_adj >&2'"
+      try startOneOfTheseWords(
+        ["sh", "-c", ofBoth], withAScoreOf: score, isToEndItself: true, beside: file
+      ) { output in
+        if cannotBeWritten { try haveTheScoreNotWrittenBack() }
+        _ = unsafe open(output, O_RDONLY)
+        return {}
+      }
     case .startsOneAsAnotherThreadTakesTheLastFiles(let file):
       // closed for the one that lets the start go on, as that opens the output
       let spare = unsafe open("/dev/null", O_RDONLY)
-      try startOneOfTheseWords(["true"], beside: file) { output in
+      try startOneOfTheseWords(["true"], isToEndItself: true, beside: file) { output in
         let letFilesBeOpened = try leaveNoFileToOpen()
         close(spare)
         guard unsafe open(output, O_RDONLY) == spare else {

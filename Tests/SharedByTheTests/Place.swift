@@ -232,6 +232,9 @@ public enum Place: Codable, Sendable {
     case givesATextThatIsMadeShorterAsItIsRead(file: String, call: CallThatGivesText)
     /// With a file it starts that, a script of no interpreter, whose output goes to `<file>.output`.
     case startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed(file: String?)
+    /// The program prints its score, and what it starts prints its own. Where it `cannotBeWritten` the score can be read and not written
+    /// from the time that the start opens the program's files.
+    case startsOneWithAScoreOfItsOwn(file: String, score: Int, cannotBeWritten: Bool)
     case startsOneWhoseScoreCannotBeWrittenBack(file: String, program: ProgramOfAScore)
     /// The script is in perl, has the file as its first word, and ends by itself before the start finds that.
     case attemptsOneWhoseScoreCannotBeWrittenBack(file: String, script: String)
@@ -348,7 +351,8 @@ public enum Place: Codable, Sendable {
         .looksAtTheProcessesBesideOneThatItMayNotRead, .runsOnAsItsMainThreadHasEnded,
         .givesATextThatIsMadeShorterAsItIsRead,
         .startsOneWhoseErrorsGoToTheOutputAsThatOfThisProcessIsClosed,
-        .startsOneWhoseScoreCannotBeWrittenBack, .attemptsOneWhoseScoreCannotBeWrittenBack:
+        .startsOneWithAScoreOfItsOwn, .startsOneWhoseScoreCannotBeWrittenBack,
+        .attemptsOneWhoseScoreCannotBeWrittenBack:
         return []
     #endif
     }

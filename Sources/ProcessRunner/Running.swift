@@ -310,8 +310,9 @@ public struct Running: ~Copyable, Sendable {
   /// start of a program that reads that file, or that writes where the stream writes.
   ///
   /// On Linux what the program runs is the first the kernel kills out of memory: this process has the score for that while it
-  /// starts one. The program starts with this process's own score where the system lets that be read or raised by nobody, or
-  /// has no file left to open for it. Where this process cannot be given its own score back, the program is ended and the
+  /// starts one. The program starts with this process's own score where that is as high already or higher, as in a program that this
+  /// library started, and where the system lets it be read or raised by nobody, or has no file left to open for it. Where this process
+  /// cannot be given its own score back, the program is ended and the
   /// start is refused, as this process would be among the first that is killed with no word of it. The program ran then: it may have
   /// done some of its work, or all of it, and the files of `output` and `errors` were emptied for it. So
   /// `Refused.isOfAStartWhoseProgramRan` is true of what this start throws then, and of nothing else that a start throws, as nothing ran
@@ -1293,7 +1294,8 @@ extension ProgramSlot.RightToStart {
   ///
   /// By one descriptor, taken before the score is raised: another thread may have taken the last file by the time it is to be
   /// written back. Where none is to be had, as the system has no such file, lets it be read or raised by nobody or has no file
-  /// left to open, the program starts with the score that this process has.
+  /// left to open, the program starts with the score that this process has, and so it does where that is no lower than the one it
+  /// would be raised to.
   fileprivate func scoredToDieFirst(
     _ start: () -> Int32
   ) -> (status: Int32, scoreNotSetBack: ScoreNotSetBack?) {
@@ -1304,14 +1306,16 @@ extension ProgramSlot.RightToStart {
       // as many as a number from -1000 to 1000 takes, and the end of its line
       var own = [UInt8](repeating: 0, count: 6)
       let size = unsafe read(file, &own, own.count)
+      if size <= 0 { return (start(), nil) }
+      let number = String(decoding: own[..<size].filter { $0 != UInt8(ascii: "\n") }, as: UTF8.self)
+      // one as high as that is not lowered: the program is to die no later than this process. So it is in each program of this library's
+      // that starts another by it
+      if let score = Int(number), score >= ScoreNotSetBack.raised { return (start(), nil) }
       let raised = Array("\(ScoreNotSetBack.raised)".utf8)
-      guard size > 0, unsafe write(file, raised, raised.count) == raised.count else {
-        return (start(), nil)
-      }
+      guard unsafe write(file, raised, raised.count) == raised.count else { return (start(), nil) }
       let status = start()
       if unsafe write(file, own, size) == size { return (status, nil) }
       let error = errno
-      let number = String(decoding: own[..<size].filter { $0 != UInt8(ascii: "\n") }, as: UTF8.self)
       return (status, ScoreNotSetBack(own: number, error: error))
     #else
       return (start(), nil)
