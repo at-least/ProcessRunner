@@ -1331,22 +1331,24 @@ func aRefusalNamesAProgramsFirstTwelveWordsAndCountsTheRest(last: Int, rest: Str
   #expect(ContinuousClock.now - began < timeThatOnlyAFaultTakes)
 }
 
+/// Another process of the group ignores it too, and would run on where the program alone were killed.
 @Test func aProgramLetGoOfThatIgnoresTheSignalIsKilledWithItsGroup() throws {
   try inFolder { folder in
-    let pid = "\(folder)/pid"
+    let (pid, beside) = ("\(folder)/pid", "\(folder)/beside")
     do {
       let script = #"""
-        trap '' TERM; echo $$ > "$1.part"; mv "$1.part" "$1"
+        trap '' TERM; (\#(runningInAShell)) &
+        echo $! > "$2"; echo $$ > "$1.part"; mv "$1.part" "$1"
         \#(runningInAShell)
         """#
       let running = try Running(
-        ["sh", "-c", script, "sh", pid], output: nowhere, errors: nowhere)
+        ["sh", "-c", script, "sh", pid, beside], output: nowhere, errors: nowhere)
       try waitForFile(pid)
       _ = consume running
     }
-    let textOfPid = try String(contentsOfFile: pid, encoding: .utf8)
-    let program = try #require(pid_t(textOfPid.trimmingCharacters(in: .whitespacesAndNewlines)))
-    #expect(try hasEndedOnceThere(program))
+    for process in [try processNamed(in: pid), try processNamed(in: beside)] {
+      #expect(try hasEndedOrIsKilled(process))
+    }
   }
 }
 
