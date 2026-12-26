@@ -1825,6 +1825,11 @@ func work() throws {
     raiseSignal(.term)
     _ = try attemptInBytes(
       writing(to: file), stoppingAfter: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
+  case .attemptInOneLogInTheCleanup(let file):
+    try handleSignals()
+    raiseSignal(.term)
+    _ = try attemptInOneLog(
+      writing(to: file), stoppingAfter: timeThatOnlyAFaultTakes, atASignal: .runsAsCleanup)
   case .answerInTheCleanup(let file):
     try handleSignals()
     raiseSignal(.term)

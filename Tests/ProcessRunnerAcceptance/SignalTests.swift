@@ -790,7 +790,7 @@ func aStartOfTheWorksThrowsAfterASignalAndStartsNothing(place: Place) throws {
 @Test(arguments: [
   Place.runningInTheCleanup(file: itsFile), .runInTheCleanup(file: itsFile),
   .attemptInTheCleanup(file: itsFile), .attemptInBytesInTheCleanup(file: itsFile),
-  .answerInTheCleanup(file: itsFile),
+  .attemptInOneLogInTheCleanup(file: itsFile), .answerInTheCleanup(file: itsFile),
 ])
 func aStartOfTheCleanupIsMadeAfterASignal(place: Place) throws {
   let (lines, file) = try signalled(in: place, endingWith: .exited(128 + SIGTERM))

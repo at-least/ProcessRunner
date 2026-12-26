@@ -90,6 +90,7 @@ public enum Place: Codable, Sendable {
   case runInTheCleanup(file: String)
   case attemptInTheCleanup(file: String)
   case attemptInBytesInTheCleanup(file: String)
+  case attemptInOneLogInTheCleanup(file: String)
   case answerInTheCleanup(file: String)
   case readmesCleanup(folder: String)
   case askedHowTheCleanupsProgramEnded(file: String)
@@ -265,7 +266,8 @@ public enum Place: Codable, Sendable {
     case .betweenPrograms, .runningRefusedAfterASignal, .runRefusedAfterASignal,
       .attemptRefusedAfterASignal, .answerRefusedAfterASignal, .manyWordsRefusedAfterASignal,
       .noSuchProgramAfterASignal, .runningInTheCleanup, .runInTheCleanup, .attemptInTheCleanup,
-      .attemptInBytesInTheCleanup, .answerInTheCleanup, .readmesCleanup,
+      .attemptInBytesInTheCleanup, .attemptInOneLogInTheCleanup, .answerInTheCleanup,
+      .readmesCleanup,
       .askedHowTheCleanupsProgramEnded,
       .cleanupLeavesAProgram:
       return [.term]
